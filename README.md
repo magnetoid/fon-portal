@@ -1,6 +1,6 @@
 # FoN Portal
 
-The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Setup and Settings.
+The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, Setup and Settings.
 
     npm install
     npm run dev        # http://localhost:3000
@@ -12,6 +12,7 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Settings: rules in `src/data/settings.ts`, saved in the browser by `src/data/settings-store.ts`.
 - Setup: rules in `src/data/setup.ts`, `plan.ts` (money) and `catalogue.ts` (work list), saved by `src/data/setup-store.ts`.
 - Shared workspace: rules in `src/data/shared.ts`, `modules.ts` and `search.ts`, saved by `src/data/shared-store.ts`.
+- Cases: rules in `src/data/cases.ts`, saved by `src/data/cases-store.ts`. `outsideView` decides what an outside party may see.
 - Design notes: `docs/superpowers/specs/`
 
 There is no login. The role switcher only previews what a role sees and protects nothing, so keep real company data out until login exists.

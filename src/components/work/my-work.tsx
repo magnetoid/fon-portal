@@ -5,6 +5,8 @@ import { useState } from "react";
 import { CURRENT_PERSON_ID, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
 import { updateWork, useToday, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
+import { useCases } from "@/data/cases-store";
+import { CaseSteps, stepsFor } from "../cases/my-steps";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
 import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
@@ -22,7 +24,8 @@ const DUE_FILTERS: { id: DueFilter; label: string }[] = [
 ];
 
 export function MyWork() {
-  const { episodeId } = useWorkspace();
+  const { episodeId, roleId } = useWorkspace();
+  const cases = useCases(roleId);
   const items = useWork();
   const scopes = useScopes();
   const today = useToday();
@@ -55,6 +58,7 @@ export function MyWork() {
         <label className="field field-wide"><span>Search</span><input type="search" placeholder="Find an assignment…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
       </div>
+      <CaseSteps steps={stepsFor(cases, episodeId, ownerId).filter((s) => `${s.text} ${s.party}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <div className="queue">
         <div>
           {groups.map((group) => (

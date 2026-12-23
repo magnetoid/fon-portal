@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -107,6 +107,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...directoryTiles(episodes, episodeId),
     ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
+    { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

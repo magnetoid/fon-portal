@@ -50,7 +50,7 @@ function Directory({ modules }: { modules: string[] }) {
       <div className="modules">{modules.map((m) => <Link key={m} href={moduleHref(m)}>{m} <span aria-hidden="true">›</span></Link>)}</div>
       <h2 className="section-title">Shared sections</h2>
       <div className="modules">
-        {[["Calendar", "/calendar"], ["Pages & guides", "/pages"], ["Chat", "/chat"], ["My Work", "/my-work"], ["Projects & Tasks", "/projects-tasks"]].map(([label, href]) => <Link key={href} href={href}>{label} <span aria-hidden="true">›</span></Link>)}
+        {[["Cases", "/cases"], ["Calendar", "/calendar"], ["Pages & guides", "/pages"], ["Chat", "/chat"], ["My Work", "/my-work"], ["Projects & Tasks", "/projects-tasks"]].map(([label, href]) => <Link key={href} href={href}>{label} <span aria-hidden="true">›</span></Link>)}
       </div>
     </div>
   );

@@ -9,6 +9,11 @@ export const MODULE_DEPARTMENT: Record<string, Department> = {
 export const FUNCTION_SCREENS: Record<string, string> = {
   "Hosted guide": "/pages",
   "Budgets, cash & settlements": "/setup?view=budget",
+  "Contracts & onboarding": "/cases?type=crew",
+  "Vendors & venue": "/cases?type=vendor",
+  Advancing: "/cases?type=artist",
+  "Partners & Local Heroes": "/cases?type=partner",
+  "Sponsorship fulfilment": "/cases?type=sponsor",
   Integrations: "/settings?view=integrations",
 };
 /** Preview only: the modules and functions a role may read in one place. */

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { searchItems } from "@/data/dashboard";
+import { useCases } from "@/data/cases-store";
 import { searchRecords } from "@/data/search";
 import { useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -18,12 +19,13 @@ export function SearchDialog() {
   const { users } = useSettings();
   const { pages } = useShared();
   const work = useWork();
+  const cases = useCases(roleId);
   const scopes = useScopes();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;

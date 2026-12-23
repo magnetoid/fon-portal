@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCases } from "@/data/cases-store";
 import { unreadIn } from "@/data/shared";
 import { useShared } from "@/data/shared-store";
 import { CURRENT_PERSON_ID, workQueue } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { menuFor, type MenuItem } from "@/data/dashboard";
+import { stepsFor } from "./cases/my-steps";
 import { Icon } from "./icon";
 import { Logo } from "./logo";
 import { useWorkspace } from "./workspace";
@@ -27,7 +29,7 @@ function MenuLink({ item, current, badge, badgeNote }: { item: MenuItem; current
 export function SideMenu() {
   const { roleId, episodeId } = useWorkspace();
   const today = useToday();
-  const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length;
+  const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length + stepsFor(useCases(roleId), episodeId, CURRENT_PERSON_ID).length;
   const { rooms, messages, read } = useShared();
   const unread = rooms.reduce((sum, r) => sum + unreadIn(messages, read, r.id), 0);
   const badges: Record<string, number> = { "/my-work": waiting, "/chat": unread };

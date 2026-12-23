@@ -1,0 +1,36 @@
+"use client";
+
+/** Keeps the cases in this browser only. The database will replace this file. */
+import { useMemo } from "react";
+import { SAMPLE_CASES, caseType, openCase, type Act, type Case, type NewCase, type Result } from "./cases";
+import { createSavedState } from "./saved-state";
+import { accessFor, FUNCTIONS, type Grants, type Right } from "./settings";
+import { useSettings } from "./settings-store";
+import { CURRENT_PERSON_ID } from "./work";
+
+const isCases = (saved: unknown) => Array.isArray(saved) && saved.every((c) => typeof c?.code === "string" && [c.items, c.documents, c.notes, c.messages, c.history].every(Array.isArray));
+const store = createSavedState<Case[]>("fon-cases-v1", SAMPLE_CASES, isCases);
+export const resetCases = store.reset;
+
+const now = (by: string): Act => ({ by, at: new Date().toISOString() });
+/** Applies the change to the latest saved case. Returns the reason when nothing changed. */
+export function changeCase(id: string, change: (c: Case, act: Act) => Result, by: string = CURRENT_PERSON_ID): string {
+  const next = change(store.get().find((c) => c.id === id)!, now(by));
+  if (typeof next === "string") return next;
+  store.set(store.get().map((c) => (c.id === id ? next : c)));
+  return "";
+}
+export function startCase(input: NewCase): Result {
+  const next = openCase(store.get(), input, now(CURRENT_PERSON_ID));
+  if (typeof next !== "string") store.set([...store.get(), next]);
+  return next;
+}
+
+/** Preview only, like every role in the portal: the case follows the permissions of its own function. */
+export const mayUseCase = (grants: Grants, roleId: string, c: Pick<Case, "typeId" | "scope">, right: Right) =>
+  accessFor(grants, c.scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === caseType(c.typeId).fn)!, right).allowed;
+export function useCases(roleId: string): Case[] {
+  const cases = store.use();
+  const { grants } = useSettings();
+  return useMemo(() => cases.filter((c) => mayUseCase(grants, roleId, c, "read")), [cases, grants, roleId]);
+}
