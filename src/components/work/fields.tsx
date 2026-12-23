@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
-import { PEOPLE, personName, PRIORITIES, SCOPES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
+import { PEOPLE, personName, PRIORITIES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
 
 type Option = { id: string; label: string };
 const people: Option[] = PEOPLE.map((p) => ({ id: p.id, label: p.name }));
@@ -10,7 +10,6 @@ export const OPTIONS = {
   people,
   priority: PRIORITIES.map((p) => ({ id: p, label: p })),
   department: DEPARTMENTS.map((d) => ({ id: d, label: d })),
-  scope: SCOPES as readonly Option[],
 };
 
 /** A labelled drop-down. `empty` adds a first choice with no value. */
@@ -36,6 +35,11 @@ export function TextField({ label, onChange, ...input }: { label: string; onChan
       <input {...input} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
+}
+
+/** A labelled number box. Empty means "not known". */
+export function NumberField({ label, value, onChange, ...input }: { label: string; value: number | null; onChange: (value: number | null) => void } & Omit<ComponentProps<"input">, "onChange" | "value">) {
+  return <TextField label={label} type="number" value={value ?? ""} onChange={(v) => onChange(v === "" ? null : Number(v))} {...input} />;
 }
 
 /** Saves as soon as a whole date is picked or typed, and ignores half-typed years. */

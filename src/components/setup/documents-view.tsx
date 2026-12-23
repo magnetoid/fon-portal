@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import { fieldLabel, fieldsIn, FIGMA_TEMPLATES, type DraftDocument, type Stationery, type Template } from "@/data/setup";
+import { saveSetup, updateSetup, useSetup } from "@/data/setup-store";
+import { fillIn } from "@/data/settings";
+import { safeLink } from "@/data/work";
+import { FormModal } from "../settings/form-modal";
+import { SelectField, TextField } from "../work/fields";
+import { useEpisode } from "./episode-parts";
+
+const PAGES = [{ id: "of", label: "Page 1 of 2" }, { id: "number", label: "Page 1" }, { id: "none", label: "No page number" }];
+
+function Sheet({ stationery: s, body, values = {} }: { stationery: Stationery; body: string; values?: Record<string, string> }) {
+  const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+  return (
+    <article className="sheet" aria-label="Preview">
+      <header><b>{s.company}</b><small>{[s.identity, s.header].filter(Boolean).join(" · ")}</small></header>
+      <p>{fillIn(body, filled)}</p>
+      <footer><span>{s.footer}</span><span>{s.pages === "none" ? "" : PAGES.find((p) => p.id === s.pages)?.label}</span></footer>
+    </article>
+  );
+}
+
+export function DocumentsView() {
+  const { stationery, templates, documents } = useSetup();
+  const { episode } = useEpisode();
+  const [editing, setEditing] = useState<{ kind: "stationery" } | { kind: "template"; item: Template } | { kind: "document"; item: DraftDocument } | null>(null);
+  const mine = documents.filter((d) => d.scope === episode.id);
+  const close = () => setEditing(null);
+
+  function use(t: Template) {
+    const known: Record<string, string> = { company: stationery.company, event: episode.name, date: episode.date ?? "" };
+    setEditing({ kind: "document", item: {
+      id: crypto.randomUUID(), scope: episode.id, title: `${t.type}: ${episode.name}`, templateId: t.id, templateVersion: t.version, body: t.body, stationery, version: 0,
+      values: Object.fromEntries(fieldsIn(t.body).map((f) => [f, known[f] ?? ""])),
+    } });
+  }
+  function saveTemplate(t: Template): string | void {
+    if (!t.name.trim() || !t.type.trim() || !t.body.trim()) return "Enter a name, a type and the text.";
+    if (t.body.replace(/{{\s*\w+\s*}}/g, "").includes("{{")) return "Write each blank as {{one_word}}, with letters, numbers and _ only.";
+    saveSetup("templates", { ...t, version: t.version + 1 });
+  }
+
+  return (
+    <>
+      <section className="panel">
+        <h2>Drafts for {episode.name}</h2>
+        <p>A draft keeps the wording and letterhead it started with, even when the template changes. Nothing is signed or sent.</p>
+        {mine.length ? (
+          <ul className="rows">
+            {mine.map((d) => {
+              const open = fieldsIn(d.body).filter((f) => !d.values[f]?.trim()).length;
+              return <li key={d.id}><div><b>{d.title}</b><small>Version {d.version} · from template version {d.templateVersion}</small></div><span className="badge">{open ? `${open} blank` : "Filled in"}</span><button type="button" className="button button-small" aria-label={`Edit ${d.title}`} onClick={() => setEditing({ kind: "document", item: d })}>Edit</button></li>;
+            })}
+          </ul>
+        ) : <p className="empty">No drafts yet. Choose a template below.</p>}
+      </section>
+      <section className="panel">
+        <header>
+          <div><h2>Templates</h2><p>Changing a template affects new documents only.</p></div>
+          <button type="button" className="button" onClick={() => setEditing({ kind: "template", item: { id: crypto.randomUUID(), name: "", type: "", body: "", version: 0 } })}>New template</button>
+        </header>
+        <ul className="rows">
+          {templates.map((t) => (
+            <li key={t.id}>
+              <div><b>{t.name}</b><small>{t.type} · version {t.version}</small></div>
+              <button type="button" className="button button-small" aria-label={`Edit ${t.name}`} onClick={() => setEditing({ kind: "template", item: t })}>Edit</button>
+              <button type="button" className="button button-small" aria-label={`Copy ${t.name}`} onClick={() => setEditing({ kind: "template", item: { ...t, id: crypto.randomUUID(), name: `${t.name} (copy)`, version: 0 } })}>Copy</button>
+              <button type="button" className="button button-small button-primary" aria-label={`Use ${t.name}`} onClick={() => use(t)}>Use</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="panel">
+        <header>
+          <div><h2>Letterhead</h2><p>Used by every new document.</p></div>
+          <button type="button" className="button" onClick={() => setEditing({ kind: "stationery" })}>Edit letterhead</button>
+        </header>
+        <Sheet stationery={stationery} body="Your text goes here." />
+      </section>
+
+      {editing?.kind === "stationery" ? (
+        <FormModal title="Letterhead" initial={stationery} saveLabel="Save letterhead" onClose={close} onSave={(s) => (s.company.trim() ? updateSetup({ stationery: s }) : "Enter the company name.")}>
+          {(s, set) => (
+            <>
+              <div className="record-fields">
+                <TextField label="Company name" value={s.company} onChange={(company) => set({ company })} />
+                <TextField label="Line under the name" value={s.identity} onChange={(identity) => set({ identity })} />
+                <TextField label="Header" value={s.header} onChange={(header) => set({ header })} />
+                <TextField label="Footer" value={s.footer} onChange={(footer) => set({ footer })} />
+                <SelectField label="Page numbers" value={s.pages} options={PAGES} onChange={(v) => set({ pages: v as Stationery["pages"] })} />
+              </div>
+              <Sheet stationery={s} body="Your text goes here." />
+            </>
+          )}
+        </FormModal>
+      ) : null}
+      {editing?.kind === "template" ? (
+        <FormModal title={editing.item.name || "New template"} initial={editing.item} saveLabel="Save template" onClose={close} onSave={saveTemplate}>
+          {(t, set) => (
+            <>
+              <div className="record-fields two">
+                <TextField label="Name" value={t.name} onChange={(name) => set({ name })} />
+                <TextField label="Document type" value={t.type} onChange={(type) => set({ type })} />
+              </div>
+              <label className="field stacked"><span>Text</span><textarea rows={12} value={t.body} onChange={(e) => set({ body: e.target.value })} /></label>
+              <p className="quiet">Write a blank to fill in as {"{{fee}}"}. Blanks in this text: {fieldsIn(t.body).map(fieldLabel).join(", ") || "none"}.</p>
+            </>
+          )}
+        </FormModal>
+      ) : null}
+      {editing?.kind === "document" ? (
+        <FormModal title={editing.item.title} initial={editing.item} saveLabel="Save draft" onClose={close} onSave={(d) => (d.title.trim() ? saveSetup("documents", { ...d, version: d.version + 1 }) : "Enter a title.")}>
+          {(d, set) => {
+            const open = fieldsIn(d.body).filter((f) => !d.values[f]?.trim());
+            return (
+              <>
+                <TextField label="Title" value={d.title} onChange={(title) => set({ title })} />
+                <div className="record-fields two stacked">
+                  {fieldsIn(d.body).map((f) => <TextField key={f} label={fieldLabel(f)} value={d.values[f] ?? ""} onChange={(v) => set({ values: { ...d.values, [f]: v } })} />)}
+                </div>
+                {open.length ? <p className="quiet stacked" role="status">Still blank: {open.map(fieldLabel).join(", ")}.</p> : null}
+                <Sheet stationery={d.stationery} body={d.body} values={d.values} />
+              </>
+            );
+          }}
+        </FormModal>
+      ) : null}
+    </>
+  );
+}
+
+export function FigmaView() {
+  const { figma } = useSetup();
+  const [editing, setEditing] = useState<string | null>(null);
+  return (
+    <section className="panel">
+      <p>Links to the design files. The portal does not change anything in Figma.</p>
+      <ul className="rows">
+        {FIGMA_TEMPLATES.map((t) => (
+          <li key={t.id}>
+            <div><b>{t.name}</b><small>{t.use}</small></div>
+            {figma[t.id] ? <a href={figma[t.id]} target="_blank" rel="noreferrer">Open in Figma</a> : <span className="badge">No link yet</span>}
+            <button type="button" className="button button-small" aria-label={`Edit the link for ${t.name}`} onClick={() => setEditing(t.id)}>Edit link</button>
+          </li>
+        ))}
+      </ul>
+      {editing ? (
+        <FormModal title={FIGMA_TEMPLATES.find((t) => t.id === editing)!.name} initial={{ url: figma[editing] ?? "" }} saveLabel="Save link" onClose={() => setEditing(null)} onSave={({ url }) => {
+          const link = safeLink(url);
+          if (url.trim() && (!link || !/(^|\.)figma\.com$/.test(new URL(link).hostname))) return "Enter a full https://www.figma.com address.";
+          updateSetup({ figma: { ...figma, [editing]: link ?? "" } });
+        }}>
+          {({ url }, set) => <TextField label="Figma address" type="url" placeholder="https://www.figma.com/…" value={url} onChange={(v) => set({ url: v })} />}
+        </FormModal>
+      ) : null}
+    </section>
+  );
+}

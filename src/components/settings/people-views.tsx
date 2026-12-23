@@ -1,16 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { ADMIN_ID, checkUser, PRESETS, type Team, type User } from "@/data/settings";
+import { ADMIN_ID, canOpen, checkUser, PRESETS, type Team, type User } from "@/data/settings";
 import { saveRecord, useSettings } from "@/data/settings-store";
-import { SCOPES } from "@/data/work";
+import { useScopes } from "@/data/setup-store";
+import type { ScopeOption } from "@/data/work";
 import { SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
 
 const has = (query: string, ...texts: string[]) => texts.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 
+function placesOf(user: User, scopes: ScopeOption[]) {
+  const open = scopes.filter((s) => canOpen({ ...user, active: true }, s.id));
+  return open.length === scopes.length ? "All episodes" : open.map((s) => s.label).join(", ") || "No episodes";
+}
+
 export function UsersView() {
   const { users, teams } = useSettings();
+  const scopes = useScopes();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<User | null>(null);
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name ?? "No team";
@@ -25,7 +32,7 @@ export function UsersView() {
       <ul className="rows">
         {found.map((u) => (
           <li key={u.id}>
-            <div><b>{u.name}</b><small>{teamName(u.teamId)} · {PRESETS.find((p) => p.id === u.presetId)?.label} · {u.scopes.length === SCOPES.length ? "All episodes" : SCOPES.filter((s) => u.scopes.includes(s.id)).map((s) => s.label).join(", ") || "No episodes"}</small></div>
+            <div><b>{u.name}</b><small>{teamName(u.teamId)} · {PRESETS.find((p) => p.id === u.presetId)?.label} · {placesOf(u, scopes)}</small></div>
             <span className={u.active ? "badge badge-done" : "badge"}>{u.active ? "Active" : "Switched off"}</span>
             <button type="button" className="button button-small" aria-label={`Manage ${u.name}`} onClick={() => setEditing(u)}>Manage</button>
           </li>
@@ -51,9 +58,9 @@ export function UsersView() {
               </div>
               <fieldset className="choices">
                 <legend>Episodes this person can open</legend>
-                {SCOPES.map((s) => (
+                {scopes.map((s) => (
                   <label key={s.id} className="check">
-                    <input type="checkbox" checked={user.scopes.includes(s.id)} disabled={user.id === ADMIN_ID} onChange={(e) => set({ scopes: e.target.checked ? [...user.scopes, s.id] : user.scopes.filter((x) => x !== s.id) })} /> {s.label}
+                    <input type="checkbox" checked={user.id === ADMIN_ID || user.scopes.includes(s.id)} disabled={user.id === ADMIN_ID} onChange={(e) => set({ scopes: e.target.checked ? [...user.scopes, s.id] : user.scopes.filter((x) => x !== s.id) })} /> {s.label}
                   </label>
                 ))}
               </fieldset>

@@ -33,6 +33,13 @@ export function addComment(id: string, text: string) {
   save(current().map((item) => (item.id === id ? { ...item, comments: [...item.comments, comment] } : item)));
 }
 
+/** Adds ready-made items, and changes the deadlines of generated ones. */
+export const addItems = (items: WorkItem[]) => save([...current(), ...items]);
+export function moveDeadlines(changes: { item: WorkItem; to: string | null }[]) {
+  const to = new Map(changes.map((c) => [c.item.id, c.to]));
+  save(current().map((i) => (to.has(i.id) && i.template ? { ...i, due: to.get(i.id)!, template: { ...i.template, due: to.get(i.id)! } } : i)));
+}
+
 /** Today's date where the user is. Empty while the page is rendered on the server. */
 export const useToday = () => useSyncExternalStore(noSubscription, localToday, () => "");
 const noSubscription = () => () => {};

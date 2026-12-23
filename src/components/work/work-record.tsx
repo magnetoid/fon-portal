@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Scope, type Status, type WorkItem } from "@/data/work";
+import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Status, type WorkItem } from "@/data/work";
 import { addWork, updateWork, useWork } from "@/data/work-store";
+import { useScopes } from "@/data/setup-store";
 import { Icon } from "../icon";
 import { Comments } from "./comments";
 import { DateField, InlineText, OPTIONS, SelectField, StatusBadge } from "./fields";
@@ -33,12 +34,13 @@ export function WorkRecord() {
 }
 
 function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
+  const scopes = useScopes();
   const project = items.find((i) => i.id === item.projectId);
   const change = (patch: Parameters<typeof updateWork>[1]) => updateWork(item.id, patch);
   return (
     <article className="record">
       <p className="record-path">
-        {project ? <Link href={recordHref(project.id)} scroll={false}>{project.title}</Link> : "Project"} / {scopeLabel(item.scope)}
+        {project ? <Link href={recordHref(project.id)} scroll={false}>{project.title}</Link> : "Project"} / {scopeLabel(scopes, item.scope)}
       </p>
       <h1 className="sr-only">{item.title}</h1>
       <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => change({ title })} /></div>
@@ -48,9 +50,9 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
         <SelectField label="Priority" value={item.priority} options={OPTIONS.priority} onChange={(v) => change({ priority: v as Priority })} />
         <DateField label="Due date" value={item.due} onSave={(due) => change({ due })} />
         <SelectField label="Department" value={item.department} options={OPTIONS.department} onChange={(v) => change({ department: v as Department })} />
-        {project ? null : <SelectField label="Episode" value={item.scope} options={OPTIONS.scope} onChange={(v) => {
+        {project ? null : <SelectField label="Episode" value={item.scope} options={scopes} onChange={(scope) => {
           // A project's tasks always belong to the same episode as the project.
-          for (const i of [item, ...tasksOf(items, item.id)]) updateWork(i.id, { scope: v as Scope });
+          for (const i of [item, ...tasksOf(items, item.id)]) updateWork(i.id, { scope });
         }} />}
       </div>
       <section className="record-section">

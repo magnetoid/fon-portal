@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { isPublic, KNOWLEDGE_ACCESS, KNOWLEDGE_RIGHTS, lookUp, type Answer, type Knowledge } from "@/data/settings";
 import { saveRecord, useSettings } from "@/data/settings-store";
-import { SCOPES, scopeLabel, type Scope } from "@/data/work";
+import { scopeLabel, type Scope } from "@/data/work";
+import { useScopes } from "@/data/setup-store";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
 
@@ -11,6 +12,7 @@ const newRecord = (): Knowledge => ({ id: crypto.randomUUID(), scope: "company",
 
 export function KnowledgeView() {
   const { knowledge } = useSettings();
+  const scopes = useScopes();
   const [editing, setEditing] = useState<Knowledge | null>(null);
   function save(k: Knowledge): string | void {
     if (!k.title.trim() || !k.text.trim()) return "Enter a title and the wording.";
@@ -31,7 +33,7 @@ export function KnowledgeView() {
             const draft = k.released?.version !== k.version;
             return (
               <li key={k.id}>
-                <div><b>{k.title}</b><small>{scopeLabel(k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small></div>
+                <div><b>{k.title}</b><small>{scopeLabel(scopes, k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small></div>
                 <span className="badge">{isPublic(k) ? "Public" : k.released ? "Staff only" : "Draft"}</span>
                 {draft ? <button type="button" className="button button-small" aria-label={`Release ${k.title}`} onClick={() => saveRecord("knowledge", { ...k, released: { title: k.title, text: k.text, version: k.version } })}>Release</button> : null}
                 <button type="button" className="button button-small" aria-label={`Edit ${k.title}`} onClick={() => setEditing(k)}>Edit</button>
@@ -46,7 +48,7 @@ export function KnowledgeView() {
                 <TextField label="Title or question" value={k.title} onChange={(title) => set({ title })} />
                 <label className="field stacked"><span>Approved wording, in English</span><textarea rows={5} value={k.text} onChange={(e) => set({ text: e.target.value })} /></label>
                 <div className="record-fields stacked">
-                  <SelectField label="Belongs to" value={k.scope} options={SCOPES} onChange={(v) => set({ scope: v as Scope })} />
+                  <SelectField label="Belongs to" value={k.scope} options={scopes} onChange={(scope) => set({ scope })} />
                   <SelectField label="Who may see it" value={k.access} options={KNOWLEDGE_ACCESS} onChange={(access) => set({ access })} />
                   <SelectField label="Use rights" value={k.rights} options={KNOWLEDGE_RIGHTS} onChange={(rights) => set({ rights })} />
                   <TextField label="Owner" value={k.owner} onChange={(owner) => set({ owner })} />
@@ -65,6 +67,7 @@ export function KnowledgeView() {
 }
 
 function Lookup({ records }: { records: Knowledge[] }) {
+  const scopes = useScopes();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<Scope>("s2-e03");
   const [audience, setAudience] = useState<"staff" | "public">("public");
@@ -79,7 +82,7 @@ function Lookup({ records }: { records: Knowledge[] }) {
       <p>Finds matching records by their words. The AI that writes answers comes later.</p>
       <form className="view-options" onSubmit={ask}>
         <TextField label="Question" value={question} onChange={(q) => { setQuestion(q); setAnswers(null); }} />
-        <SelectField label="Episode" value={scope} options={SCOPES} onChange={(v) => { setScope(v as Scope); setAnswers(null); }} />
+        <SelectField label="Episode" value={scope} options={scopes} onChange={(v) => { setScope(v); setAnswers(null); }} />
         <SelectField label="Ask as" value={audience} options={[{ id: "public", label: "Visitor" }, { id: "staff", label: "Staff" }]} onChange={(v) => { setAudience(v as "staff" | "public"); setAnswers(null); }} />
         <button className="button" disabled={!question.trim()}>Look up</button>
       </form>

@@ -30,13 +30,9 @@ export const PEOPLE = [
 /** Stands in for the signed-in person until login exists. */
 export const CURRENT_PERSON_ID = "creative-lead";
 
-/** Where work belongs. The ids match the top bar's episode picker, apart from company-level work. */
-export const SCOPES = [
-  { id: "company", label: "Company" },
-  { id: "s2-demo", label: "Club Takeover" },
-  { id: "s2-e03", label: "Lis Be Freaks" },
-] as const;
-export type Scope = (typeof SCOPES)[number]["id"];
+/** Where work belongs: "company" or the id of an episode. */
+export type Scope = string;
+export type ScopeOption = { id: Scope; label: string };
 
 export type Comment = { id: string; authorId: string; text: string; at: string };
 export type WorkType = "project" | "task";
@@ -55,6 +51,8 @@ export type WorkItem = {
   projectId: string | null;
   comments: Comment[];
   links: string[];
+  /** Set on generated tasks. `due` is the deadline the generator gave, so a changed deadline can be recognised. */
+  template?: { id: string; version: number; due: string | null };
 };
 export type NewWork = Pick<WorkItem, "type" | "title"> & Partial<Omit<WorkItem, "id" | "type" | "title">>;
 
@@ -128,14 +126,14 @@ export const SAMPLE_WORK: WorkItem[] = [
 ];
 
 export const statusLabel = (status: Status) => STATUSES.find((s) => s.id === status)!.label;
-export const scopeLabel = (scope: Scope) => SCOPES.find((s) => s.id === scope)!.label;
+export const scopeLabel = (scopes: ScopeOption[], id: Scope) => scopes.find((s) => s.id === id)?.label ?? "Unknown episode";
 export const personName = (id: string | null) => PEOPLE.find((p) => p.id === id)?.name ?? "No owner";
 
 const inEpisode = (item: WorkItem, episodeId: string) =>
   episodeId === "all" || item.scope === (episodeId === "global" ? "company" : episodeId);
 
-const matches = (item: WorkItem, query: string) => {
-  const text = `${item.title} ${item.department} ${scopeLabel(item.scope)} ${personName(item.ownerId)}`.toLowerCase();
+const matches = (item: WorkItem, query: string, scopes: ScopeOption[]) => {
+  const text = `${item.title} ${item.department} ${scopeLabel(scopes, item.scope)} ${personName(item.ownerId)}`.toLowerCase();
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
 };
 
@@ -152,11 +150,11 @@ export function sortWork(items: WorkItem[], sort: Sort): WorkItem[] {
   });
 }
 
-export type WorkFilter = { type: WorkType; episodeId: string; query?: string; ownerId?: string; department?: string; status?: string; sort?: Sort };
+export type WorkFilter = { type: WorkType; episodeId: string; scopes: ScopeOption[]; query?: string; ownerId?: string; department?: string; status?: string; sort?: Sort };
 /** Empty filters mean "all". */
 export function filterWork(items: WorkItem[], f: WorkFilter): WorkItem[] {
   const found = items.filter((item) =>
-    item.type === f.type && inEpisode(item, f.episodeId) && matches(item, f.query ?? "") &&
+    item.type === f.type && inEpisode(item, f.episodeId) && matches(item, f.query ?? "", f.scopes) &&
     (!f.ownerId || item.ownerId === f.ownerId) &&
     (!f.department || item.department === f.department) &&
     (!f.status || item.status === f.status));
@@ -165,12 +163,12 @@ export function filterWork(items: WorkItem[], f: WorkFilter): WorkItem[] {
 
 const WAITING: Status[] = ["in-progress", "blocked", "review"];
 export type DueFilter = "due-first" | "due-last" | "overdue" | "next-7" | "none";
-export type QueueFilter = { episodeId: string; today: string; ownerId?: string; query?: string; due?: DueFilter; showCompleted?: boolean };
+export type QueueFilter = { episodeId: string; scopes: ScopeOption[]; today: string; ownerId?: string; query?: string; due?: DueFilter; showCompleted?: boolean };
 
 /** The personal queue. Tasks only: projects are followed in Projects & Tasks. */
 export function workQueue(items: WorkItem[], f: QueueFilter) {
   const due = f.due ?? "due-first";
-  const tasks = filterWork(items, { type: "task", episodeId: f.episodeId, ownerId: f.ownerId, query: f.query, sort: due === "due-last" ? "due-last" : "due-first" })
+  const tasks = filterWork(items, { type: "task", episodeId: f.episodeId, scopes: f.scopes, ownerId: f.ownerId, query: f.query, sort: due === "due-last" ? "due-last" : "due-first" })
     .filter((item) => {
       if (due === "none") return !item.due;
       if (due === "overdue") return isOverdue(item, f.today);

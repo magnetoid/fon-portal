@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { CURRENT_PERSON_ID, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
 import { updateWork, useToday, useWork } from "@/data/work-store";
+import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
 import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
@@ -23,6 +24,7 @@ const DUE_FILTERS: { id: DueFilter; label: string }[] = [
 export function MyWork() {
   const { episodeId } = useWorkspace();
   const items = useWork();
+  const scopes = useScopes();
   const today = useToday();
   const [due, setDue] = useState<DueFilter>("due-first");
   const [ownerId, setOwnerId] = useState(CURRENT_PERSON_ID);
@@ -31,7 +33,7 @@ export function MyWork() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const queue = workQueue(items, { episodeId, today, ownerId, query, due, showCompleted });
+  const queue = workQueue(items, { episodeId, scopes, today, ownerId, query, due, showCompleted });
   const mine = ownerId === CURRENT_PERSON_ID;
   const groups = [
     { title: mine ? "Waiting on me" : "Under way", tasks: queue.waiting },
@@ -65,7 +67,7 @@ export function MyWork() {
                       <button type="button" aria-pressed={task.id === selected?.id} onClick={() => setSelectedId(task.id)}>
                         <span>
                           <b>{task.title}</b>{" "}
-                          <small>{scopeLabel(task.scope)} · {task.department} · {personName(task.ownerId)}</small>
+                          <small>{scopeLabel(scopes, task.scope)} · {task.department} · {personName(task.ownerId)}</small>
                         </span>
                         <span className="queue-state"><StatusBadge status={task.status} /> <Due item={task} today={today} /></span>
                       </button>
@@ -87,9 +89,10 @@ export function MyWork() {
 }
 
 function Details({ task }: { task: WorkItem }) {
+  const scopes = useScopes();
   return (
     <>
-      <p className="quiet">{scopeLabel(task.scope)} · {task.department}</p>
+      <p className="quiet">{scopeLabel(scopes, task.scope)} · {task.department}</p>
       <h2 className="details-title">{task.title}</h2>
       <div className="details-fields">
         <SelectField label="Owner" value={task.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => updateWork(task.id, { ownerId: v || null })} />

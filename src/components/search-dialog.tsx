@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { searchItems } from "@/data/dashboard";
+import { useSetup } from "@/data/setup-store";
 import { Icon } from "./icon";
 import { useWorkspace } from "./workspace";
 
 export function SearchDialog() {
   const { roleId, episodeId } = useWorkspace();
+  const { episodes } = useSetup();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = searchItems(roleId, episodeId, query);
+  const results = searchItems(roleId, episodes, episodeId, query);
 
   function open() {
     if (dialog.current?.open) return;
@@ -85,7 +87,7 @@ export function SearchDialog() {
         <div id="search-results" role="listbox" aria-label="Results" className="search-results">
           {results.map((item, i) => (
             <Link
-              key={item.href}
+              key={`${item.href} ${item.title} ${i}`}
               id={`search-result-${i}`}
               role="option"
               aria-selected={i === active}

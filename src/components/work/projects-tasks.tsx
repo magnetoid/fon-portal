@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { EPISODES } from "@/data/dashboard";
+import { episodeChoices } from "@/data/dashboard";
+import { scopesOf } from "@/data/setup";
+import { useSetup } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, filterWork, type Sort, type Status, type WorkType } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { Icon, type IconName } from "../icon";
@@ -22,6 +24,7 @@ const NO_FILTERS = { department: "", status: "", ownerId: "" };
 export function ProjectsTasks() {
   const { episodeId } = useWorkspace();
   const all = useWork();
+  const { episodes } = useSetup();
   const today = useToday();
   const [view, setView] = useState("board");
   const [type, setType] = useState<WorkType>("project");
@@ -31,7 +34,7 @@ export function ProjectsTasks() {
   const [showOptions, setShowOptions] = useState(false);
   const [adding, setAdding] = useState<Status | null>(null);
 
-  const items = filterWork(all, { type, episodeId, query, sort, ...filters });
+  const items = filterWork(all, { type, episodeId, scopes: scopesOf(episodes), query, sort, ...filters });
   const active = Object.values(filters).filter(Boolean).length;
   const toggle = (key: "ownerId" | "status", value: string) => setFilters({ ...filters, [key]: filters[key] === value ? "" : value });
   const viewProps = { items, all, type, today, onAdd: setAdding };
@@ -41,7 +44,7 @@ export function ProjectsTasks() {
       <div className="page-heading">
         <div>
           <h1>Projects &amp; Tasks</h1>
-          <p>{EPISODES.find((e) => e.id === episodeId)?.label}</p>
+          <p>{episodeChoices(episodes).find((e) => e.id === episodeId)?.label}</p>
         </div>
         <button type="button" className="button button-primary" onClick={() => setAdding("backlog")}><Icon name="plus" size={14} /> New {type}</button>
       </div>

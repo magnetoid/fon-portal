@@ -15,7 +15,7 @@ describe("sample work", () => {
 
 describe("episode filter", () => {
   const items = [task("a", { scope: "company" }), task("b", { scope: "s2-demo" }), task("c", { scope: "s2-e03" })];
-  const seen = (episodeId: string) => ids(filterWork(items, { type: "task", episodeId }));
+  const seen = (episodeId: string) => ids(filterWork(items, { type: "task", episodeId, scopes: [] }));
   it("keeps each episode's work apart", () => {
     expect(seen("all")).toEqual(["a", "b", "c"]);
     expect(seen("global")).toEqual(["a"]);
@@ -28,7 +28,7 @@ describe("queue", () => {
     task("doing", { status: "in-progress" }), task("review", { status: "review", due: "2026-12-20" }), task("todo", { due: "2026-12-30" }),
     task("later", { due: "2026-12-31" }), task("done", { status: "done", due: "2026-12-01" }), task("other", { ownerId: "finance-lead" }),
   ];
-  const queue = (extra = {}) => workQueue(items, { episodeId: "all", today: TODAY, ownerId: "creative-lead", ...extra });
+  const queue = (extra = {}) => workQueue(items, { episodeId: "all", scopes: [], today: TODAY, ownerId: "creative-lead", ...extra });
   it("splits my work into waiting and ready, undated last", () => {
     expect(ids(queue().waiting)).toEqual(["review", "doing"]);
     expect(ids(queue().ready)).toEqual(["todo", "later"]);

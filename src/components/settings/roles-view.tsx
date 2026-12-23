@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { accessFor, AREAS, FUNCTIONS, grantKey, MODULE_NAMES, PRESETS, RIGHTS, type Grants, type PortalFunction, type Right } from "@/data/settings";
+import { accessFor, AREAS, canOpen, FUNCTIONS, grantKey, MODULE_NAMES, PRESETS, RIGHTS, type Grants, type PortalFunction, type Right } from "@/data/settings";
 import { updateSettings, useSettings } from "@/data/settings-store";
-import { SCOPES, scopeLabel, type Scope } from "@/data/work";
+import { scopeLabel, type Scope } from "@/data/work";
+import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { SelectField } from "../work/fields";
 import { Modal } from "../work/modal";
@@ -11,7 +12,8 @@ import { Modal } from "../work/modal";
 export function RolesView() {
   const { grants: saved, users } = useSettings();
   const { episodeId } = useWorkspace();
-  const [scope, setScope] = useState<Scope>(SCOPES.find((s) => s.id === episodeId)?.id ?? "company");
+  const scopes = useScopes();
+  const [scope, setScope] = useState<Scope>(scopes.find((s) => s.id === episodeId)?.id ?? "company");
   const [preset, setPreset] = useState("creative");
   const [userId, setUserId] = useState("");
   const [draft, setDraft] = useState<Grants | null>(null);
@@ -40,13 +42,13 @@ export function RolesView() {
       <h2>Roles &amp; permissions</h2>
       <p>A person&apos;s own setting comes before the role. Reporting lines and teams never give access.</p>
       <div className="view-options">
-        <SelectField label="Episode" value={scope} options={SCOPES} onChange={(v) => setScope(v as Scope)} />
+        <SelectField label="Episode" value={scope} options={scopes} onChange={setScope} />
         <SelectField label="Role preset" value={presetId} options={PRESETS} onChange={(v) => { setPreset(v); setUserId(""); }} />
         <SelectField label="Person" value={userId} empty="Everyone with this role" options={users.map((u) => ({ id: u.id, label: u.name }))} onChange={setUserId} />
         <button type="button" className="button" disabled={!hasOwn} onClick={() => setDraft(Object.fromEntries(Object.entries(grants).filter(([key]) => !key.startsWith(`${scope}|${subject}|`))))}>Back to {user ? "role" : "preset"}</button>
       </div>
       {locked ? <p className="quiet">Full access always has every right, so nobody can be shut out.</p> : null}
-      {user && !(user.active && user.scopes.includes(scope)) ? <p className="field-error">{user.name} cannot open {scopeLabel(scope)}, so nothing here applies.</p> : null}
+      {user && !canOpen(user, scope) ? <p className="field-error">{user.name} cannot open {scopeLabel(scopes, scope)}, so nothing here applies.</p> : null}
       {changed.length ? (
         <div className="save-bar" role="status">
           <b>{changed.length} unsaved {changed.length === 1 ? "change" : "changes"}</b>
@@ -85,7 +87,7 @@ export function RolesView() {
       {open ? (
         <Modal label={open.name} onClose={() => setOpen(null)}>
           <h1 className="form-title">{open.name}</h1>
-          <p className="quiet">{user?.name ?? PRESETS.find((p) => p.id === presetId)?.label} · {scopeLabel(scope)}</p>
+          <p className="quiet">{user?.name ?? PRESETS.find((p) => p.id === presetId)?.label} · {scopeLabel(scopes, scope)}</p>
           <ul className="rows">
             {RIGHTS.map((r) => {
               const now = access(open, r.id);
@@ -113,7 +115,7 @@ export function RolesView() {
               const [kind, id] = who.split(":");
               const name = kind === "person" ? users.find((u) => u.id === id)?.name : PRESETS.find((p) => p.id === id)?.label;
               const word = (g?: string) => (g === "allow" ? "Allow" : g === "deny" ? "Deny" : "Inherit");
-              return <li key={key}><div><b>{fn} · {RIGHTS.find((r) => r.id === right)?.label}</b><small>{name} · {scopeLabel(place as Scope)}</small></div><span>{word(saved[key])} → {word(grants[key])}</span></li>;
+              return <li key={key}><div><b>{fn} · {RIGHTS.find((r) => r.id === right)?.label}</b><small>{name} · {scopeLabel(scopes, place)}</small></div><span>{word(saved[key])} → {word(grants[key])}</span></li>;
             })}
           </ul>
           <div className="form-actions"><button type="button" className="button button-primary" onClick={(e) => { updateSettings({ grants }); setDraft(null); e.currentTarget.closest("dialog")?.close(); }}>Save permissions</button></div>

@@ -1,18 +1,20 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { SCOPES, type Department, type NewWork, type Priority, type Scope, type Status, type WorkType } from "@/data/work";
+import { type Department, type NewWork, type Priority, type Status, type WorkType } from "@/data/work";
 import { addWork } from "@/data/work-store";
+import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { DateField, OPTIONS, SelectField } from "./fields";
 import { Modal } from "./modal";
 
 /** The form for a new project or task. It starts in the episode picked in the top bar. */
-export function NewWorkForm({ type, status = "backlog", onClose }: { type: WorkType; status?: Status; onClose: () => void }) {
+export function NewWorkForm({ type, status = "backlog", scope, onClose }: { type: WorkType; status?: Status; scope?: string; onClose: () => void }) {
   const { episodeId } = useWorkspace();
+  const scopes = useScopes();
   const [work, setWork] = useState<NewWork>({
     type, title: "", status, priority: "Normal", department: "Creative", ownerId: null, due: null, brief: "",
-    scope: SCOPES.find((s) => s.id === episodeId)?.id ?? "company",
+    scope: scope ?? scopes.find((s) => s.id === episodeId)?.id ?? "company",
   });
   const [actions, setActions] = useState("");
   const [error, setError] = useState("");
@@ -44,7 +46,7 @@ export function NewWorkForm({ type, status = "backlog", onClose }: { type: WorkT
           <SelectField label="Priority" value={work.priority!} options={OPTIONS.priority} onChange={(v) => set({ priority: v as Priority })} />
           <DateField label="Due date" value={work.due!} onSave={(due) => set({ due })} />
           <SelectField label="Department" value={work.department!} options={OPTIONS.department} onChange={(v) => set({ department: v as Department })} />
-          <SelectField label="Episode" value={work.scope!} options={OPTIONS.scope} onChange={(v) => set({ scope: v as Scope })} />
+          <SelectField label="Episode" value={work.scope!} options={scopes} onChange={(scope) => set({ scope })} />
         </div>
         <label className="record-section">
           <h2>Brief</h2>

@@ -25,7 +25,7 @@ function MenuLink({ item, current, badge }: { item: MenuItem; current: boolean; 
 export function SideMenu() {
   const { roleId, episodeId } = useWorkspace();
   const today = useToday();
-  const waiting = workQueue(useWork(), { episodeId, today, ownerId: CURRENT_PERSON_ID }).waiting.length;
+  const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length;
   const pathname = usePathname();
   const items = menuFor(roleId);
   const links = (group: MenuItem["group"]) =>

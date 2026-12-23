@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addDays, dueLabel, formatDate, isOverdue, personName, scopeLabel, STATUSES, tasksOf, weekOf, type Status, type WorkItem, type WorkType } from "@/data/work";
+import { useScopes } from "@/data/setup-store";
 import { updateWork } from "@/data/work-store";
 import { Icon } from "../icon";
 import { Person, PriorityMark, StatusBadge } from "./fields";
@@ -25,6 +26,7 @@ const RecordLink = ({ item }: { item: WorkItem }) => (
 
 /** Cards can be dragged between columns. From the keyboard, change the status in the record. */
 export function BoardView({ items, all, type, today, onAdd }: ViewProps) {
+  const scopes = useScopes();
   const [over, setOver] = useState<Status | null>(null);
   const columns = STATUSES.filter((s) => s.id !== "blocked" || items.some((i) => i.status === "blocked"));
   return (
@@ -49,7 +51,7 @@ export function BoardView({ items, all, type, today, onAdd }: ViewProps) {
             {cards.map((item) => (
               <article key={item.id} className="card" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-fon-work", item.id)}>
                 <h2><Link href={recordHref(item.id)} scroll={false} draggable={false}>{item.title}</Link></h2>
-                <p className="quiet">{scopeLabel(item.scope)}</p>
+                <p className="quiet">{scopeLabel(scopes, item.scope)}</p>
                 <Person id={item.ownerId} />
                 <p className="card-meta">
                   <span className="chip">{item.department}</span>

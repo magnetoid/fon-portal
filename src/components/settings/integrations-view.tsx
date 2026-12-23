@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { connectionKey, connectionStatus, EMPTY_CONNECTION, isSecretRef, PROVIDERS, type Connection } from "@/data/settings";
 import { updateSettings, useSettings } from "@/data/settings-store";
-import { safeLink, SCOPES, type Scope } from "@/data/work";
+import { safeLink, type Scope } from "@/data/work";
+import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
@@ -11,7 +12,8 @@ import { FormModal } from "./form-modal";
 export function IntegrationsView() {
   const { connections } = useSettings();
   const { episodeId } = useWorkspace();
-  const [scope, setScope] = useState<Scope>(SCOPES.find((s) => s.id === episodeId)?.id ?? "company");
+  const scopes = useScopes();
+  const [scope, setScope] = useState<Scope>(scopes.find((s) => s.id === episodeId)?.id ?? "company");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const found = PROVIDERS.filter((p) => `${p.id} ${p.use}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -27,7 +29,7 @@ export function IntegrationsView() {
       <h2>Integrations &amp; APIs</h2>
       <p>The {PROVIDERS.length} services the portal is planned to use. None is connected yet.</p>
       <div className="view-options">
-        <SelectField label="Episode" value={scope} options={SCOPES} onChange={(v) => setScope(v as Scope)} />
+        <SelectField label="Episode" value={scope} options={scopes} onChange={setScope} />
         <TextField label="Search" type="search" value={query} onChange={setQuery} />
       </div>
       <ul className="rows">

@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { directoryTiles, EPISODES_IN_DEVELOPMENT, workspaceTiles, type Tile } from "@/data/dashboard";
+import { directoryTiles, homeEpisodes, workspaceTiles, type Tile } from "@/data/dashboard";
+import type { Episode } from "@/data/setup";
+import { useSetup } from "@/data/setup-store";
+import { formatDate } from "@/data/work";
+import { useToday } from "@/data/work-store";
 import { Logo } from "./logo";
 import { useWorkspace } from "./workspace";
 
@@ -22,6 +26,19 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
   );
 }
 
+function Episodes({ episodes, today }: { episodes: Episode[]; today: string }) {
+  return episodes.map((e) => (
+    <Link key={e.id} href="/episodes" className="episode">
+      <strong>{e.code.split("/")[1]}</strong>
+      <span>
+        <b>{e.name}</b>{" "}
+        <small>{e.city || "City to confirm"} · {e.code}</small>
+      </span>
+      <span className="status">{e.date ? formatDate(e.date, today) : "In development"}</span>
+    </Link>
+  ));
+}
+
 function Help() {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -38,6 +55,9 @@ function Help() {
 
 export function CompanyHome() {
   const { episodeId, roleId } = useWorkspace();
+  const { episodes } = useSetup();
+  const today = useToday();
+  const { dated, undated } = homeEpisodes(episodes, today);
   return (
     <>
       <div className="page-heading">
@@ -69,7 +89,7 @@ export function CompanyHome() {
           <Link href="/profile" className="button button-small">Resume welcome &amp; profile</Link>
         </header>
         <p>Set up your local profile when you’re ready. You can return to it any time.</p>
-        <Tiles tiles={workspaceTiles(episodeId)} />
+        <Tiles tiles={workspaceTiles(episodes, episodeId)} />
       </section>
 
       <section className="block" aria-labelledby="episodes-title">
@@ -78,25 +98,16 @@ export function CompanyHome() {
           <Link href="/episodes" className="button button-small">All episodes</Link>
         </header>
         <h3>Upcoming · confirmed dates</h3>
-        <p>No upcoming dates are confirmed here.</p>
+        {dated.length ? <Episodes today={today} episodes={dated} /> : <p>No upcoming dates are confirmed here.</p>}
         <h3>In development / date to confirm</h3>
-        {EPISODES_IN_DEVELOPMENT.map((episode) => (
-          <Link key={episode.code} href={episode.href} className="episode">
-            <strong>{episode.code}</strong>
-            <span>
-              <b>{episode.name}</b>{" "}
-              <small>{episode.place}</small>
-            </span>
-            <span className="status">{episode.status}</span>
-          </Link>
-        ))}
+        {undated.length ? <Episodes today={today} episodes={undated} /> : <p>Nothing in development.</p>}
       </section>
 
       <section className="block" aria-labelledby="directory-title">
         <header>
           <h2 id="directory-title">Company directory &amp; tools</h2>
         </header>
-        <Tiles tiles={directoryTiles(episodeId)} />
+        <Tiles tiles={directoryTiles(episodes, episodeId)} />
       </section>
     </>
   );

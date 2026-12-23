@@ -1,5 +1,6 @@
 /** Settings: sample records and the rules behind them. Nothing here grants access, sends mail or connects a service. */
-import { PEOPLE, SCOPES, type Scope } from "./work";
+import { SAMPLE_EPISODES, scopesOf } from "./setup";
+import { PEOPLE, type Scope } from "./work";
 
 export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean };
 export type Team = { id: string; name: string; description: string };
@@ -51,6 +52,10 @@ function presetAllows(presetId: string, fn: PortalFunction, right: Right) {
   return right === "read" && LOCAL_HERO_READS.includes(fn.name);
 }
 
+export const ADMIN_ID = "admin";
+/** The main administrator can open every episode, also new ones. */
+export const canOpen = (user: User, scope: Scope) => user.active && (user.id === ADMIN_ID || user.scopes.includes(scope));
+
 export type Grants = Record<string, "allow" | "deny">;
 /** A subject is "role:<preset>" or "person:<user>". */
 export const grantKey = (scope: Scope, subject: string, fn: PortalFunction, right: Right) => [scope, subject, fn.name, right].join("|");
@@ -59,7 +64,7 @@ export type Access = { allowed: boolean; source: "Full access" | "Person" | "Rol
 /** Person first, then the role in that episode, then the preset. Nothing works without Read. */
 export function accessFor(grants: Grants, scope: Scope, who: { presetId: string; user?: User }, fn: PortalFunction, right: Right): Access {
   const { presetId, user } = who;
-  if (user && (!user.active || !user.scopes.includes(scope))) return { allowed: false, source: "No access to this episode" };
+  if (user && !canOpen(user, scope)) return { allowed: false, source: "No access to this episode" };
   if (presetId === "full") return { allowed: true, source: "Full access" };
   if (right !== "read" && !accessFor(grants, scope, who, fn, "read").allowed) return { allowed: false, source: "Needs Read" };
   const person = user && grants[grantKey(scope, `person:${user.id}`, fn, right)];
@@ -170,15 +175,15 @@ export function lookUp(records: Knowledge[], question: string, scope: Scope, aud
 /* ---------- Sample ---------- */
 
 const TEAM_NAMES = ["Artists", "Commercial", "Creative", "Digital", "Finance", "Marketing", "People", "Production"];
+const EVERYWHERE = scopesOf(SAMPLE_EPISODES).map((s) => s.id);
 const TEAM_OF: Record<string, string> = { "artist-liaison": "artists", "digital-team": "digital" };
-export const ADMIN_ID = "admin";
 export type Settings = { defaults: Defaults; teams: Team[]; users: User[]; grants: Grants; rules: EmailRule[]; messages: Message[]; connections: Record<string, Connection>; knowledge: Knowledge[] };
 export const SAMPLE_SETTINGS: Settings = {
   defaults: { organisation: "Freaks of Nature", timeZone: "Europe/Lisbon", format: "en-GB", delay: 0, sender: "", replyTo: "", queue: true },
   teams: TEAM_NAMES.map((name) => ({ id: name.toLowerCase(), name, description: "" })),
   users: [
-    { id: ADMIN_ID, name: "Administrator", email: "", title: "Administrator", teamId: "", presetId: "full", scopes: SCOPES.map((s) => s.id), active: true },
-    ...PEOPLE.map((p): User => ({ id: p.id, name: p.name, email: "", title: p.name, teamId: TEAM_OF[p.id] ?? p.id.replace("-lead", ""), presetId: "creative", scopes: SCOPES.map((s) => s.id), active: true })),
+    { id: ADMIN_ID, name: "Administrator", email: "", title: "Administrator", teamId: "", presetId: "full", scopes: EVERYWHERE, active: true },
+    ...PEOPLE.map((p): User => ({ id: p.id, name: p.name, email: "", title: p.name, teamId: TEAM_OF[p.id] ?? p.id.replace("-lead", ""), presetId: "creative", scopes: EVERYWHERE, active: true })),
   ],
   grants: {}, rules: DEFAULT_RULES, messages: [], connections: {},
   knowledge: [

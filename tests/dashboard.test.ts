@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_SCREENS, directoryTiles, EPISODES_IN_DEVELOPMENT, menuFor, searchItems, UNBUILT_SCREENS, workspaceTiles } from "@/data/dashboard";
+import { BUILT_SCREENS, directoryTiles, homeEpisodes, menuFor, searchItems, UNBUILT_SCREENS, workspaceTiles } from "@/data/dashboard";
+import { newEpisode, SAMPLE_EPISODES as E } from "@/data/setup";
 
 const titles = (items: { title: string }[]) => items.map((i) => i.title);
 
@@ -12,35 +13,44 @@ describe("menu", () => {
 
 describe("tiles", () => {
   it("adds Last episode only when one episode is picked", () => {
-    expect(titles(workspaceTiles("all"))).not.toContain("Last episode");
-    expect(titles(workspaceTiles("global"))).not.toContain("Last episode");
-    expect(workspaceTiles("s2-demo")[0]).toMatchObject({ title: "Last episode", note: "Club Takeover" });
+    expect(titles(workspaceTiles(E, "all"))).not.toContain("Last episode");
+    expect(titles(workspaceTiles(E, "global"))).not.toContain("Last episode");
+    expect(workspaceTiles(E, "s2-demo")[0]).toMatchObject({ title: "Last episode", note: "Club Takeover" });
   });
 
   it("names the picked episode, or Lis Be Freaks by default", () => {
-    expect(directoryTiles("all")[3].note).toBe("Creative studio · Lis Be Freaks");
-    expect(directoryTiles("s2-demo")[3].note).toBe("Creative studio · Club Takeover");
+    expect(directoryTiles(E, "all")[3].note).toBe("Creative studio · Lis Be Freaks");
+    expect(directoryTiles(E, "s2-demo")[3].note).toBe("Creative studio · Club Takeover");
   });
 
   it("only links to addresses that exist", () => {
-    const links = [...menuFor("full"), ...workspaceTiles("s2-e03"), ...directoryTiles("all"), ...EPISODES_IN_DEVELOPMENT, ...searchItems("full", "all", "")];
+    const links = [...menuFor("full"), ...workspaceTiles(E, "s2-e03"), ...directoryTiles(E, "all"), ...searchItems("full", E, "all", "")];
     for (const { href } of links) expect([...BUILT_SCREENS, ...Object.keys(UNBUILT_SCREENS)]).toContain(href.slice(1));
   });
 });
 
 describe("search", () => {
   it("ignores case and extra spaces", () => {
-    expect(titles(searchItems("full", "all", "  MEDIA   lib "))).toEqual(["Media Library"]);
+    expect(titles(searchItems("full", E, "all", "  MEDIA   lib "))).toEqual(["Media Library"]);
   });
   it("returns nothing when nothing matches", () => {
-    expect(searchItems("full", "all", "zebra")).toEqual([]);
+    expect(searchItems("full", E, "all", "zebra")).toEqual([]);
   });
-  it("lists each address once", () => {
-    const hrefs = searchItems("full", "s2-e03", "").map((i) => i.href);
-    expect(new Set(hrefs).size).toBe(hrefs.length);
+  it("lists each place once, and finds every episode", () => {
+    const added = { ...newEpisode("x"), status: "active" as const, name: "Second Freak" };
+    const found = titles(searchItems("full", [...E, added], "s2-e03", ""));
+    expect(new Set(found).size).toBe(found.length);
+    expect(found).toContain("Second Freak");
   });
   it("does not offer Creative what its menu hides", () => {
-    expect(titles(searchItems("full", "all", "sett"))).toEqual(["Settings"]);
-    expect(searchItems("creative", "all", "sett")).toEqual([]);
+    expect(titles(searchItems("full", E, "all", "sett"))).toEqual(["Settings"]);
+    expect(searchItems("creative", E, "all", "sett")).toEqual([]);
   });
+});
+
+it("shows real episodes on the front page: dated in order, past ones left out", () => {
+  const episode = (name: string, date: string | null) => ({ ...newEpisode(name), status: "active" as const, name, date });
+  const home = homeEpisodes([...E, episode("Late", "2027-09-01"), episode("Early", "2027-05-01"), episode("Past", "2026-01-01"), newEpisode("draft")], "2026-12-23");
+  expect(home.dated.map((e) => e.name)).toEqual(["Early", "Late"]);
+  expect(home.undated.map((e) => e.name)).toEqual(["Lis Be Freaks"]);
 });
