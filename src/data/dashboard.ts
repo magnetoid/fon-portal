@@ -49,17 +49,14 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
   "ai-employees": "AI employees",
-  profile: "My profile",
   website: "Website",
   "command-center": "Episode Command Center",
   "creative-production": "Creative production",
-  directory: "People & organisation",
-  crew: "Crew & freelancers",
   purchases: "Purchases",
   "episode-dna": "Episode DNA",
   "asset-library": "Asset Library",
@@ -108,6 +105,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
     { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
+    { title: "Contracts & onboarding", note: "From the accepted offer to the first shift", href: "/onboarding" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_CASES } from "@/data/cases";
+import { SAMPLE_HIRING } from "@/data/hiring";
+import { SAMPLE_PEOPLE } from "@/data/people";
 import { functionsFor, FUNCTION_SCREENS, MODULE_DEPARTMENT, modulesFor } from "@/data/modules";
 import { searchRecords } from "@/data/search";
 import { FUNCTIONS, MODULE_NAMES, SAMPLE_SETTINGS } from "@/data/settings";
@@ -76,7 +78,7 @@ describe("modules", () => {
 });
 
 describe("record search", () => {
-  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
+  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, people: SAMPLE_PEOPLE, vacancies: SAMPLE_HIRING.vacancies, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
   it("finds work and text inside pages, title matches first", () => {
     expect(searchRecords("full", records, "technical rider")[0]).toMatchObject({ title: expect.stringMatching(/technical rider/i), href: expect.stringContaining("/projects-tasks?record=") });
     expect(searchRecords("full", records, "spare batteries").map((r) => r.href)).toEqual(["/pages?page=p-handover"]);
@@ -84,7 +86,7 @@ describe("record search", () => {
   });
   it("offers people only to those who may open Settings", () => {
     const { name } = SAMPLE_SETTINGS.users[0];
-    expect(searchRecords("full", records, name).some((r) => r.note === "Person")).toBe(true);
-    expect(searchRecords("creative", records, name).some((r) => r.note === "Person")).toBe(false);
+    expect(searchRecords("full", records, name).some((r) => r.note === "User account")).toBe(true);
+    expect(searchRecords("creative", records, name).some((r) => r.note === "User account")).toBe(false);
   });
 });

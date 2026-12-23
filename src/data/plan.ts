@@ -1,4 +1,5 @@
 /** The money behind an episode or an idea. Amounts are in EUR unless a cost says otherwise. Days count from the event: -30 is 30 days before. */
+import { toCsv } from "./csv";
 
 export const HOLDERS = ["FoN", "Local Hero", "Venue", "Shared", "Out of scope"] as const;
 export type Holder = (typeof HOLDERS)[number] | "";
@@ -136,10 +137,9 @@ export const EXAMPLE_PLAN: Plan = {
 export const euro = (n: number) => n.toLocaleString("en-IE", { style: "currency", currency: "EUR", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 });
 export const dayLabel = (day: number | null) => (day === null ? "No day yet" : day === 0 ? "Event day" : `${Math.abs(day)} ${Math.abs(day) === 1 ? "day" : "days"} ${day < 0 ? "before" : "after"}`);
 
-/** The figures on screen as a spreadsheet file. A leading quote stops a spreadsheet from running a name as a formula. */
+/** The figures on screen as a spreadsheet file. */
 export function planCsv(plan: Plan): string {
   const r = evaluate(plan);
-  const cell = (v: string | number) => (typeof v === "number" ? String(v) : `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`);
   const rows: (string | number)[][] = [
     ["Plan", plan.name], ["Capacity", plan.capacity], ["Attendance %", plan.attendance], ["Visitors", r.visitors],
     ...STREAMS.map((s) => [s.label, r.income[s.id]]),
@@ -149,5 +149,5 @@ export function planCsv(plan: Plan): string {
     ...r.undated.map((m) => ["No day yet", m.label, m.amount, ""]),
     [], ["Note", "In the plan"], ...r.warnings.map((w) => ["Warning", w]),
   ];
-  return rows.map((row) => row.map(cell).join(",")).join("\r\n");
+  return toCsv(rows);
 }

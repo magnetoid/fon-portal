@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
 import { changeCase } from "@/data/cases-store";
+import { useHiring, usePeopleAccess } from "@/data/people-store";
 import { useScopes } from "@/data/setup-store";
 import { personName, scopeLabel } from "@/data/work";
+import { useWorkspace } from "../workspace";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { OutsidePreview } from "./outside-preview";
@@ -19,13 +21,15 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
   const tab = TABS.find((t) => t.id === asked)?.id ?? "items";
   const type = caseType(c.typeId);
   const run: Run = (change) => changeCase(c.id, change);
+  const mayHire = usePeopleAccess(useWorkspace().roleId)("Crew & freelancers", c.scope, "edit");
+  const application = useHiring().applications.find((a) => c.typeId === "crew" && a.caseId === c.id);
   return (
     <div className="setup">
       <p className="record-path"><Link href="/cases">Cases</Link> / {type.label} / {scopeLabel(scopes, c.scope)}</p>
       <div className="page-heading">
         <div>
           <h1>{c.party}</h1>
-          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}</p>
+          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}{application && mayHire ? <> · <Link href={`/crew?view=hiring&role=${application.vacancyId}&application=${application.id}`}>Application {application.code}</Link></> : null}</p>
         </div>
         <Progress of={c} />
       </div>

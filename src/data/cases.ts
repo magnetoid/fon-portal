@@ -281,6 +281,9 @@ function sample(): Case[] {
   open({ typeId: "sponsor", scope: "s2-e03", party: "Sunny Drinks", contact: "Brand manager", ownerId: "commercial-lead" },
     send(0, "Bar signage, two posts and one tasting stand.", 12, "commercial-lead"), send(1, "Signed copy.", 15), answer(1, "accepted", "", 15), forward(15),
     due(2, "2026-12-22"), send(2, "Logo pack and brand guide.", 22), (c) => editItem(c, c.items[2].id, { ownerId: CURRENT_PERSON_ID }, day(22, "commercial-lead")));
+  open({ typeId: "crew", scope: "s2-e03", party: "Ana Vale", contact: "Stage hand", ownerId: "people-lead" },
+    send(0, "Stage hand, 10 Mar to 14 Mar 2027. The fee and payment terms are in the accepted offer A-003, version 1.", 15, "people-lead"), send(1, "Accepted offer version 1.", 16), answer(1, "accepted", "", 16), forward(16),
+    due(2, "2027-01-08"), send(3, "Badge photo.", 18), answer(3, "accepted", "", 19));
   return cases;
 }
 export const SAMPLE_CASES: Case[] = sample();

@@ -9,7 +9,10 @@ export const MODULE_DEPARTMENT: Record<string, Department> = {
 export const FUNCTION_SCREENS: Record<string, string> = {
   "Hosted guide": "/pages",
   "Budgets, cash & settlements": "/setup?view=budget",
-  "Contracts & onboarding": "/cases?type=crew",
+  "People & organisation": "/directory",
+  "Crew & freelancers": "/crew",
+  "My profile": "/profile",
+  "Contracts & onboarding": "/onboarding",
   "Vendors & venue": "/cases?type=vendor",
   Advancing: "/cases?type=artist",
   "Partners & Local Heroes": "/cases?type=partner",

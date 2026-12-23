@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { downloadCsv } from "@/data/csv";
 import { CURRENCIES, dayLabel, emptyPlan, euro, evaluate, instalmentGap, newCost, parseTerms, planCsv, STREAMS, withAmount, type Cost, type Plan, type StreamId } from "@/data/plan";
 import { newEpisode, planOf } from "@/data/setup";
 import { removeSetup, saveSetup, useSetup } from "@/data/setup-store";
@@ -68,12 +69,7 @@ function Planner({ plan, onChange, date, episode = false }: { plan: Plan; onChan
   const setStream = (id: StreamId, change: Partial<Plan["streams"][StreamId]>) => set({ streams: { ...plan.streams, [id]: { ...plan.streams[id], ...change } } });
   const setCost = (cost: Cost) => set({ costs: plan.costs.map((c) => (c.id === cost.id ? cost : c)) });
   const when = (day: number | null) => (day !== null && date ? `${dayLabel(day)} · ${formatDate(addDays(date, day), today)}` : dayLabel(day));
-  function download() {
-    const url = URL.createObjectURL(new Blob(["\ufeff", planCsv(plan)], { type: "text/csv" }));
-    const link = Object.assign(document.createElement("a"), { href: url, download: `${plan.name.replace(/[^\w]+/g, "-") || "plan"}.csv` });
-    link.click();
-    URL.revokeObjectURL(url);
-  }
+  const download = () => downloadCsv(plan.name, planCsv(plan));
   return (
     <>
       <section className="panel results" aria-label="Result">

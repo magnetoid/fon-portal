@@ -7,6 +7,7 @@ import { updateWork, useToday, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { useCases } from "@/data/cases-store";
 import { CaseSteps, stepsFor } from "../cases/my-steps";
+import { HiringSteps, useHiringSteps } from "../people/my-steps";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
 import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
@@ -31,6 +32,7 @@ export function MyWork() {
   const today = useToday();
   const [due, setDue] = useState<DueFilter>("due-first");
   const [ownerId, setOwnerId] = useState(CURRENT_PERSON_ID);
+  const hiring = useHiringSteps(roleId, episodeId, ownerId);
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export function MyWork() {
         <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
       </div>
       <CaseSteps steps={stepsFor(cases, episodeId, ownerId).filter((s) => `${s.text} ${s.party}`.toLowerCase().includes(query.trim().toLowerCase()))} />
+      <HiringSteps steps={hiring.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <div className="queue">
         <div>
           {groups.map((group) => (

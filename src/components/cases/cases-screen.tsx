@@ -27,7 +27,7 @@ export function CasesScreen() {
     <div className="work">
       {open ? <CaseView key={open.id} c={open} tab={params.get("tab") ?? ""} canEdit={mayUseCase(grants, roleId, open, "edit")} />
         : asked ? <div className="notice"><h1>Case not available</h1><p>It does not exist here, or your role cannot open it.</p><Link href="/cases" className="button">All cases</Link></div>
-        : <List cases={cases} askedType={params.get("type") ?? ""} />}
+        : <List cases={cases} askedType={params.get("type") ?? ""} startNew={params.has("new")} />}
       <p className="sample-note">
         Sample cases with invented names, saved in this browser only. Nothing is sent and nobody outside has access.{" "}
         <button type="button" className="text-button" onClick={() => window.confirm("Remove your changes to cases and bring back the samples?") && resetCases()}>Reset cases</button>
@@ -36,7 +36,7 @@ export function CasesScreen() {
   );
 }
 
-function List({ cases, askedType }: { cases: Case[]; askedType: string }) {
+function List({ cases, askedType, startNew }: { cases: Case[]; askedType: string; startNew: boolean }) {
   const { episodeId, roleId } = useWorkspace();
   const { grants } = useSettings();
   const scopes = useScopes();
@@ -44,7 +44,7 @@ function List({ cases, askedType }: { cases: Case[]; askedType: string }) {
   const [waiting, setWaiting] = useState("");
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startNew);
   const scope = scopes.some((s) => s.id === episodeId) ? episodeId : "company";
   const mayAdd = CASE_TYPES.filter((t) => mayUseCase(grants, roleId, { typeId: t.id, scope }, "edit"));
   const rows = cases
@@ -85,7 +85,7 @@ function List({ cases, askedType }: { cases: Case[]; askedType: string }) {
           </table>
         </div>
       ) : <p className="empty">No cases match.</p>}
-      {adding ? <NewCaseForm types={mayAdd.map((t) => ({ id: t.id, label: t.label }))} typeId={typeId} scope={scope} onClose={() => setAdding(false)} /> : null}
+      {adding && mayAdd.length ? <NewCaseForm types={mayAdd.map((t) => ({ id: t.id, label: t.label }))} typeId={typeId} scope={scope} onClose={() => setAdding(false)} /> : null}
     </>
   );
 }

@@ -11,6 +11,9 @@ import { CURRENT_PERSON_ID } from "./work";
 const isCases = (saved: unknown) => Array.isArray(saved) && saved.every((c) => typeof c?.code === "string" && [c.items, c.documents, c.notes, c.messages, c.history].every(Array.isArray));
 const store = createSavedState<Case[]>("fon-cases-v1", SAMPLE_CASES, isCases);
 export const resetCases = store.reset;
+/** For an accepted offer, which opens a case and closes an application in one step. */
+export const getCases = store.get;
+export const saveCases = store.set;
 
 const now = (by: string): Act => ({ by, at: new Date().toISOString() });
 /** Applies the change to the latest saved case. Returns the reason when nothing changed. */

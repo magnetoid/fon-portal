@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { searchItems } from "@/data/dashboard";
 import { useCases } from "@/data/cases-store";
+import { useHiring, usePeople, usePeopleAccess } from "@/data/people-store";
 import { searchRecords } from "@/data/search";
 import { useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -21,11 +22,14 @@ export function SearchDialog() {
   const work = useWork();
   const cases = useCases(roleId);
   const scopes = useScopes();
+  const may = usePeopleAccess(roleId);
+  const people = usePeople().filter((p) => p.places.some((x) => may("People & organisation", x.scope, "read")));
+  const vacancies = useHiring().vacancies.filter((v) => may("Crew & freelancers", v.scope, "read"));
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;
