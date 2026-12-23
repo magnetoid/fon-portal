@@ -25,8 +25,11 @@ export const FUNCTION_SCREENS: Record<string, string> = {
   "Artist approvals": "/artist-approvals",
   "Visual production / LIVUALS": "/visuals",
   Purchases: "/purchases",
-  "Partners & Local Heroes": "/cases?type=partner",
-  "Sponsorship fulfilment": "/cases?type=sponsor",
+  "Sponsor pipeline": "/sponsors",
+  "Sponsorship proposals": "/proposals",
+  "Sponsorship fulfilment": "/fulfilment",
+  "Partners & Local Heroes": "/partners",
+  "Forms, consent & access": "/forms",
   Integrations: "/settings?view=integrations",
 };
 /** Preview only: the modules and functions a role may read in one place. */

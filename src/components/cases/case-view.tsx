@@ -6,6 +6,8 @@ import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType,
 import { changeCase } from "@/data/cases-store";
 import type { Booking } from "@/data/artists";
 import { useArtists } from "@/data/artists-store";
+import { benefitDone, type Opportunity } from "@/data/commercial";
+import { useCommercial } from "@/data/commercial-store";
 import { useHiring } from "@/data/people-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -27,6 +29,7 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
   const may = useAccess(useWorkspace().roleId);
   const mayHire = may("Crew & freelancers", c.scope, "edit");
   const booking = useArtists().bookings.find((b) => c.typeId === "artist" && b.caseId === c.id && b.scope === c.scope);
+  const deal = useCommercial().opportunities.find((o) => c.typeId === "sponsor" && o.deal?.caseId === c.id && o.scope === c.scope);
   const application = useHiring().applications.find((a) => c.typeId === "crew" && a.caseId === c.id);
   return (
     <div className="setup">
@@ -34,12 +37,12 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
       <div className="page-heading">
         <div>
           <h1>{c.party}</h1>
-          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}{application && mayHire ? <> · <Link href={`/crew?view=hiring&role=${application.vacancyId}&application=${application.id}`}>Application {application.code}</Link></> : null}{booking && may("Bookings", c.scope, "read") ? <> · <Link href={`/bookings?booking=${booking.id}`}>Booking {booking.code}</Link></> : null}</p>
+          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}{application && mayHire ? <> · <Link href={`/crew?view=hiring&role=${application.vacancyId}&application=${application.id}`}>Application {application.code}</Link></> : null}{booking && may("Bookings", c.scope, "read") ? <> · <Link href={`/bookings?booking=${booking.id}`}>Booking {booking.code}</Link></> : null}{deal && may("Sponsorship fulfilment", c.scope, "read") ? <> · <Link href={`/fulfilment?opportunity=${deal.id}`}>{deal.deal!.benefits.filter(benefitDone).length} of {deal.deal!.benefits.length} benefits delivered</Link></> : null}</p>
         </div>
         <Progress of={c} />
       </div>
       {canEdit ? null : <p className="panel">Your role can read this case, but not change it.</p>}
-      <Now c={c} booking={booking} run={run} canEdit={canEdit} />
+      <Now c={c} booking={booking} deal={deal} run={run} canEdit={canEdit} />
       <nav className="setup-nav" aria-label="Case">{TABS.map((t) => <Link key={t.id} href={caseHref(c.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
       <fieldset className="plain" disabled={!canEdit}>
         {tab === "items" ? <Items c={c} run={run} canEdit={canEdit} /> : tab === "talk" ? <Talk c={c} run={run} /> : tab === "documents" ? <Documents c={c} run={run} /> : tab === "history" ? <History c={c} /> : <OutsidePreview c={c} />}
@@ -48,7 +51,7 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
   );
 }
 
-function Now({ c, booking, run, canEdit }: { c: Case; booking?: Booking; run: Run; canEdit: boolean }) {
+function Now({ c, booking, deal, run, canEdit }: { c: Case; booking?: Booking; deal?: Opportunity; run: Run; canEdit: boolean }) {
   const [problem, setProblem] = useState("");
   const [stopping, setStopping] = useState(false);
   const { stages } = caseType(c.typeId);
@@ -71,14 +74,14 @@ function Now({ c, booking, run, canEdit }: { c: Case; booking?: Booking; run: Ru
       )}
       {canEdit ? (
         <div className="inline-actions">
-          {c.outcome ? (booking?.ended ? <span className="quiet">The booking has ended, so this case stays closed.</span> : <button type="button" className="button button-small" onClick={() => act(reopen)}>Reopen case</button>) : (
+          {c.outcome ? (booking?.ended || deal?.deal?.ended ? <span className="quiet">The {deal ? "deal" : "booking"} has ended, so this case stays closed.</span> : <button type="button" className="button button-small" onClick={() => act(reopen)}>Reopen case</button>) : (
             <>
               {last ? <button type="button" className="button button-small button-primary" disabled={open.length > 0} onClick={() => act((x, a) => finish(x, "completed", "", a))}>Close case</button>
                 : <button type="button" className="button button-small button-primary" disabled={open.length > 0} onClick={() => act((x, a) => moveStage(x, 1, a))}>Move to {stages[c.stage + 1][0]}</button>}
               {open.length ? <span className="quiet">{open.length} open {open.length === 1 ? "item" : "items"} before the case can move on</span> : null}
               {c.stage ? <button type="button" className="text-button" onClick={() => act((x, a) => moveStage(x, -1, a))}>Back to {stages[c.stage - 1][0]}</button> : null}
-              {/* Stopping only the case would leave the set booked. */}
-              {booking ? <Link href={`/bookings?booking=${booking.id}`}>Cancel in the booking</Link> : <button type="button" className="text-button" onClick={() => setStopping(true)}>Stop case</button>}
+              {/* Stopping only the case would leave the set booked, or the places sold. */}
+              {booking ? <Link href={`/bookings?booking=${booking.id}`}>Cancel in the booking</Link> : deal ? <Link href={`/fulfilment?opportunity=${deal.id}`}>End the deal in fulfilment</Link> : <button type="button" className="text-button" onClick={() => setStopping(true)}>Stop case</button>}
             </>
           )}
         </div>

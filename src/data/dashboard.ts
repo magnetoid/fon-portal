@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -117,6 +117,11 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Readiness & documents", note: "Permits, certificates and reviews", href: "/readiness" },
     { title: "Vendors & venue", note: "Plots and traders on the site", href: "/venue" },
     { title: "Accreditation planning", note: "Passes, zones and the provider", href: "/accreditation" },
+    { title: "Sponsor pipeline", note: "Companies, owners and next steps", href: "/sponsors" },
+    { title: "Sponsorship proposals", note: "Versions, reviews and who received them", href: "/proposals" },
+    { title: "Sponsorship fulfilment", note: "Places to sell, won deals and proof", href: "/fulfilment" },
+    { title: "Partners & Local Heroes", note: "Agreed scope and next steps", href: "/partners" },
+    { title: "Forms, consent & access", note: "Partner form, permissions and guest needs", href: "/forms" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];
