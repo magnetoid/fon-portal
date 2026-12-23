@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { CURRENT_PERSON_ID, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
+import { updateWork, useToday, useWork } from "@/data/work-store";
+import { useWorkspace } from "../workspace";
+import { Comments } from "./comments";
+import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
+import { NewWorkForm } from "./new-work";
+import { SampleNote } from "./sample-note";
+import { Due } from "./views";
+import { recordHref } from "./work-record";
+
+const DUE_FILTERS: { id: DueFilter; label: string }[] = [
+  { id: "due-first", label: "Earliest first" },
+  { id: "due-last", label: "Latest first" },
+  { id: "overdue", label: "Overdue" },
+  { id: "next-7", label: "Next 7 days" },
+  { id: "none", label: "No due date" },
+];
+
+export function MyWork() {
+  const { episodeId } = useWorkspace();
+  const items = useWork();
+  const today = useToday();
+  const [due, setDue] = useState<DueFilter>("due-first");
+  const [ownerId, setOwnerId] = useState(CURRENT_PERSON_ID);
+  const [query, setQuery] = useState("");
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const queue = workQueue(items, { episodeId, today, ownerId, query, due, showCompleted });
+  const mine = ownerId === CURRENT_PERSON_ID;
+  const groups = [
+    { title: mine ? "Waiting on me" : "Under way", tasks: queue.waiting },
+    { title: "Ready to start", tasks: queue.ready },
+    ...(showCompleted ? [{ title: "Completed", tasks: queue.completed }] : []),
+  ];
+  // Work that leaves the list, for example after a new owner is set, also leaves the pane.
+  const selected = groups.flatMap((g) => g.tasks).find((t) => t.id === selectedId);
+
+  return (
+    <div className="work">
+      <div className="page-heading">
+        <h1>My Work</h1>
+        <button type="button" className="button button-primary" onClick={() => setAdding(true)}>New work request</button>
+      </div>
+      <div className="view-options">
+        <SelectField label="Due date" value={due} options={DUE_FILTERS} onChange={(v) => setDue(v as DueFilter)} />
+        <SelectField label="Owner" value={ownerId} empty="All owners" options={OPTIONS.people.map((p) => (p.id === CURRENT_PERSON_ID ? { ...p, label: `Me (${p.label})` } : p))} onChange={setOwnerId} />
+        <label className="field field-wide"><span>Search</span><input type="search" placeholder="Find an assignment…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+        <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
+      </div>
+      <div className="queue">
+        <div>
+          {groups.map((group) => (
+            <section key={group.title} aria-label={group.title}>
+              <h2>{group.title} <span>{group.tasks.length}</span></h2>
+              {group.tasks.length ? (
+                <ul>
+                  {group.tasks.map((task) => (
+                    <li key={task.id}>
+                      <button type="button" aria-pressed={task.id === selected?.id} onClick={() => setSelectedId(task.id)}>
+                        <span>
+                          <b>{task.title}</b>{" "}
+                          <small>{scopeLabel(task.scope)} · {task.department} · {personName(task.ownerId)}</small>
+                        </span>
+                        <span className="queue-state"><StatusBadge status={task.status} /> <Due item={task} today={today} /></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="empty">Nothing here.</p>}
+            </section>
+          ))}
+        </div>
+        <aside aria-label="Assignment details">
+          {selected ? <Details key={selected.id} task={selected} /> : <p className="quiet">Select an assignment to see its details.</p>}
+        </aside>
+      </div>
+      <SampleNote />
+      {adding ? <NewWorkForm type="task" status="requested" onClose={() => setAdding(false)} /> : null}
+    </div>
+  );
+}
+
+function Details({ task }: { task: WorkItem }) {
+  return (
+    <>
+      <p className="quiet">{scopeLabel(task.scope)} · {task.department}</p>
+      <h2 className="details-title">{task.title}</h2>
+      <div className="details-fields">
+        <SelectField label="Owner" value={task.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => updateWork(task.id, { ownerId: v || null })} />
+        <DateField label="Due" value={task.due} onSave={(due) => updateWork(task.id, { due })} />
+        <SelectField label="Status" value={task.status} options={OPTIONS.status} onChange={(v) => updateWork(task.id, { status: v as Status })} />
+      </div>
+      {task.brief ? <p className="details-brief">{task.brief}</p> : null}
+      <Link href={recordHref(task.id)} scroll={false} className="button button-primary">Open full task</Link>
+      <Comments item={task} />
+    </>
+  );
+}

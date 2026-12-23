@@ -2,30 +2,34 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CURRENT_PERSON_ID, workQueue } from "@/data/work";
+import { useToday, useWork } from "@/data/work-store";
 import { menuFor, type MenuItem } from "@/data/dashboard";
 import { Icon } from "./icon";
 import { Logo } from "./logo";
 import { useWorkspace } from "./workspace";
 
-function MenuLink({ item, current }: { item: MenuItem; current: boolean }) {
+function MenuLink({ item, current, badge }: { item: MenuItem; current: boolean; badge: number }) {
   return (
     <Link href={item.href} className="menu-item" aria-current={current ? "page" : undefined}>
       <span className="menu-icon">
         <Icon name={item.icon} />
-        {item.badge ? <small aria-hidden="true">{item.badge}</small> : null}
+        {badge ? <small aria-hidden="true">{badge}</small> : null}
       </span>
       <span>{item.label}</span>
-      {item.badge ? <span className="sr-only">, {item.badge} waiting</span> : null}
+      {badge ? <span className="sr-only">, {badge} waiting</span> : null}
     </Link>
   );
 }
 
 export function SideMenu() {
-  const { roleId } = useWorkspace();
+  const { roleId, episodeId } = useWorkspace();
+  const today = useToday();
+  const waiting = workQueue(useWork(), { episodeId, today, ownerId: CURRENT_PERSON_ID }).waiting.length;
   const pathname = usePathname();
   const items = menuFor(roleId);
   const links = (group: MenuItem["group"]) =>
-    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} />);
+    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} badge={i.href === "/my-work" ? waiting : 0} />);
 
   return (
     <aside className="side-menu">

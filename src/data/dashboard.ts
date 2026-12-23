@@ -7,7 +7,7 @@ import type { IconName } from "@/components/icon";
 
 export type Role = { id: string; label: string; staff: boolean };
 export type Episode = { id: string; label: string; name?: string };
-export type MenuItem = { label: string; href: string; icon: IconName; badge?: number; group: "main" | "support" };
+export type MenuItem = { label: string; href: string; icon: IconName; group: "main" | "support" };
 export type Tile = { title: string; note: string; href: string };
 export type SearchItem = { title: string; note: string; href: string };
 
@@ -38,7 +38,7 @@ const FULL_ACCESS_ONLY = ["/setup", "/settings"];
 
 const MENU: MenuItem[] = [
   { label: "Company Home", href: "/", icon: "home", group: "main" },
-  { label: "My Work", href: "/my-work", icon: "layers", badge: 1, group: "main" },
+  { label: "My Work", href: "/my-work", icon: "layers", group: "main" },
   { label: "Workspaces", href: "/workspaces", icon: "grid", group: "main" },
   { label: "Projects & Tasks", href: "/projects-tasks", icon: "layers", group: "main" },
   { label: "Chat", href: "/chat", icon: "inbox", group: "main" },
@@ -47,11 +47,12 @@ const MENU: MenuItem[] = [
   { label: "AI employees", href: "/ai-employees", icon: "brain", group: "support" },
 ];
 
+/** Addresses with a real screen. */
+export const BUILT_SCREENS = ["", "my-work", "projects-tasks"];
+
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
-  "my-work": "My Work",
   workspaces: "Workspaces",
-  "projects-tasks": "Projects & Tasks",
   chat: "Chat",
   setup: "Setup",
   settings: "Settings",

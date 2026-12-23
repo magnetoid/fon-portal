@@ -7,6 +7,7 @@ import { StaffOnly } from "@/components/staff-only";
 import { TopBar } from "@/components/top-bar";
 import { WorkspaceProvider } from "@/components/workspace";
 import "./globals.css";
+import "./work.css";
 
 // Stand-in for Stolzl until Disrupt supplies the font files and licence.
 const font = Sora({ subsets: ["latin"], variable: "--font-brand" });

@@ -1,0 +1,134 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Scope, type Status, type WorkItem } from "@/data/work";
+import { addWork, updateWork, useWork } from "@/data/work-store";
+import { Icon } from "../icon";
+import { Comments } from "./comments";
+import { DateField, InlineText, OPTIONS, SelectField, StatusBadge } from "./fields";
+import { Modal } from "./modal";
+
+export const recordHref = (id: string) => ({ query: { record: id } });
+
+/** Shows the record named in the address, over whichever screen is open. */
+export function WorkRecord() {
+  const id = useSearchParams().get("record");
+  const pathname = usePathname();
+  const router = useRouter();
+  const items = useWork();
+  if (!id) return null;
+  const item = items.find((i) => i.id === id);
+  return (
+    <Modal label={item?.title ?? "Record not available"} onClose={() => router.push(pathname, { scroll: false })}>
+      {item ? <Record key={item.id} item={item} items={items} /> : (
+        <div className="notice">
+          <h1>Record not available</h1>
+          <p>It may have been removed, or this link belongs to another browser.</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
+  const project = items.find((i) => i.id === item.projectId);
+  const change = (patch: Parameters<typeof updateWork>[1]) => updateWork(item.id, patch);
+  return (
+    <article className="record">
+      <p className="record-path">
+        {project ? <Link href={recordHref(project.id)} scroll={false}>{project.title}</Link> : "Project"} / {scopeLabel(item.scope)}
+      </p>
+      <h1 className="sr-only">{item.title}</h1>
+      <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => change({ title })} /></div>
+      <div className="record-fields">
+        <SelectField label="Status" value={item.status} options={OPTIONS.status} onChange={(v) => change({ status: v as Status })} />
+        <SelectField label="Owner" value={item.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => change({ ownerId: v || null })} />
+        <SelectField label="Priority" value={item.priority} options={OPTIONS.priority} onChange={(v) => change({ priority: v as Priority })} />
+        <DateField label="Due date" value={item.due} onSave={(due) => change({ due })} />
+        <SelectField label="Department" value={item.department} options={OPTIONS.department} onChange={(v) => change({ department: v as Department })} />
+        {project ? null : <SelectField label="Episode" value={item.scope} options={OPTIONS.scope} onChange={(v) => {
+          // A project's tasks always belong to the same episode as the project.
+          for (const i of [item, ...tasksOf(items, item.id)]) updateWork(i.id, { scope: v as Scope });
+        }} />}
+      </div>
+      <section className="record-section">
+        <h2>Brief</h2>
+        <InlineText label="Brief" multiline value={item.brief} placeholder="Write a brief…" onSave={(brief) => change({ brief })} />
+      </section>
+      {item.type === "project" ? <ActionItems project={item} tasks={tasksOf(items, item.id)} /> : null}
+      <Documents item={item} />
+      <Comments item={item} />
+    </article>
+  );
+}
+
+function ActionItems({ project, tasks }: { project: WorkItem; tasks: WorkItem[] }) {
+  const [title, setTitle] = useState("");
+  const done = tasks.filter((t) => t.status === "done").length;
+  function add(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    addWork({ type: "task", title: title.trim(), projectId: project.id, scope: project.scope, department: project.department });
+    setTitle("");
+  }
+  return (
+    <section className="record-section">
+      <h2>Action items</h2>
+      {tasks.length ? (
+        <>
+          <div className="progress">
+            <progress aria-label="Tasks done" value={done} max={tasks.length} />
+            <span>{done} of {tasks.length} done</span>
+          </div>
+          <ul className="action-items">
+            {tasks.map((t) => (
+              <li key={t.id}>
+                <Link href={recordHref(t.id)} scroll={false}><Icon name="page" size={14} /> {t.title}</Link>
+                <StatusBadge status={t.status} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <form className="add-line" onSubmit={add}>
+        <input aria-label="New task" placeholder="Add a task…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <button className="button button-small" disabled={!title.trim()}>Add task</button>
+      </form>
+    </section>
+  );
+}
+
+function Documents({ item }: { item: WorkItem }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  function add(event: FormEvent) {
+    event.preventDefault();
+    const link = safeLink(text);
+    if (!link) return setError("Paste a full link that starts with https://");
+    if (!item.links.includes(link)) updateWork(item.id, { links: [...item.links, link] });
+    setText("");
+    setError("");
+  }
+  return (
+    <section className="record-section">
+      <h2>Documents</h2>
+      {item.links.length ? (
+        <ul className="action-items">
+          {item.links.map((link) => (
+            <li key={link}>
+              <a href={link} target="_blank" rel="noopener noreferrer">{link.replace("https://", "")}</a>
+              <button type="button" className="text-button" aria-label={`Remove ${link}`} onClick={() => updateWork(item.id, { links: item.links.filter((l) => l !== link) })}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form className="add-line" onSubmit={add} noValidate>
+        <input aria-label="Document link" aria-invalid={!!error} placeholder="Paste a file or Figma link…" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="button button-small" disabled={!text.trim()}>Add link</button>
+      </form>
+      {error ? <p role="alert" className="field-error">{error}</p> : null}
+    </section>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directoryTiles, EPISODES_IN_DEVELOPMENT, menuFor, searchItems, UNBUILT_SCREENS, workspaceTiles } from "@/data/dashboard";
+import { BUILT_SCREENS, directoryTiles, EPISODES_IN_DEVELOPMENT, menuFor, searchItems, UNBUILT_SCREENS, workspaceTiles } from "@/data/dashboard";
 
 const titles = (items: { title: string }[]) => items.map((i) => i.title);
 
@@ -24,7 +24,7 @@ describe("tiles", () => {
 
   it("only links to addresses that exist", () => {
     const links = [...menuFor("full"), ...workspaceTiles("s2-e03"), ...directoryTiles("all"), ...EPISODES_IN_DEVELOPMENT, ...searchItems("full", "all", "")];
-    for (const { href } of links) expect(["", ...Object.keys(UNBUILT_SCREENS)]).toContain(href.slice(1));
+    for (const { href } of links) expect([...BUILT_SCREENS, ...Object.keys(UNBUILT_SCREENS)]).toContain(href.slice(1));
   });
 });
 

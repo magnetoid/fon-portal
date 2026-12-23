@@ -16,7 +16,7 @@ export default async function NotBuiltPage({ params }: Props) {
   return (
     <div className="notice">
       <h1>{UNBUILT_SCREENS[(await params).slug]}</h1>
-      <p>Not built yet. Only the dashboard is available for now.</p>
+      <p>This screen is not built yet.</p>
       <Link href="/" className="button button-primary">Back to Company Home</Link>
     </div>
   );
