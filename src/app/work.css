@@ -503,6 +503,28 @@
 .outside > .plain { justify-items: stretch; }
 .advancing th[scope="row"] { min-width: 170px; }
 
+/* Production: the timetable grid */
+.run-grid { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.run-grid > div { width: calc(130px + var(--hours) * var(--hour)); }
+.run-hours { display: grid; grid-template-columns: 130px repeat(var(--hours), var(--hour)); padding: 9px 0; border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 11.5px; }
+.run-row { display: grid; grid-template-columns: 130px 1fr; border-top: 1px solid var(--line-soft); }
+.run-hours + .run-row { border-top: 0; }
+.page .run-row h2 { position: sticky; left: 0; z-index: 1; margin: 0; padding: 14px 10px; background: #fff; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.run-row ul { position: relative; margin: 0; padding: 0; list-style: none; background: repeating-linear-gradient(90deg, var(--line-soft) 0 1px, transparent 1px var(--hour)); }
+.run-row li { position: absolute; height: 52px; }
+.run-item { display: block; width: 100%; height: 100%; padding: 7px 8px; overflow: hidden; border: 1px solid transparent; border-radius: 6px; background: #efedf1; color: #2d2a31; font-size: 12px; line-height: 1.3; text-align: left; }
+.run-item b, .run-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-item small { margin-top: 3px; font-size: 11px; }
+button.run-item:hover { border-color: currentColor; }
+.run-set { background: var(--brand-tint); color: #7f1a45; }
+.run-soundcheck { background: #e4edfb; color: #1d437f; }
+.run-changeover, .run-break { background: #fff5dd; color: #6b4400; }
+.run-doors, .run-curfew { border-left: 3px solid var(--ink); border-radius: 0 6px 6px 0; background: #f7f6f8; }
+.run-tentative { border: 1px dashed #77727c; background: #fff; color: var(--ink); }
+.time-row .field { flex: 0 1 230px; }
+.tile.plot { align-items: flex-start; }
+.tile.plot .text-button { margin-top: 8px; font-size: 12px; }
+
 /* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 @media (max-width: 640px) {
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }

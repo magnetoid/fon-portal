@@ -9,6 +9,7 @@ import { useCases } from "@/data/cases-store";
 import { CaseSteps, stepsFor } from "../cases/my-steps";
 import { ArtistSteps, useArtistSteps } from "../artists/my-steps";
 import { HiringSteps, useHiringSteps } from "../people/my-steps";
+import { ProductionSteps, useProductionSteps } from "../production/my-steps";
 import { PurchaseSteps, usePurchaseSteps } from "../purchases/my-steps";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
@@ -37,6 +38,7 @@ export function MyWork() {
   const hiring = useHiringSteps(roleId, episodeId, ownerId);
   const artists = useArtistSteps(roleId, episodeId, ownerId);
   const purchases = usePurchaseSteps(roleId, episodeId, ownerId);
+  const production = useProductionSteps(roleId, episodeId, ownerId);
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -67,6 +69,7 @@ export function MyWork() {
       <CaseSteps steps={stepsFor(cases, episodeId, ownerId).filter((s) => `${s.text} ${s.party}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <HiringSteps steps={hiring.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <ArtistSteps steps={artists.filter((s) => `${s.text} ${s.artist}`.toLowerCase().includes(query.trim().toLowerCase()))} />
+      <ProductionSteps steps={production.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <PurchaseSteps steps={purchases.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <div className="queue">
         <div>

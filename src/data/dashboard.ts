@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -111,6 +111,12 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Artist approvals", note: "What an artist must approve before use", href: "/artist-approvals" },
     { title: "Visual production / LIVUALS", note: "Screens and cues for each set", href: "/visuals" },
     { title: "Suppliers", note: "Companies, documents and their orders", href: "/suppliers" },
+    { title: "Production overview", note: "Opening decisions and what is missing", href: "/production" },
+    { title: "Stage scheduling", note: "Timetable, soundchecks and releases", href: "/schedule" },
+    { title: "Show day", note: "Now and next, control and incidents", href: "/show-day" },
+    { title: "Readiness & documents", note: "Permits, certificates and reviews", href: "/readiness" },
+    { title: "Vendors & venue", note: "Plots and traders on the site", href: "/venue" },
+    { title: "Accreditation planning", note: "Passes, zones and the provider", href: "/accreditation" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

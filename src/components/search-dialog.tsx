@@ -7,6 +7,7 @@ import { useArtists } from "@/data/artists-store";
 import { searchItems } from "@/data/dashboard";
 import { useCases } from "@/data/cases-store";
 import { useHiring, usePeople } from "@/data/people-store";
+import { useProduction } from "@/data/production-store";
 import { usePurchasing } from "@/data/purchases-store";
 import { searchRecords } from "@/data/search";
 import { useAccess, useSettings } from "@/data/settings-store";
@@ -33,11 +34,14 @@ export function SearchDialog() {
   const purchasing = usePurchasing();
   const purchases = purchasing.purchases.filter((p) => may("Purchases", p.scope, "read"));
   const vendors = scopes.some((x) => may("Purchases", x.id, "read")) ? purchasing.vendors : [];
+  const production = useProduction();
+  const requirements = production.requirements.filter((x) => may("Readiness & documents", x.scope, "read"));
+  const incidents = production.incidents.filter((x) => may("Show day", x.scope, "read"));
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;

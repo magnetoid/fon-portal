@@ -6,11 +6,13 @@ import type { Vacancy } from "./hiring";
 import type { Person } from "./people";
 import type { User } from "./settings";
 import type { Purchase, Vendor } from "./purchases";
+import type { Incident } from "./production";
+import { gateLabel, type Requirement } from "./readiness";
 import type { DraftDocument } from "./setup";
 import { pageText, type Page } from "./shared";
 import { personName, scopeLabel, type ScopeOption, type WorkItem } from "./work";
 
-export type Records = { work: WorkItem[]; cases: Case[]; people: Person[]; vacancies: Vacancy[]; bookings: Booking[]; approvals: Approval[]; purchases: Purchase[]; vendors: Vendor[]; pages: Page[]; users: User[]; documents: DraftDocument[]; scopes: ScopeOption[] };
+export type Records = { work: WorkItem[]; cases: Case[]; people: Person[]; vacancies: Vacancy[]; bookings: Booking[]; approvals: Approval[]; purchases: Purchase[]; vendors: Vendor[]; requirements: Requirement[]; incidents: Incident[]; pages: Page[]; users: User[]; documents: DraftDocument[]; scopes: ScopeOption[] };
 const EACH = 8;
 
 /** The best matches of every kind, titles first. Nothing before the user types, and nothing the role cannot open. */
@@ -30,6 +32,8 @@ export function searchRecords(roleId: string, r: Records, query: string): Search
     ...pick(r.approvals.map((a) => ({ title: a.title, note: `Artist approval · ${a.type}`, href: `/artist-approvals?approval=${a.id}` }))),
     ...pick(r.purchases.map((p) => ({ title: p.title, note: `Purchase ${p.code} · ${place(p.scope)}`, text: p.lines.map((l) => l.item).join(" "), href: `/purchases?purchase=${p.id}` }))),
     ...pick(r.vendors.map((v) => ({ title: v.name, note: `Supplier · ${v.category}`, text: v.contact, href: `/suppliers?supplier=${v.id}` }))),
+    ...pick(r.requirements.map((q) => ({ title: q.title, note: `Readiness · ${place(q.scope)}`, text: `${gateLabel(q.gate)} ${q.place}`, href: `/readiness?requirement=${q.id}` }))),
+    ...pick(r.incidents.map((i) => ({ title: i.title, note: `Incident ${i.code} · ${place(i.scope)}`, href: "/show-day" }))),
     ...pick(r.pages.map((p) => ({ title: p.title || "Untitled page", note: `Page · ${place(p.scope)}`, text: pageText(p), href: `/pages?page=${encodeURIComponent(p.id)}` }))),
     ...(mayOpen(roleId, "/setup") ? pick(r.documents.map((d) => ({ title: d.title, note: `Document · ${place(d.scope)}`, href: "/setup?view=documents" }))) : []),
     ...(mayOpen(roleId, "/settings") ? pick(r.users.map((u) => ({ title: u.name, note: "User account", text: u.title, href: "/settings?view=users" }))) : []),
