@@ -5,50 +5,15 @@
  * When the database arrives, replace this file and keep the function names.
  */
 import { useSyncExternalStore } from "react";
+import { createSavedState } from "./saved-state";
 import { createItem, CURRENT_PERSON_ID, SAMPLE_WORK, type NewWork, type WorkItem } from "./work";
 
-const KEY = "fon-work-v1";
-const listeners = new Set<() => void>();
-let items: WorkItem[] | null = null;
+const isWork = (saved: unknown) =>
+  Array.isArray(saved) && saved.every((i) => i && typeof i.id === "string" && typeof i.title === "string");
+const { get: current, set: save, reset, use } = createSavedState<WorkItem[]>("fon-work-v1", SAMPLE_WORK, isWork);
 
-function read(): WorkItem[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (Array.isArray(saved) && saved.every((i) => i && typeof i.id === "string" && typeof i.title === "string")) return saved as WorkItem[];
-  } catch {
-    // Unreadable or blocked storage: start from the sample.
-  }
-  return SAMPLE_WORK;
-}
-
-const current = () => (items ??= read());
-
-function save(next: WorkItem[]) {
-  items = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Storage is full or blocked: the change lasts until the page is reloaded.
-  }
-  listeners.forEach((notify) => notify());
-}
-
-function onStorage(event: StorageEvent) {
-  if (event.key !== KEY && event.key !== null) return;
-  items = null;
-  listeners.forEach((notify) => notify());
-}
-
-function subscribe(notify: () => void) {
-  if (!listeners.size) window.addEventListener("storage", onStorage);
-  listeners.add(notify);
-  return () => {
-    listeners.delete(notify);
-    if (!listeners.size) window.removeEventListener("storage", onStorage);
-  };
-}
-
-export const useWork = () => useSyncExternalStore(subscribe, current, () => SAMPLE_WORK);
+export const useWork = use;
+export const resetWork = reset;
 
 /** Adds an item, and for a project one task per action item. Returns the new id. */
 export function addWork(input: NewWork, actionItems: string[] = []): string {
@@ -67,8 +32,6 @@ export function addComment(id: string, text: string) {
   const comment = { id: crypto.randomUUID(), authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString() };
   save(current().map((item) => (item.id === id ? { ...item, comments: [...item.comments, comment] } : item)));
 }
-
-export const resetWork = () => save(SAMPLE_WORK);
 
 /** Today's date where the user is. Empty while the page is rendered on the server. */
 export const useToday = () => useSyncExternalStore(noSubscription, localToday, () => "");

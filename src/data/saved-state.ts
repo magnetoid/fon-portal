@@ -1,0 +1,43 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+/** A value kept in this browser and shared by every component and tab that reads it. */
+export function createSavedState<T>(key: string, initial: T, isValid: (saved: unknown) => boolean) {
+  const listeners = new Set<() => void>();
+  let value: T | undefined;
+
+  function read(): T {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (isValid(saved)) return saved as T;
+    } catch {
+      // Unreadable or blocked storage: start from the sample.
+    }
+    return initial;
+  }
+  const get = () => (value ??= read());
+  function set(next: T) {
+    value = next;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Storage is full or blocked: the change lasts until the page is reloaded.
+    }
+    listeners.forEach((notify) => notify());
+  }
+  function onStorage(event: StorageEvent) {
+    if (event.key !== key && event.key !== null) return;
+    value = undefined;
+    listeners.forEach((notify) => notify());
+  }
+  function subscribe(notify: () => void) {
+    if (!listeners.size) window.addEventListener("storage", onStorage);
+    listeners.add(notify);
+    return () => {
+      listeners.delete(notify);
+      if (!listeners.size) window.removeEventListener("storage", onStorage);
+    };
+  }
+  return { get, set, reset: () => set(initial), use: () => useSyncExternalStore(subscribe, get, () => initial) };
+}

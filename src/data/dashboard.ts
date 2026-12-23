@@ -48,14 +48,13 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "projects-tasks"];
+export const BUILT_SCREENS = ["", "my-work", "projects-tasks", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
   workspaces: "Workspaces",
   chat: "Chat",
   setup: "Setup",
-  settings: "Settings",
   "ai-employees": "AI employees",
   profile: "My profile",
   website: "Website",
@@ -73,8 +72,11 @@ export const UNBUILT_SCREENS: Record<string, string> = {
 
 const selectedEpisodeName = (episodeId: string) => EPISODES.find((e) => e.id === episodeId)?.name;
 
+/** Preview only: hides administration from other roles, but protects nothing. */
+export const mayOpen = (roleId: string, path: string) => roleId === "full" || !FULL_ACCESS_ONLY.includes(path);
+
 export function menuFor(roleId: string): MenuItem[] {
-  return roleId === "full" ? MENU : MENU.filter((item) => !FULL_ACCESS_ONLY.includes(item.href));
+  return MENU.filter((item) => mayOpen(roleId, item.href));
 }
 
 export function workspaceTiles(episodeId: string): Tile[] {

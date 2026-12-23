@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { PEOPLE, personName, PRIORITIES, SCOPES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
 
 type Option = { id: string; label: string };
@@ -24,6 +24,16 @@ export function SelectField({ label, value, options, empty, onChange }: {
         {empty ? <option value="">{empty}</option> : null}
         {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
+    </label>
+  );
+}
+
+/** A labelled one-line text, number or email box. */
+export function TextField({ label, onChange, ...input }: { label: string; onChange: (value: string) => void } & Omit<ComponentProps<"input">, "onChange">) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input {...input} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
