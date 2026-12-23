@@ -7,9 +7,9 @@ export const metadata: Metadata = { title: "Projects & Tasks" };
 
 export default function Page() {
   return (
-    <>
+    <Suspense>
       <ProjectsTasks />
-      <Suspense><WorkRecord /></Suspense>
-    </>
+      <WorkRecord />
+    </Suspense>
   );
 }

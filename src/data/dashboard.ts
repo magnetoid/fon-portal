@@ -49,16 +49,13 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "projects-tasks", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
-  workspaces: "Workspaces",
-  chat: "Chat",
   "ai-employees": "AI employees",
   profile: "My profile",
   website: "Website",
-  episodes: "Episodes",
   "command-center": "Episode Command Center",
   "creative-production": "Creative production",
   directory: "People & organisation",
@@ -67,7 +64,6 @@ export const UNBUILT_SCREENS: Record<string, string> = {
   "episode-dna": "Episode DNA",
   "asset-library": "Asset Library",
   "media-library": "Media Library",
-  pages: "Pages & guides",
 };
 
 const selectedName = (episodes: Episode[], id: string) => episodes.find((e) => e.id === id && e.status === "active")?.name;
@@ -83,7 +79,7 @@ export function menuFor(roleId: string): MenuItem[] {
 export function workspaceTiles(episodes: Episode[], episodeId: string): Tile[] {
   const selected = selectedName(episodes, episodeId);
   return [
-    ...(selected ? [{ title: "Last episode", note: selected, href: "/episodes" }] : []),
+    ...(selected ? [{ title: "Last episode", note: selected, href: "/workspaces" }] : []),
     { title: "Projects & Tasks", note: "All permitted departments and episodes", href: "/projects-tasks" },
     { title: "Creative production", note: "Assignments, briefs and current production guide", href: "/creative-production" },
     { title: "My Work", note: "Personal tasks and approvals", href: "/my-work" },
@@ -104,13 +100,14 @@ export function directoryTiles(episodes: Episode[], episodeId: string): Tile[] {
   ];
 }
 
-/** Destinations shown on the dashboard that contain every word of the query, each once. */
+/** Screens that contain every word of the query, each once. */
 export function searchItems(roleId: string, episodes: Episode[], episodeId: string, query: string): SearchItem[] {
   const all: SearchItem[] = [
     ...workspaceTiles(episodes, episodeId).filter((tile) => tile.title !== "Last episode"),
     ...directoryTiles(episodes, episodeId),
-    ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/episodes" })),
+    ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
+    { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];
   const unique = all.filter((item, i) => all.findIndex((other) => other.href === item.href && other.title === item.title) === i);

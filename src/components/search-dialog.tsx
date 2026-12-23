@@ -4,18 +4,26 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { searchItems } from "@/data/dashboard";
-import { useSetup } from "@/data/setup-store";
+import { searchRecords } from "@/data/search";
+import { useSettings } from "@/data/settings-store";
+import { useScopes, useSetup } from "@/data/setup-store";
+import { useShared } from "@/data/shared-store";
+import { useWork } from "@/data/work-store";
 import { Icon } from "./icon";
 import { useWorkspace } from "./workspace";
 
 export function SearchDialog() {
   const { roleId, episodeId } = useWorkspace();
-  const { episodes } = useSetup();
+  const { episodes, documents } = useSetup();
+  const { users } = useSettings();
+  const { pages } = useShared();
+  const work = useWork();
+  const scopes = useScopes();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = searchItems(roleId, episodes, episodeId, query);
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;
@@ -75,7 +83,7 @@ export function SearchDialog() {
             aria-expanded={results.length > 0}
             aria-controls="search-results"
             aria-activedescendant={results.length ? `search-result-${active}` : undefined}
-            placeholder="Search the dashboard…"
+            placeholder="Search screens, work, pages and people…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -101,7 +109,7 @@ export function SearchDialog() {
             </Link>
           ))}
         </div>
-        <p role="status" className="search-empty">{results.length ? "" : `Nothing on the dashboard matches “${query.trim()}”.`}</p>
+        <p role="status" className="search-empty">{results.length ? "" : `Nothing matches “${query.trim()}”.`}</p>
       </dialog>
     </>
   );

@@ -1,0 +1,39 @@
+"use client";
+
+/** Keeps the calendar, pages and chat in this browser only. The database will replace this file. */
+import { createSavedState } from "./saved-state";
+import { SAMPLE_SHARED, toggleReaction, type Shared } from "./shared";
+import { CURRENT_PERSON_ID } from "./work";
+
+const isShared = (saved: unknown) => {
+  const s = saved as Shared | null;
+  return !!s?.read && !!s.drafts && [s.dates, s.pages, s.rooms, s.messages].every(Array.isArray);
+};
+const store = createSavedState<Shared>("fon-shared-v1", SAMPLE_SHARED, isShared);
+const update = (change: Partial<Shared>) => store.set({ ...store.get(), ...change });
+
+export const useShared = store.use;
+export const resetShared = store.reset;
+
+type Lists = "dates" | "pages" | "rooms";
+/** Replaces the record with the same id, or adds it. */
+export function saveShared<K extends Lists>(list: K, record: Shared[K][number]) {
+  const all = store.get()[list] as { id: string }[];
+  update({ [list]: all.some((r) => r.id === record.id) ? all.map((r) => (r.id === record.id ? record : r)) : [...all, record] } as Partial<Shared>);
+}
+export const removeShared = (list: Lists, id: string) => update({ [list]: (store.get()[list] as { id: string }[]).filter((r) => r.id !== id) } as Partial<Shared>);
+
+/** Drafts are kept per room, and per thread inside a room. */
+export const saveDraft = (key: string, text: string) => update({ drafts: { ...store.get().drafts, [key]: text } });
+export function sendMessage(roomId: string, text: string, parentId: string | null, draftKey: string, workId?: string) {
+  const { messages, drafts } = store.get();
+  const { [draftKey]: _sent, ...rest } = drafts;
+  update({ drafts: rest, messages: [...messages, { id: crypto.randomUUID(), roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}) }] });
+}
+export const react = (id: string, emoji: string) => update({ messages: store.get().messages.map((m) => (m.id === id ? toggleReaction(m, emoji, CURRENT_PERSON_ID) : m)) });
+/** Marks everything in the room as seen. */
+export function markRead(roomId: string) {
+  const { messages, read } = store.get();
+  const last = messages.filter((m) => m.roomId === roomId).reduce((at, m) => (m.at > at ? m.at : at), "");
+  if (last > (read[roomId] ?? "")) update({ read: { ...read, [roomId]: last } });
+}

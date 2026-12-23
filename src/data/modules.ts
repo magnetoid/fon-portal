@@ -1,0 +1,19 @@
+/** Which department's work belongs to each module, and which of its functions have a screen. */
+import { accessFor, FUNCTIONS, MODULE_NAMES, type Grants } from "./settings";
+import type { Department } from "./work";
+
+export const MODULE_DEPARTMENT: Record<string, Department> = {
+  "Creative & Content": "Creative", "Marketing & CRM": "Marketing", Artists: "Artists", Production: "Production", "Commercial & Partners": "Commercial", Finance: "Finance",
+  Merchandise: "Merchandise", People: "People", Intelligence: "Digital", Procurement: "Finance", "Asset Library": "Creative", "Media Library": "Creative",
+};
+export const FUNCTION_SCREENS: Record<string, string> = {
+  "Hosted guide": "/pages",
+  "Budgets, cash & settlements": "/setup?view=budget",
+  Integrations: "/settings?view=integrations",
+};
+/** Preview only: the modules and functions a role may read in one place. */
+export const functionsFor = (grants: Grants, scope: string, roleId: string) => FUNCTIONS.filter((fn) => accessFor(grants, scope, { presetId: roleId }, fn, "read").allowed);
+export const modulesFor = (grants: Grants, scope: string, roleId: string) => {
+  const open = functionsFor(grants, scope, roleId);
+  return MODULE_NAMES.filter((m) => open.some((fn) => fn.module === m));
+};

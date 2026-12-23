@@ -8,6 +8,7 @@ const PATHS = {
   board: "M3 4h18v16H3zM9 4v16M15 4v16",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   table: "M3 4h18v16H3zM3 10h18M3 15h18M9 4v16",
+  calendar: "M3 5h18v16H3zM3 10h18M8 2v5M16 2v5",
   timeline: "M3 3v18M7 6h9M7 12h12M7 18h6",
   page: "M6 2h8l5 5v15H6zM14 2v6h5",
   plus: "M12 4v16M4 12h16",

@@ -129,7 +129,7 @@ export const statusLabel = (status: Status) => STATUSES.find((s) => s.id === sta
 export const scopeLabel = (scopes: ScopeOption[], id: Scope) => scopes.find((s) => s.id === id)?.label ?? "Unknown episode";
 export const personName = (id: string | null) => PEOPLE.find((p) => p.id === id)?.name ?? "No owner";
 
-const inEpisode = (item: WorkItem, episodeId: string) =>
+export const inEpisode = (item: { scope: Scope }, episodeId: string) =>
   episodeId === "all" || item.scope === (episodeId === "global" ? "company" : episodeId);
 
 const matches = (item: WorkItem, query: string, scopes: ScopeOption[]) => {
@@ -195,6 +195,20 @@ export function addDays(date: string, days: number) {
 export function weekOf(date: string): string[] {
   const day = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
   return Array.from({ length: 7 }, (_, i) => addDays(date, i - day));
+}
+
+/** The first day of the month that many months away. */
+export function addMonths(date: string, months: number) {
+  const [year, month] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1)).toISOString().slice(0, 10);
+}
+/** Every day of the whole weeks that cover the month, Monday first. */
+export function monthGrid(date: string): string[] {
+  const start = weekOf(addMonths(date, 0))[0];
+  const end = weekOf(addDays(addMonths(date, 1), -1))[6];
+  const days = [];
+  for (let day = start; day <= end; day = addDays(day, 1)) days.push(day);
+  return days;
 }
 
 export function formatDate(date: string, today = "") {

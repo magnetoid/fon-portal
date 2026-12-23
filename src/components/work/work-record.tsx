@@ -36,6 +36,7 @@ export function WorkRecord() {
 function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
   const scopes = useScopes();
   const project = items.find((i) => i.id === item.projectId);
+  const [oldTitle, setOldTitle] = useState("");
   const change = (patch: Parameters<typeof updateWork>[1]) => updateWork(item.id, patch);
   return (
     <article className="record">
@@ -43,7 +44,8 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
         {project ? <Link href={recordHref(project.id)} scroll={false}>{project.title}</Link> : "Project"} / {scopeLabel(scopes, item.scope)}
       </p>
       <h1 className="sr-only">{item.title}</h1>
-      <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => change({ title })} /></div>
+      <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => { setOldTitle(item.title); change({ title }); }} /></div>
+      {oldTitle ? <p role="status" className="quiet">Title changed. <button type="button" className="text-button" onClick={() => { change({ title: oldTitle }); setOldTitle(""); }}>Undo</button></p> : null}
       <div className="record-fields">
         <SelectField label="Status" value={item.status} options={OPTIONS.status} onChange={(v) => change({ status: v as Status })} />
         <SelectField label="Owner" value={item.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => change({ ownerId: v || null })} />

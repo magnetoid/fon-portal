@@ -1,12 +1,14 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { episodeChoices } from "@/data/dashboard";
 import { scopesOf } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
-import { CURRENT_PERSON_ID, filterWork, type Sort, type Status, type WorkType } from "@/data/work";
+import { CURRENT_PERSON_ID, DEPARTMENTS, filterWork, type Sort, type Status, type WorkType } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { Icon, type IconName } from "../icon";
+import { MonthView } from "../shared/calendar";
 import { useWorkspace } from "../workspace";
 import { OPTIONS, SelectField } from "./fields";
 import { NewWorkForm } from "./new-work";
@@ -18,18 +20,21 @@ const VIEWS: { id: string; label: string; icon: IconName }[] = [
   { id: "list", label: "List", icon: "list" },
   { id: "table", label: "Table", icon: "table" },
   { id: "timeline", label: "Timeline", icon: "timeline" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
 ];
 const NO_FILTERS = { department: "", status: "", ownerId: "" };
 
 export function ProjectsTasks() {
+  // A link can open this screen on one department's tasks.
+  const asked = useSearchParams();
   const { episodeId } = useWorkspace();
   const all = useWork();
   const { episodes } = useSetup();
   const today = useToday();
   const [view, setView] = useState("board");
-  const [type, setType] = useState<WorkType>("project");
+  const [type, setType] = useState<WorkType>(asked.get("type") === "task" ? "task" : "project");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [filters, setFilters] = useState({ ...NO_FILTERS, department: DEPARTMENTS.find((d) => d === asked.get("department")) ?? "" });
   const [sort, setSort] = useState<Sort>("title");
   const [showOptions, setShowOptions] = useState(false);
   const [adding, setAdding] = useState<Status | null>(null);
@@ -82,6 +87,7 @@ export function ProjectsTasks() {
       ) : view === "board" ? <BoardView {...viewProps} />
         : view === "list" ? <ListView {...viewProps} />
         : view === "table" ? <TableView {...viewProps} />
+        : view === "calendar" ? <MonthView items={items} />
         : <TimelineView {...viewProps} />}
 
       <SampleNote />

@@ -1,0 +1,128 @@
+/** The shared workspace: calendar dates, pages and staff chat. Sample records and rules. */
+import { CURRENT_PERSON_ID, PEOPLE, type Scope } from "./work";
+
+/* ---------- Calendar ---------- */
+
+export type CalendarDate = { id: string; kind: "hold" | "milestone"; title: string; scope: Scope; date: string };
+
+/* ---------- Pages ---------- */
+
+export const BLOCKS = [
+  { id: "text", label: "Text", hint: "Plain paragraph" },
+  { id: "heading", label: "Heading", hint: "Section title" },
+  { id: "bullet", label: "List", hint: "Bulleted item" },
+  { id: "todo", label: "Checklist", hint: "Item to tick off" },
+  { id: "table", label: "Table", hint: "Rows and columns" },
+  { id: "image", label: "Image", hint: "Picture from an https address" },
+  { id: "link", label: "Link or design", hint: "Figma, PDF or web page" },
+  { id: "divider", label: "Divider", hint: "Line between sections" },
+] as const;
+export type BlockType = (typeof BLOCKS)[number]["id"];
+/** Every block keeps its id when it moves. `text` is the caption of an image or link. */
+export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][] };
+export type Page = { id: string; title: string; scope: Scope; module: string; blocks: Block[]; updatedAt: string };
+
+export const newBlock = (type: BlockType = "text", text = ""): Block => ({
+  id: crypto.randomUUID(), type, text, ...(type === "table" ? { rows: [["", ""], ["", ""]] } : {}),
+});
+export const isWritten = (type: BlockType) => type === "text" || type === "heading" || type === "bullet" || type === "todo";
+/** A list goes on after Enter; everything else continues as text. */
+export const nextType = (type: BlockType): BlockType => (type === "bullet" || type === "todo" ? type : "text");
+export const blockMenu = (typed: string) => {
+  const query = typed.slice(1).trim().toLowerCase();
+  return typed.startsWith("/") ? BLOCKS.filter((b) => `${b.label} ${b.hint}`.toLowerCase().includes(query)) : [];
+};
+export function moveBlock(blocks: Block[], id: string, step: -1 | 1): Block[] {
+  const from = blocks.findIndex((b) => b.id === id);
+  const to = from + step;
+  return from < 0 || to < 0 || to >= blocks.length ? blocks : blocks.with(from, blocks[to]).with(to, blocks[from]);
+}
+export function linkKind(url: string) {
+  const { hostname, pathname } = new URL(url);
+  if (/(^|\.)figma\.com$/.test(hostname)) return "Figma";
+  return pathname.toLowerCase().endsWith(".pdf") ? "PDF" : "Web page";
+}
+export const pageText = (p: Page) => [p.title, ...p.blocks.map((b) => [b.text, ...(b.rows ?? []).flat()].join(" "))].join(" ");
+export const findPages = (pages: Page[], f: { episodeId: string; module: string; query: string }) => {
+  const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return pages.filter((p) =>
+    (f.episodeId === "all" || p.scope === (f.episodeId === "global" ? "company" : f.episodeId)) && (!f.module || p.module === f.module) &&
+    words.every((w) => pageText(p).toLowerCase().includes(w)));
+};
+
+export const PAGE_TEMPLATES: { id: string; name: string; blocks: [BlockType, string][] }[] = [
+  { id: "blank", name: "Blank page", blocks: [["text", ""]] },
+  { id: "handover", name: "Handover", blocks: [["heading", "Where we are"], ["text", ""], ["heading", "Still to do"], ["todo", ""], ["heading", "Who to ask"], ["bullet", ""]] },
+  { id: "meeting", name: "Meeting notes", blocks: [["heading", "Decisions"], ["bullet", ""], ["heading", "Next steps"], ["todo", ""]] },
+];
+
+/* ---------- Chat ---------- */
+
+export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string };
+export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string };
+export const REACTIONS = ["👍", "❤️", "✅", "👀"];
+
+export const roomName = (r: Room) => (r.kind === "channel" ? `# ${r.name}` : r.name);
+export const channelName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+/** Channels of the picked episode and the company, and every direct message. */
+export const roomsFor = (rooms: Room[], episodeId: string) =>
+  rooms.filter((r) => r.kind === "dm" || episodeId === "all" || r.scope === "company" || r.scope === episodeId);
+export const unreadIn = (messages: ChatMessage[], read: Record<string, string>, roomId: string) =>
+  messages.filter((m) => m.roomId === roomId && m.authorId !== CURRENT_PERSON_ID && m.at > (read[roomId] ?? "")).length;
+export function toggleReaction(m: ChatMessage, emoji: string, personId: string): ChatMessage {
+  const people = m.reactions[emoji] ?? [];
+  const next = people.includes(personId) ? people.filter((p) => p !== personId) : [...people, personId];
+  const { [emoji]: _old, ...others } = m.reactions;
+  return { ...m, reactions: next.length ? { ...m.reactions, [emoji]: next } : others };
+}
+
+const MENTION = new RegExp(`@(${PEOPLE.map((p) => p.name).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+/** The text cut into plain parts and mentions of people. */
+export function withMentions(text: string): { text: string; personId?: string }[] {
+  const parts: { text: string; personId?: string }[] = [];
+  let end = 0;
+  for (const m of text.matchAll(MENTION)) {
+    if (m.index > end) parts.push({ text: text.slice(end, m.index) });
+    parts.push({ text: m[0], personId: PEOPLE.find((p) => p.name.toLowerCase() === m[1].toLowerCase())!.id });
+    end = m.index + m[0].length;
+  }
+  if (end < text.length) parts.push({ text: text.slice(end) });
+  return parts;
+}
+export const mentions = (text: string, personId: string) => withMentions(text).some((p) => p.personId === personId);
+/** People who fit an unfinished mention at the end of the text, and where that mention starts. */
+export function openMention(text: string) {
+  const m = /(?:^|\s)@([\p{L} ]{0,20})$/u.exec(text);
+  if (!m) return { start: -1, people: [] };
+  return { start: text.length - m[1].length - 1, people: PEOPLE.filter((p) => p.id !== CURRENT_PERSON_ID && p.name.toLowerCase().startsWith(m[1].toLowerCase())) };
+}
+
+/* ---------- Sample ---------- */
+
+const message = (id: string, roomId: string, authorId: string, at: string, text: string, parentId: string | null = null): ChatMessage => ({ id, roomId, authorId, at, text, parentId, reactions: {} });
+const block = (id: string, type: BlockType, text: string, done = false): Block => ({ id, type, text, ...(type === "todo" ? { done } : {}) });
+export type Shared = { dates: CalendarDate[]; pages: Page[]; rooms: Room[]; messages: ChatMessage[]; read: Record<string, string>; drafts: Record<string, string> };
+export const SAMPLE_SHARED: Shared = {
+  dates: [{ id: "d1", kind: "milestone", title: "Announcement goes live", scope: "s2-demo", date: "2026-12-29" }],
+  pages: [
+    { id: "p-handover", title: "Show day handover", scope: "s2-demo", module: "Production", updatedAt: "2026-12-22T15:00:00.000Z", blocks: [
+      block("b1", "heading", "Before doors"), block("b2", "todo", "Walk the site with the venue", true), block("b3", "todo", "Check radios and spare batteries"),
+      block("b4", "heading", "Who to ask"), block("b5", "bullet", "Stage times: Production lead"), block("b6", "bullet", "Guest list: People lead"),
+    ] },
+    { id: "p-start", title: "How we work", scope: "company", module: "People", updatedAt: "2026-12-20T09:00:00.000Z", blocks: [
+      block("b1", "text", "Every task has one owner and one date. Write questions on the task, so the answer stays with the work."),
+    ] },
+  ],
+  rooms: [
+    { id: "production", kind: "channel", name: "production", scope: "company" },
+    { id: "creative", kind: "channel", name: "creative", scope: "company" },
+    { id: "dm-marketing-lead", kind: "dm", name: "Marketing lead", scope: "company", personId: "marketing-lead" },
+  ],
+  messages: [
+    message("m1", "production", "production-lead", "2026-12-22T10:12:00.000Z", "The venue sent new load-in times. I will update the page today."),
+    message("m2", "creative", "marketing-lead", "2026-12-23T08:40:00.000Z", "@Creative lead is the announcement artwork final?"),
+    message("m3", "creative", "digital-team", "2026-12-23T08:55:00.000Z", "We need it by noon for the website.", "m2"),
+  ],
+  read: { production: "2026-12-22T11:00:00.000Z" },
+  drafts: {},
+};

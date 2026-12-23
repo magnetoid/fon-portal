@@ -1,0 +1,217 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { channelName, mentions, openMention, REACTIONS, roomName, roomsFor, unreadIn, withMentions, type ChatMessage, type Room } from "@/data/shared";
+import { markRead, react, saveDraft, saveShared, sendMessage, useShared } from "@/data/shared-store";
+import { useScopes } from "@/data/setup-store";
+import { CURRENT_PERSON_ID, filterWork, PEOPLE, personName } from "@/data/work";
+import { useToday, useWork } from "@/data/work-store";
+import { FormModal } from "../settings/form-modal";
+import { useWorkspace } from "../workspace";
+import { OPTIONS, SelectField, TextField } from "../work/fields";
+import { recordHref } from "../work/work-record";
+import { usePickList } from "./pick-list";
+import { SharedNote } from "./sample-shared";
+
+const TABS = [{ id: "chat", label: "Chat" }, { id: "email", label: "Email" }, { id: "activity", label: "Activity" }];
+const roomHref = (room: string, thread?: string) => ({ pathname: "/chat", query: { room, ...(thread ? { thread } : {}) } });
+
+export function ChatScreen() {
+  const params = useSearchParams();
+  const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "chat";
+  return (
+    <div className="work">
+      <h1 className="sr-only">Chat</h1>
+      <nav className="setup-nav chat-tabs" aria-label="Chat views">{TABS.map((t) => <Link key={t.id} href={{ pathname: "/chat", query: { tab: t.id } }} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      {tab === "chat" ? <Rooms askedRoom={params.get("room")} threadId={params.get("thread")} /> : tab === "activity" ? <Activity /> : (
+        <section className="panel"><h2>No mailbox is connected</h2><p>Outside email will appear here once Gmail is connected. Until then, automatic messages can be tried in <Link href="/settings?view=emails">Lifecycle emails</Link>.</p></section>
+      )}
+      <SharedNote>Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
+    </div>
+  );
+}
+
+function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: string | null }) {
+  const { rooms, messages, read } = useShared();
+  const { episodeId } = useWorkspace();
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const shown = roomsFor(rooms, episodeId);
+  const room = rooms.find((r) => r.id === askedRoom) ?? shown[0];
+  const inRoom = messages.filter((m) => m.roomId === room?.id).sort((a, b) => a.at.localeCompare(b.at));
+  const parent = inRoom.find((m) => m.id === threadId && !m.parentId);
+  const roomId = room?.id;
+  useEffect(() => { if (roomId) markRead(roomId); }, [roomId, messages.length]);
+
+  const list = (kind: Room["kind"], title: string, none: string) => {
+    const some = shown.filter((r) => r.kind === kind);
+    return (
+      <section aria-label={title}>
+        <h2>{title}</h2>
+        {some.map((r) => {
+          const unread = unreadIn(messages, read, r.id);
+          return <Link key={r.id} href={roomHref(r.id)} aria-current={r.id === roomId ? "page" : undefined}>{roomName(r)}{unread ? <b className="unread">{unread}<span className="sr-only"> unread</span></b> : null}</Link>;
+        })}
+        {some.length ? null : <p className="quiet">{none}</p>}
+      </section>
+    );
+  };
+  return (
+    <div className={parent ? "chat with-thread" : "chat"}>
+      <nav aria-label="Conversations">
+        <button type="button" className="button button-small" onClick={() => setAdding(true)}>New channel or message</button>
+        {list("channel", "Channels", "No channels yet")}
+        {list("dm", "Direct messages", "No direct messages yet")}
+      </nav>
+      {room ? (
+        <section className="conversation" aria-label={roomName(room)}>
+          <header><h2>{roomName(room)}</h2></header>
+          <Messages key={room.id} messages={inRoom.filter((m) => !m.parentId)} replies={(id) => inRoom.filter((m) => m.parentId === id).length} threadHref={(id) => roomHref(room.id, id)} />
+          <Composer key={`c-${room.id}`} room={room} />
+        </section>
+      ) : <p className="empty">Start a channel to begin.</p>}
+      {room && parent ? (
+        <section className="conversation thread" aria-label="Replies">
+          <header><h2>Replies</h2><Link href={roomHref(room.id)}>Close</Link></header>
+          <Messages key={parent.id} messages={[parent, ...inRoom.filter((m) => m.parentId === parent.id)]} />
+          <Composer key={`t-${parent.id}`} room={room} parentId={parent.id} />
+        </section>
+      ) : null}
+      {adding ? (
+        <NewRoom rooms={rooms} onClose={() => setAdding(false)} onReady={(id) => router.push(`/chat?room=${encodeURIComponent(id)}`)} />
+      ) : null}
+    </div>
+  );
+}
+
+function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => void; onReady: (id: string) => void }) {
+  const scopes = useScopes();
+  return (
+    <FormModal title="New channel or message" initial={{ kind: "channel", name: "", scope: "company", personId: "" }} saveLabel="Start" onClose={onClose} onSave={(r) => {
+      if (r.kind === "dm") {
+        if (!r.personId) return "Choose a person.";
+        const id = `dm-${r.personId}`;
+        if (!rooms.some((x) => x.id === id)) saveShared("rooms", { id, kind: "dm", name: personName(r.personId), scope: "company", personId: r.personId });
+        return onReady(id);
+      }
+      const name = channelName(r.name);
+      if (!name) return "Enter a channel name.";
+      if (rooms.some((x) => x.kind === "channel" && x.name === name)) return `# ${name} already exists.`;
+      const id = crypto.randomUUID();
+      saveShared("rooms", { id, kind: "channel", name, scope: r.scope });
+      onReady(id);
+    }}>
+      {(r, set) => (
+        <div className="record-fields">
+          <SelectField label="Kind" value={r.kind} options={[{ id: "channel", label: "Channel" }, { id: "dm", label: "Direct message" }]} onChange={(kind) => set({ kind })} />
+          {r.kind === "dm" ? <SelectField label="Person" value={r.personId} empty="Choose" options={OPTIONS.people.filter((p) => p.id !== CURRENT_PERSON_ID)} onChange={(personId) => set({ personId })} /> : (
+            <><TextField label="Channel name" value={r.name} onChange={(name) => set({ name })} /><SelectField label="Episode" value={r.scope} options={scopes} onChange={(scope) => set({ scope })} /></>
+          )}
+        </div>
+      )}
+    </FormModal>
+  );
+}
+
+function When({ at }: { at: string }) {
+  // The server does not know the reader's time zone.
+  const today = useToday();
+  return <time dateTime={at}>{today ? new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</time>;
+}
+const Text = ({ text }: { text: string }) => <p>{withMentions(text).map((p, i) => (p.personId ? <mark key={i}>{p.text}</mark> : p.text))}</p>;
+
+function Messages({ messages, replies, threadHref }: { messages: ChatMessage[]; replies?: (id: string) => number; threadHref?: (id: string) => ReturnType<typeof roomHref> }) {
+  const work = useWork();
+  const box = useRef<HTMLOListElement>(null);
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
+  if (!messages.length) return <p className="empty messages">No messages yet. Start the conversation below.</p>;
+  return (
+    <ol className="messages" ref={box} tabIndex={0} aria-label="Messages">
+      {messages.map((m) => {
+        const item = work.find((w) => w.id === m.workId);
+        const count = replies?.(m.id) ?? 0;
+        return (
+          <li key={m.id}>
+            <b>{personName(m.authorId)}</b> <When at={m.at} />
+            {m.text ? <Text text={m.text} /> : null}
+            {m.workId ? item ? <Link className="attached" href={{ pathname: "/projects-tasks", query: recordHref(item.id).query }}>{item.type === "project" ? "Project" : "Task"}: {item.title}</Link> : <p className="quiet">The attached work is not available.</p> : null}
+            <div className="message-tools">
+              {threadHref ? <Link href={threadHref(m.id)} className={count ? "has" : ""}>{count ? `${count} ${count === 1 ? "reply" : "replies"}` : "Reply"}</Link> : null}
+              {REACTIONS.map((emoji) => {
+                const people = m.reactions[emoji] ?? [];
+                return <button key={emoji} type="button" className={people.length ? "has" : ""} aria-pressed={people.includes(CURRENT_PERSON_ID)} aria-label={`React ${emoji}`} title={people.map(personName).join(", ")} onClick={() => react(m.id, emoji)}>{emoji}{people.length ? ` ${people.length}` : ""}</button>;
+              })}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Composer({ room, parentId = null }: { room: Room; parentId?: string | null }) {
+  const { drafts } = useShared();
+  const work = useWork();
+  const scopes = useScopes();
+  const { episodeId } = useWorkspace();
+  const [workId, setWorkId] = useState("");
+  const [attaching, setAttaching] = useState(false);
+  const key = parentId ?? room.id;
+  const text = drafts[key] ?? "";
+  const mention = openMention(text);
+  const menu = usePickList("People", mention.people.map((p) => ({ id: p.id, label: p.name })), (id) => saveDraft(key, `${text.slice(0, mention.start)}@${PEOPLE.find((p) => p.id === id)!.name} `));
+  const canSend = !!text.trim() || !!workId;
+  function send() {
+    if (!canSend) return;
+    sendMessage(room.id, text.trim(), parentId, key, workId || undefined);
+    setWorkId("");
+    setAttaching(false);
+  }
+  function onKeyDown(event: KeyboardEvent) {
+    if (menu.onKey(event)) return;
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  }
+  const items = attaching ? (["project", "task"] as const).flatMap((type) => filterWork(work, { type, episodeId, scopes })) : [];
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <span className="writer">
+        <textarea rows={2} aria-label={parentId ? "Write a reply" : `Message ${roomName(room)}`} placeholder={parentId ? "Reply…" : `Message ${roomName(room)}`} value={text} onKeyDown={onKeyDown} onChange={(e) => { menu.reopen(); saveDraft(key, e.target.value); }} />
+        {menu.list}
+      </span>
+      {attaching ? <SelectField label="Attach work" value={workId} empty="None" options={items.map((i) => ({ id: i.id, label: i.title }))} onChange={setWorkId} /> : null}
+      <div>
+        <button type="button" className="button button-small" aria-expanded={attaching} onClick={() => { setAttaching(!attaching); setWorkId(""); }}>Attach work</button>
+        <small>Enter sends, Shift+Enter starts a new line</small>
+        <button className="button button-small button-primary" disabled={!canSend}>Send</button>
+      </div>
+    </form>
+  );
+}
+
+function Activity() {
+  const { messages, rooms } = useShared();
+  const work = useWork();
+  const { episodeId } = useWorkspace();
+  const scopes = useScopes();
+  const mine = new Set(messages.filter((m) => m.authorId === CURRENT_PERSON_ID).map((m) => m.id));
+  const seen = (["project", "task"] as const).flatMap((type) => filterWork(work, { type, episodeId, scopes }));
+  const visible = new Map(roomsFor(rooms, episodeId).map((r) => [r.id, r]));
+  const feed = [
+    ...messages.filter((m) => m.authorId !== CURRENT_PERSON_ID && visible.has(m.roomId) && (mentions(m.text, CURRENT_PERSON_ID) || mine.has(m.parentId ?? "") || visible.get(m.roomId)!.kind === "dm"))
+      .map((m) => ({ id: m.id, at: m.at, who: m.authorId, text: m.text, where: roomName(visible.get(m.roomId)!), href: roomHref(m.roomId, m.parentId ?? undefined) })),
+    ...seen.flatMap((i) => i.comments.map((c) => ({ id: c.id, at: c.at, who: c.authorId, text: c.text, where: i.title, href: { pathname: "/projects-tasks", query: { record: i.id } } }))),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <section className="panel">
+      <h2>Activity</h2>
+      <p>Messages for you, and comments on work.</p>
+      <ul className="rows">{feed.map((f) => <li key={f.id}><div><b>{personName(f.who)}</b> in <Link href={f.href}>{f.where}</Link><Text text={f.text} /></div><When at={f.at} /></li>)}</ul>
+      {feed.length ? null : <p className="empty">Nothing yet.</p>}
+    </section>
+  );
+}

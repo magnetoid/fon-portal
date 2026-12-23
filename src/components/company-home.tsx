@@ -28,7 +28,7 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
 
 function Episodes({ episodes, today }: { episodes: Episode[]; today: string }) {
   return episodes.map((e) => (
-    <Link key={e.id} href="/episodes" className="episode">
+    <Link key={e.id} href="/workspaces" className="episode">
       <strong>{e.code.split("/")[1]}</strong>
       <span>
         <b>{e.name}</b>{" "}
@@ -80,7 +80,7 @@ export function CompanyHome() {
           <h2 id="season-title">Season 2</h2>
           <p>Freaks of Nature is part of Disrupt. We bring places to life through music, art and personality.</p>
         </div>
-        <Link href="/episodes" className="button">Open episodes</Link>
+        <Link href="/workspaces" className="button">Open episodes</Link>
       </section>
 
       <section className="block" aria-labelledby="workspace-title">
@@ -95,7 +95,7 @@ export function CompanyHome() {
       <section className="block" aria-labelledby="episodes-title">
         <header>
           <h2 id="episodes-title">Episodes</h2>
-          <Link href="/episodes" className="button button-small">All episodes</Link>
+          <Link href="/workspaces" className="button button-small">All episodes</Link>
         </header>
         <h3>Upcoming · confirmed dates</h3>
         {dated.length ? <Episodes today={today} episodes={dated} /> : <p>No upcoming dates are confirmed here.</p>}

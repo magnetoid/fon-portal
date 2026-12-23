@@ -1,0 +1,25 @@
+/** Finds records by their words. Screens are searched in dashboard.ts. */
+import { mayOpen, type SearchItem } from "./dashboard";
+import type { User } from "./settings";
+import type { DraftDocument } from "./setup";
+import { pageText, type Page } from "./shared";
+import { personName, scopeLabel, type ScopeOption, type WorkItem } from "./work";
+
+export type Records = { work: WorkItem[]; pages: Page[]; users: User[]; documents: DraftDocument[]; scopes: ScopeOption[] };
+const EACH = 8;
+
+/** The best matches of every kind, titles first. Nothing before the user types, and nothing the role cannot open. */
+export function searchRecords(roleId: string, r: Records, query: string): SearchItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const pick = (items: (SearchItem & { text?: string })[]) =>
+    items.filter((i) => has(`${i.title} ${i.note} ${i.text ?? ""}`)).sort((a, b) => Number(has(b.title)) - Number(has(a.title))).slice(0, EACH).map(({ text: _text, ...item }) => item);
+  const place = (id: string) => scopeLabel(r.scopes, id);
+  return [
+    ...pick(r.work.map((w) => ({ title: w.title, note: `${w.type === "project" ? "Project" : "Task"} · ${place(w.scope)} · ${personName(w.ownerId)}`, text: `${w.department} ${w.brief}`, href: `/projects-tasks?record=${encodeURIComponent(w.id)}` }))),
+    ...pick(r.pages.map((p) => ({ title: p.title || "Untitled page", note: `Page · ${place(p.scope)}`, text: pageText(p), href: `/pages?page=${encodeURIComponent(p.id)}` }))),
+    ...(mayOpen(roleId, "/setup") ? pick(r.documents.map((d) => ({ title: d.title, note: `Document · ${place(d.scope)}`, href: "/setup?view=documents" }))) : []),
+    ...(mayOpen(roleId, "/settings") ? pick(r.users.map((u) => ({ title: u.name, note: "Person", text: u.title, href: "/settings?view=users" }))) : []),
+  ];
+}

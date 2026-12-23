@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { unreadIn } from "@/data/shared";
+import { useShared } from "@/data/shared-store";
 import { CURRENT_PERSON_ID, workQueue } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { menuFor, type MenuItem } from "@/data/dashboard";
@@ -9,7 +11,7 @@ import { Icon } from "./icon";
 import { Logo } from "./logo";
 import { useWorkspace } from "./workspace";
 
-function MenuLink({ item, current, badge }: { item: MenuItem; current: boolean; badge: number }) {
+function MenuLink({ item, current, badge, badgeNote }: { item: MenuItem; current: boolean; badge: number; badgeNote: string }) {
   return (
     <Link href={item.href} className="menu-item" aria-current={current ? "page" : undefined}>
       <span className="menu-icon">
@@ -17,7 +19,7 @@ function MenuLink({ item, current, badge }: { item: MenuItem; current: boolean; 
         {badge ? <small aria-hidden="true">{badge}</small> : null}
       </span>
       <span>{item.label}</span>
-      {badge ? <span className="sr-only">, {badge} waiting</span> : null}
+      {badge ? <span className="sr-only">, {badge} {badgeNote}</span> : null}
     </Link>
   );
 }
@@ -26,10 +28,13 @@ export function SideMenu() {
   const { roleId, episodeId } = useWorkspace();
   const today = useToday();
   const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length;
+  const { rooms, messages, read } = useShared();
+  const unread = rooms.reduce((sum, r) => sum + unreadIn(messages, read, r.id), 0);
+  const badges: Record<string, number> = { "/my-work": waiting, "/chat": unread };
   const pathname = usePathname();
   const items = menuFor(roleId);
   const links = (group: MenuItem["group"]) =>
-    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} badge={i.href === "/my-work" ? waiting : 0} />);
+    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} badge={badges[i.href] ?? 0} badgeNote={i.href === "/chat" ? "unread" : "waiting"} />);
 
   return (
     <aside className="side-menu">
