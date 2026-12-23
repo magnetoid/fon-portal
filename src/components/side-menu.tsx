@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { useCases } from "@/data/cases-store";
 import { unreadIn } from "@/data/shared";
 import { useShared } from "@/data/shared-store";
@@ -36,12 +37,18 @@ export function SideMenu() {
   const unread = rooms.reduce((sum, r) => sum + unreadIn(messages, read, r.id), 0);
   const badges: Record<string, number> = { "/my-work": waiting, "/chat": unread };
   const pathname = usePathname();
+  const menu = useRef<HTMLElement>(null);
+  // On a phone the menu is a bar that scrolls sideways, so the current screen may be out of sight.
+  useEffect(() => {
+    const current = menu.current?.querySelector<HTMLElement>("[aria-current]");
+    if (menu.current && current) menu.current.scrollLeft = current.offsetLeft - (menu.current.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
   const items = menuFor(roleId);
   const links = (group: MenuItem["group"]) =>
     items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} badge={badges[i.href] ?? 0} badgeNote={i.href === "/chat" ? "unread" : "waiting"} />);
 
   return (
-    <aside className="side-menu">
+    <aside ref={menu} className="side-menu">
       <Link href="/" className="menu-logo" aria-label="Freaks of Nature, Company Home">
         <Logo />
       </Link>
