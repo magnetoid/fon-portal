@@ -1,6 +1,6 @@
 # FoN Portal
 
-The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Setup and Settings.
+The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Procurement (purchases, suppliers), Setup and Settings.
 
     npm install
     npm run dev        # http://localhost:3000
@@ -15,6 +15,7 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Cases: rules in `src/data/cases.ts`, saved by `src/data/cases-store.ts`. `outsideView` decides what an outside party may see.
 - People: the chart is in `src/data/people.ts`, hiring, shifts and hours in `src/data/hiring.ts`, both saved by `src/data/people-store.ts`. `candidateView` decides what a candidate may see.
 - Artists: rules in `src/data/artists.ts`, saved by `src/data/artists-store.ts`. Agreed terms open an artist case, which holds the contract and the advancing. `artistView` decides what an artist or agent may see.
+- Purchases: rules in `src/data/purchases.ts`, saved by `src/data/purchases-store.ts`. What may be paid is worked out from accepted quantities. `vendorView` decides what a supplier may see.
 - Design notes: `docs/superpowers/specs/`
 
 There is no login. The role switcher only previews what a role sees and protects nothing, so keep real company data out until login exists.

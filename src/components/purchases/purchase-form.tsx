@@ -1,0 +1,71 @@
+"use client";
+
+import { emptyLine, savePurchase, type Line, type Purchase, type PurchaseInput } from "@/data/purchases";
+import { changePurchasing } from "@/data/purchases-store";
+import { useAccess } from "@/data/settings-store";
+import { useScopes } from "@/data/setup-store";
+import { CURRENT_PERSON_ID, type Department } from "@/data/work";
+import { Area } from "../artists/parts";
+import { FormModal } from "../settings/form-modal";
+import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { useWorkspace } from "../workspace";
+
+const KINDS = [{ id: "goods", label: "Goods" }, { id: "service", label: "Service" }];
+
+export function PurchaseForm({ purchase, scope, money, onSaved, onClose }: { purchase?: Purchase; scope: string; money: boolean; onSaved?: (id: string) => void; onClose: () => void }) {
+  const may = useAccess(useWorkspace().roleId);
+  const scopes = useScopes().filter((x) => may("Purchases", x.id, "edit"));
+  const initial: PurchaseInput = purchase
+    ? { scope: purchase.scope, title: purchase.title, kind: purchase.kind, department: purchase.department, ownerId: purchase.ownerId, approverId: purchase.approverId, site: purchase.site, needBy: purchase.needBy, budget: purchase.budget, link: purchase.link, lines: purchase.lines }
+    : { scope, title: "", kind: "goods", department: "Production", ownerId: CURRENT_PERSON_ID, approverId: "finance-lead", site: "", needBy: null, budget: null, link: "", lines: [emptyLine([])] };
+  return (
+    <FormModal title={purchase ? `Edit ${purchase.code}` : "New purchase request"} saveLabel={purchase ? "Save" : "Open request"} initial={initial} onClose={onClose} onSave={(r) => {
+      let id = purchase?.id ?? "";
+      const failed = changePurchasing((s, act) => {
+        const next = savePurchase(s, id || null, r, act);
+        if (typeof next !== "string" && !id) id = next.purchases.at(-1)!.id;
+        return next;
+      });
+      if (failed) return failed;
+      onSaved?.(id);
+    }}>
+      {(r, set) => {
+        const line = (id: string, change: Partial<Line>) => set({ lines: r.lines.map((l) => (l.id === id ? { ...l, ...change } : l)) });
+        return (
+          <>
+            {purchase?.state === "approved" ? <p className="quiet">A new budget, delivery place, day, file or line needs a new approval. Quotes for the old lines cannot be ordered.</p> : null}
+            <div className="record-fields two stacked">
+              <TextField label="What is it for" value={r.title} onChange={(title) => set({ title })} />
+              <SelectField label="Type" value={r.kind} options={KINDS} onChange={(kind) => set({ kind: kind as Purchase["kind"] })} />
+              {purchase ? null : <SelectField label="Episode" value={r.scope} options={scopes} onChange={(v) => set({ scope: v })} />}
+              <SelectField label="Department" value={r.department} options={OPTIONS.department} onChange={(d) => set({ department: d as Department })} />
+              <SelectField label="Buyer" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
+              <SelectField label="Approver" value={r.approverId} options={OPTIONS.people} onChange={(approverId) => set({ approverId })} />
+              <TextField label="Delivery place" value={r.site} onChange={(site) => set({ site })} />
+              <DateField label="Needed by" value={r.needBy} onSave={(needBy) => set({ needBy })} />
+              {money ? <NumberField label="Budget in EUR, before tax" min={0} value={r.budget} onChange={(budget) => set({ budget })} /> : null}
+              <TextField label="Link to drawings or a brief" type="url" value={r.link} onChange={(link) => set({ link })} />
+            </div>
+            <section className="record-section" aria-label="Lines">
+              <h2>Lines</h2>
+              {r.lines.map((l, i) => (
+                <fieldset key={l.id} className="cost">
+                  <legend className="quiet">Line {i + 1}</legend>
+                  <div className="entry-row">
+                    <TextField label="Item or service" value={l.item} onChange={(item) => line(l.id, { item })} />
+                    <NumberField label="Quantity" min={0} value={l.quantity || null} onChange={(q) => line(l.id, { quantity: q ?? 0 })} />
+                    <TextField label="Unit" value={l.unit} onChange={(unit) => line(l.id, { unit })} />
+                    {r.lines.length > 1 ? <button type="button" className="text-button" onClick={() => set({ lines: r.lines.filter((x) => x.id !== l.id) })}>Remove line {i + 1}</button> : null}
+                  </div>
+                  <Area label="Size, material, colour" value={l.spec} onChange={(spec) => line(l.id, { spec })} />
+                  <Area label="Accepted when" value={l.criteria} onChange={(criteria) => line(l.id, { criteria })} />
+                </fieldset>
+              ))}
+              <button type="button" className="button button-small" onClick={() => set({ lines: [...r.lines, emptyLine(r.lines)] })}>Add a line</button>
+            </section>
+          </>
+        );
+      }}
+    </FormModal>
+  );
+}

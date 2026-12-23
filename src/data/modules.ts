@@ -19,6 +19,7 @@ export const FUNCTION_SCREENS: Record<string, string> = {
   Advancing: "/advancing",
   "Artist approvals": "/artist-approvals",
   "Visual production / LIVUALS": "/visuals",
+  Purchases: "/purchases",
   "Partners & Local Heroes": "/cases?type=partner",
   "Sponsorship fulfilment": "/cases?type=sponsor",
   Integrations: "/settings?view=integrations",

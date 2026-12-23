@@ -7,6 +7,7 @@ import { useArtists } from "@/data/artists-store";
 import { searchItems } from "@/data/dashboard";
 import { useCases } from "@/data/cases-store";
 import { useHiring, usePeople } from "@/data/people-store";
+import { usePurchasing } from "@/data/purchases-store";
 import { searchRecords } from "@/data/search";
 import { useAccess, useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -29,11 +30,14 @@ export function SearchDialog() {
   const artists = useArtists();
   const bookings = artists.bookings.filter((b) => may("Bookings", b.scope, "read"));
   const approvals = artists.approvals.filter((a) => may("Artist approvals", artists.bookings.find((b) => b.id === a.bookingId)!.scope, "read"));
+  const purchasing = usePurchasing();
+  const purchases = purchasing.purchases.filter((p) => may("Purchases", p.scope, "read"));
+  const vendors = scopes.some((x) => may("Purchases", x.id, "read")) ? purchasing.vendors : [];
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;

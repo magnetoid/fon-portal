@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -57,7 +57,6 @@ export const UNBUILT_SCREENS: Record<string, string> = {
   website: "Website",
   "command-center": "Episode Command Center",
   "creative-production": "Creative production",
-  purchases: "Purchases",
   "episode-dna": "Episode DNA",
   "asset-library": "Asset Library",
   "media-library": "Media Library",
@@ -111,6 +110,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Advancing", note: "Riders, travel and day sheets", href: "/advancing" },
     { title: "Artist approvals", note: "What an artist must approve before use", href: "/artist-approvals" },
     { title: "Visual production / LIVUALS", note: "Screens and cues for each set", href: "/visuals" },
+    { title: "Suppliers", note: "Companies, documents and their orders", href: "/suppliers" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

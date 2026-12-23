@@ -4,6 +4,7 @@ import { SAMPLE_HIRING } from "@/data/hiring";
 import { SAMPLE_PEOPLE } from "@/data/people";
 import { functionsFor, FUNCTION_SCREENS, MODULE_DEPARTMENT, modulesFor } from "@/data/modules";
 import { SAMPLE_ARTISTS } from "@/data/artists";
+import { SAMPLE_PURCHASING } from "@/data/purchases";
 import { searchRecords } from "@/data/search";
 import { FUNCTIONS, MODULE_NAMES, SAMPLE_SETTINGS } from "@/data/settings";
 import { COMPANY_SCOPE, SAMPLE_EPISODES, scopesOf } from "@/data/setup";
@@ -79,7 +80,7 @@ describe("modules", () => {
 });
 
 describe("record search", () => {
-  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, people: SAMPLE_PEOPLE, vacancies: SAMPLE_HIRING.vacancies, bookings: SAMPLE_ARTISTS.bookings, approvals: SAMPLE_ARTISTS.approvals, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
+  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, people: SAMPLE_PEOPLE, vacancies: SAMPLE_HIRING.vacancies, bookings: SAMPLE_ARTISTS.bookings, approvals: SAMPLE_ARTISTS.approvals, purchases: SAMPLE_PURCHASING.purchases, vendors: SAMPLE_PURCHASING.vendors, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
   it("finds work and text inside pages, title matches first", () => {
     expect(searchRecords("full", records, "technical rider")[0]).toMatchObject({ title: expect.stringMatching(/technical rider/i), href: expect.stringContaining("/projects-tasks?record=") });
     expect(searchRecords("full", records, "spare batteries").map((r) => r.href)).toEqual(["/pages?page=p-handover"]);
