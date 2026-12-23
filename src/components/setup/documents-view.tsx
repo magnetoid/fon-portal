@@ -11,7 +11,7 @@ import { useEpisode } from "./episode-parts";
 
 const PAGES = [{ id: "of", label: "Page 1 of 2" }, { id: "number", label: "Page 1" }, { id: "none", label: "No page number" }];
 
-function Sheet({ stationery: s, body, values = {} }: { stationery: Stationery; body: string; values?: Record<string, string> }) {
+export function Sheet({ stationery: s, body, values = {} }: { stationery: Stationery; body: string; values?: Record<string, string> }) {
   const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
   return (
     <article className="sheet" aria-label="Preview">

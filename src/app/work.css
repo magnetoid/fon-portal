@@ -429,6 +429,7 @@
 .case-steps { margin-bottom: 18px; }
 .case-steps .rows { margin-bottom: 0; }
 .month .entry-case { background: #fff5dd; }
+.month .entry-set { background: #e5f4ea; }
 @media (max-width: 900px) { .talk { grid-template-columns: minmax(0, 1fr); } }
 
 /* People */
@@ -484,3 +485,20 @@
 .revision .chips, .revision .send-form { margin-top: 10px; }
 .comments .chip { margin-left: 6px; }
 @media (max-width: 900px) { .org.with-person, .profile, .split { grid-template-columns: minmax(0, 1fr); } }
+
+/* Artists */
+.terms { display: grid; gap: 0; margin: 0; }
+.terms > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.terms > .changed { background: #fff5dd; }
+.terms dt { color: var(--ink-soft); font-size: 12.5px; }
+.terms dd { margin: 0; overflow-wrap: anywhere; }
+.terms small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 12px; }
+.draft { margin: 16px 0; padding: 16px; border: 1px dashed #a9a4ae; border-radius: 9px; }
+.draft .entry-row { margin-top: 14px; }
+.case-item .sheet, .revision .sheet { margin-top: 12px; }
+.day-sheet { margin: 14px 0 0; font: inherit; line-height: 1.7; white-space: pre-wrap; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.checks legend { margin-bottom: 8px; color: var(--ink-soft); font-size: 12px; }
+.inline-actions + .summary.stacked { margin-top: 20px; }
+.outside > .plain { justify-items: stretch; }
+.advancing th[scope="row"] { min-width: 170px; }

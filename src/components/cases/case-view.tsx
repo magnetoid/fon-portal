@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
+import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, isPrivate, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
 import { changeCase } from "@/data/cases-store";
-import { useHiring, usePeopleAccess } from "@/data/people-store";
+import type { Booking } from "@/data/artists";
+import { useArtists } from "@/data/artists-store";
+import { useHiring } from "@/data/people-store";
+import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { personName, scopeLabel } from "@/data/work";
 import { useWorkspace } from "../workspace";
@@ -21,7 +24,9 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
   const tab = TABS.find((t) => t.id === asked)?.id ?? "items";
   const type = caseType(c.typeId);
   const run: Run = (change) => changeCase(c.id, change);
-  const mayHire = usePeopleAccess(useWorkspace().roleId)("Crew & freelancers", c.scope, "edit");
+  const may = useAccess(useWorkspace().roleId);
+  const mayHire = may("Crew & freelancers", c.scope, "edit");
+  const booking = useArtists().bookings.find((b) => c.typeId === "artist" && b.caseId === c.id && b.scope === c.scope);
   const application = useHiring().applications.find((a) => c.typeId === "crew" && a.caseId === c.id);
   return (
     <div className="setup">
@@ -29,21 +34,21 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
       <div className="page-heading">
         <div>
           <h1>{c.party}</h1>
-          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}{application && mayHire ? <> · <Link href={`/crew?view=hiring&role=${application.vacancyId}&application=${application.id}`}>Application {application.code}</Link></> : null}</p>
+          <p>{c.code}{c.contact ? ` · ${c.contact}` : ""} · FoN contact: {personName(c.ownerId)}{application && mayHire ? <> · <Link href={`/crew?view=hiring&role=${application.vacancyId}&application=${application.id}`}>Application {application.code}</Link></> : null}{booking && may("Bookings", c.scope, "read") ? <> · <Link href={`/bookings?booking=${booking.id}`}>Booking {booking.code}</Link></> : null}</p>
         </div>
         <Progress of={c} />
       </div>
       {canEdit ? null : <p className="panel">Your role can read this case, but not change it.</p>}
-      <Now c={c} run={run} canEdit={canEdit} />
+      <Now c={c} booking={booking} run={run} canEdit={canEdit} />
       <nav className="setup-nav" aria-label="Case">{TABS.map((t) => <Link key={t.id} href={caseHref(c.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
       <fieldset className="plain" disabled={!canEdit}>
-        {tab === "items" ? <Items c={c} run={run} /> : tab === "talk" ? <Talk c={c} run={run} /> : tab === "documents" ? <Documents c={c} run={run} /> : tab === "history" ? <History c={c} /> : <OutsidePreview c={c} />}
+        {tab === "items" ? <Items c={c} run={run} canEdit={canEdit} /> : tab === "talk" ? <Talk c={c} run={run} /> : tab === "documents" ? <Documents c={c} run={run} /> : tab === "history" ? <History c={c} /> : <OutsidePreview c={c} />}
       </fieldset>
     </div>
   );
 }
 
-function Now({ c, run, canEdit }: { c: Case; run: Run; canEdit: boolean }) {
+function Now({ c, booking, run, canEdit }: { c: Case; booking?: Booking; run: Run; canEdit: boolean }) {
   const [problem, setProblem] = useState("");
   const [stopping, setStopping] = useState(false);
   const { stages } = caseType(c.typeId);
@@ -66,13 +71,14 @@ function Now({ c, run, canEdit }: { c: Case; run: Run; canEdit: boolean }) {
       )}
       {canEdit ? (
         <div className="inline-actions">
-          {c.outcome ? <button type="button" className="button button-small" onClick={() => act(reopen)}>Reopen case</button> : (
+          {c.outcome ? (booking?.ended ? <span className="quiet">The booking has ended, so this case stays closed.</span> : <button type="button" className="button button-small" onClick={() => act(reopen)}>Reopen case</button>) : (
             <>
               {last ? <button type="button" className="button button-small button-primary" disabled={open.length > 0} onClick={() => act((x, a) => finish(x, "completed", "", a))}>Close case</button>
                 : <button type="button" className="button button-small button-primary" disabled={open.length > 0} onClick={() => act((x, a) => moveStage(x, 1, a))}>Move to {stages[c.stage + 1][0]}</button>}
               {open.length ? <span className="quiet">{open.length} open {open.length === 1 ? "item" : "items"} before the case can move on</span> : null}
               {c.stage ? <button type="button" className="text-button" onClick={() => act((x, a) => moveStage(x, -1, a))}>Back to {stages[c.stage - 1][0]}</button> : null}
-              <button type="button" className="text-button" onClick={() => setStopping(true)}>Stop case</button>
+              {/* Stopping only the case would leave the set booked. */}
+              {booking ? <Link href={`/bookings?booking=${booking.id}`}>Cancel in the booking</Link> : <button type="button" className="text-button" onClick={() => setStopping(true)}>Stop case</button>}
             </>
           )}
         </div>
@@ -91,7 +97,7 @@ function ReasonForm({ title, label, button, onSave, onClose }: { title: string; 
   );
 }
 
-function Items({ c, run }: { c: Case; run: Run }) {
+function Items({ c, run, canEdit }: { c: Case; run: Run; canEdit: boolean }) {
   const [adding, setAdding] = useState(false);
   const { stages } = caseType(c.typeId);
   return (
@@ -101,7 +107,7 @@ function Items({ c, run }: { c: Case; run: Run }) {
         return items.length ? (
           <section key={name} className="panel case-items" aria-label={name}>
             <h2>{name}{stage > c.stage ? <small> later</small> : null}</h2>
-            {items.map((item) => <Item key={item.id} c={c} item={item} run={run} />)}
+            {items.map((item) => <Item key={item.id} c={c} item={item} run={run} hidden={!canEdit && isPrivate(c, item)} />)}
           </section>
         ) : null;
       })}
@@ -125,7 +131,7 @@ function Items({ c, run }: { c: Case; run: Run }) {
   );
 }
 
-function Item({ c, item, run }: { c: Case; item: CaseItem; run: Run }) {
+function Item({ c, item, run, hidden }: { c: Case; item: CaseItem; run: Run; hidden: boolean }) {
   const [asking, setAsking] = useState<"return" | "waive" | null>(null);
   const [problem, setProblem] = useState("");
   const state = itemState(item);
@@ -143,7 +149,8 @@ function Item({ c, item, run }: { c: Case; item: CaseItem; run: Run }) {
         {item.waived ? <p>Not needed: {item.waived}</p> : null}
         {wait ? <p className="quiet">Waits for “{wait.title}”.</p> : null}
         {inForce && last !== inForce ? <p className="quiet">Version {inForce.n} stays in force until version {last?.n} is accepted.</p> : null}
-        {item.revisions.toReversed().map((r) => (
+        {hidden && last ? <p className="quiet">Something was sent, but your role cannot read it. It holds private details.</p> : null}
+        {(hidden ? [] : item.revisions.toReversed()).map((r) => (
           <article key={r.n} className="revision">
             <p><b>Version {r.n}</b> {authorName(c, r.by)} <When at={r.at} /> <small>Receipt {receiptOf(c, item, r.n)}</small></p>
             {r.text ? <p>{r.text}</p> : null}

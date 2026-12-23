@@ -1,44 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { stageLabel, type Stage } from "@/data/hiring";
 import { teamCard, type Person } from "@/data/people";
-import { resetPeople, usePeopleAccess, type PeopleFunction } from "@/data/people-store";
-import { useScopes } from "@/data/setup-store";
-import { useWorkspace } from "../workspace";
+import { resetPeople, type PeopleFunction } from "@/data/people-store";
+import { ModulePage } from "../module-page";
 
-/** Reading in the chosen episode, or anywhere when all of them are shown. */
-export function useMayRead(name: PeopleFunction) {
-  const { roleId, episodeId } = useWorkspace();
-  const may = usePeopleAccess(roleId);
-  const scopes = useScopes();
-  return episodeId === "all" ? scopes.some((s) => may(name, s.id, "read")) : may(name, episodeId, "read");
-}
+const LINKS: [string, string, PeopleFunction?][] = [["People & organisation", "/directory", "People & organisation"], ["Crew & freelancers", "/crew", "Crew & freelancers"], ["Contracts & onboarding", "/onboarding", "Contracts & onboarding"], ["My profile", "/profile"]];
 
-/** The frame of every People screen. `needs` hides the screen from roles that cannot read it. */
-export function PeoplePage({ title, note, needs, action, children }: { title: string; note?: string; needs?: PeopleFunction; action?: ReactNode; children: ReactNode }) {
-  const path = usePathname();
-  const allowed = { "People & organisation": useMayRead("People & organisation"), "Crew & freelancers": useMayRead("Crew & freelancers"), "Contracts & onboarding": useMayRead("Contracts & onboarding") };
-  const links: [string, string, boolean][] = [
-    ["People & organisation", "/directory", allowed["People & organisation"]], ["Crew & freelancers", "/crew", allowed["Crew & freelancers"]],
-    ["Contracts & onboarding", "/onboarding", allowed["Contracts & onboarding"]], ["My profile", "/profile", true],
-  ];
+export function PeoplePage(props: { title: string; note?: string; needs?: PeopleFunction; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="work">
-      <nav className="setup-nav people-nav" aria-label="People">{links.filter(([, , show]) => show).map(([label, href]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}</nav>
-      {needs && !allowed[needs] ? <div className="notice"><h1>{title}</h1><p>Your role cannot open this here.</p><Link href="/" className="button">Company Home</Link></div> : (
-        <>
-          <div className="page-heading"><div><h1>{title}</h1>{note ? <p>{note}</p> : null}</div>{action}</div>
-          {children}
-          <p className="sample-note">
-            Sample people with invented names, saved in this browser only. Nothing is sent and nobody outside has access.{" "}
-            <button type="button" className="text-button" onClick={() => window.confirm("Remove your changes to people, hiring and shifts and bring back the samples? Cases stay as they are.") && resetPeople()}>Reset people</button>
-          </p>
-        </>
-      )}
-    </div>
+    <ModulePage {...props} module="People" links={LINKS} onReset={resetPeople} resetLabel="Reset people"
+      sample="Sample people with invented names, saved in this browser only. Nothing is sent and nobody outside has access."
+      resetQuestion="Remove your changes to people, hiring and shifts and bring back the samples? Cases stay as they are." />
   );
 }
 

@@ -6,16 +6,16 @@
 import { CURRENT_PERSON_ID, personName, safeLink, type Scope } from "./work";
 
 export type Side = "fon" | "them";
-type ItemPlan = [title: string, stage: number, side: Side, criteria: string, after?: number];
+type ItemPlan = [title: string, stage: number, side: Side, criteria: string, after?: number, more?: { ownerId?: string; private?: boolean }];
 export type CaseType = { id: string; label: string; fn: string; stages: [name: string, accountableId: string][]; items: ItemPlan[] };
 
-/** `fn` is the portal function whose permissions apply. `after` is the position of an item that must be accepted first. */
+/** `private` items are read only by people who may edit the case. `fn` is the portal function whose permissions apply. `after` is the position of an item that must be accepted first. */
 export const CASE_TYPES: CaseType[] = [
   { id: "crew", label: "Crew member", fn: "Contracts & onboarding", stages: [["Offer", "people-lead"], ["Contract", "people-lead"], ["First shift", "production-lead"], ["Closeout", "finance-lead"]], items: [
     ["Offer with role, dates and fee", 0, "fon", "The role, working dates, fee, currency and payment terms are stated."],
     ["Answer to the offer", 0, "them", "Accepted, or a clear request to change it.", 0],
-    ["Signed contract", 1, "them", "Every page, signed by the person named in the offer.", 1],
-    ["Badge photo", 1, "them", "Face visible, plain background."],
+    ["Signed contract", 1, "them", "Every page, signed by the person named in the offer.", 1, { private: true }],
+    ["Badge photo", 1, "them", "Face visible, plain background.", undefined, { private: true }],
     ["Briefing and call time", 2, "fon", "Entrance, call time and contact person are included."],
     ["Briefing confirmed", 2, "them", "The person confirms they have read it.", 4],
     ["Approved hours and expenses", 3, "them", "Hours by date, with receipts for expenses."],
@@ -32,12 +32,14 @@ export const CASE_TYPES: CaseType[] = [
   { id: "artist", label: "Artist or agent", fn: "Advancing", stages: [["Offer", "artist-liaison"], ["Contract", "artist-liaison"], ["Advancing", "artist-liaison"], ["Show day", "production-lead"], ["Settlement", "finance-lead"]], items: [
     ["Offer", 0, "fon", "Fee, currency, payment terms, slot and expiry are stated."],
     ["Answer to the offer", 0, "them", "Accepted, declined, or changes to named terms.", 0],
-    ["Signed contract", 1, "them", "Matches the accepted offer.", 1],
-    ["Technical rider and stage plot", 2, "them", "Current for this show."],
-    ["Travel and rooms", 2, "them", "Flights with terminals, names of the travel party, rooming list."],
-    ["Press photos and biography", 2, "them", "Credit and permitted use are stated."],
+    ["Signed contract", 1, "them", "Matches the accepted offer.", 1, { private: true }],
+    ["Technical rider and stage plot", 2, "them", "Current for this show, with input list and backline.", undefined, { ownerId: "production-lead" }],
+    ["Travel and transfers", 2, "them", "Flights with terminals, luggage and pickup point.", undefined, { private: true }],
+    ["Touring party and rooms", 2, "them", "Names, roles and rooming list.", undefined, { private: true }],
+    ["Hospitality", 2, "them", "Dressing room, food and allergies.", undefined, { private: true }],
+    ["Press photos and biography", 2, "them", "Credit and permitted use are stated.", undefined, { ownerId: "marketing-lead" }],
     ["Day sheet", 3, "fon", "Pickup, load-in, soundcheck, show time and contacts.", 4],
-    ["Final invoice", 4, "them", "The balance after the deposit."],
+    ["Final invoice", 4, "them", "The balance after the deposit.", undefined, { private: true }],
   ] },
   { id: "partner", label: "Partner", fn: "Partners & Local Heroes", stages: [["Scope", "commercial-lead"], ["Delivery", "commercial-lead"], ["Closeout", "commercial-lead"]], items: [
     ["Agreed scope and exclusions", 0, "fon", "Who does what, and what is not included."],
@@ -100,7 +102,10 @@ export function itemState(item: CaseItem): ItemState {
   const last = item.revisions.at(-1);
   return last ? last.decisions.at(-1)?.kind ?? "submitted" : "requested";
 }
-const isDone = (item: CaseItem) => ["accepted", "waived"].includes(itemState(item));
+/** Contracts, identity and travel. Staff who can only read a case do not see what was sent. */
+export const isPrivate = (c: Pick<Case, "typeId">, item: CaseItem) => !!caseType(c.typeId).items.find(([title]) => title === item.title)?.[5]?.private;
+export const itemNamed = (c: Case, title: string) => c.items.find((i) => i.title === title);
+export const isDone = (item: CaseItem) => ["accepted", "waived"].includes(itemState(item));
 export const receiptOf = (c: Pick<Case, "code">, item: { id: string }, n: number) => `${c.code}/${item.id.split("-").at(-1)}/${n}`;
 /** The version in force. An older one keeps counting while a newer one waits for review. */
 export const acceptedRevision = (item: CaseItem) => item.revisions.findLast((r) => r.decisions.at(-1)?.kind === "accepted");
@@ -146,8 +151,8 @@ export function openCase(cases: Case[], input: NewCase, act: Act): Result {
   const number = Math.max(0, ...cases.map((c) => Number(c.code.slice(2)))) + 1;
   const id = `c${number}`;
   const type = caseType(input.typeId);
-  const items = type.items.map(([title, stage, side, criteria, after], i): CaseItem => ({
-    id: `${id}-${i + 1}`, title, criteria, stage, side, ownerId: type.stages[stage][1], due: null, afterId: after === undefined ? null : `${id}-${after + 1}`, waived: "", revisions: [],
+  const items = type.items.map(([title, stage, side, criteria, after, more], i): CaseItem => ({
+    id: `${id}-${i + 1}`, title, criteria, stage, side, ownerId: more?.ownerId ?? type.stages[stage][1], due: null, afterId: after === undefined ? null : `${id}-${after + 1}`, waived: "", revisions: [],
   }));
   return log({ ...input, party, contact: input.contact.trim(), id, code: `C-${String(number).padStart(3, "0")}`, stage: 0, outcome: null, items, documents: [], notes: [], messages: [], history: [] }, act, "Opened the case");
 }
@@ -276,8 +281,10 @@ function sample(): Case[] {
     (c) => say(c, "messages", "We will send the new text before the weekend.", day(20, PARTY)), (c) => say(c, "notes", "They are slow with text. Have our own version ready.", day(20, "commercial-lead")));
   open({ typeId: "vendor", scope: "s2-demo", party: "Riverside Sound Hire", contact: "Hire desk", ownerId: "production-lead" },
     send(0, "Two wedge monitors and one mixer, delivered by 10:00.", 11, "production-lead"), due(1, "2026-12-24"), send(1, "Quote attached. Freight is included in the unit prices.", 21));
-  open({ typeId: "artist", scope: "s2-e03", party: "Nova Prado", contact: "Booking agent", ownerId: "artist-liaison" },
-    send(0, "90-minute set, fee and deposit as discussed.", 14, "artist-liaison"), due(1, "2027-01-05"));
+  open({ typeId: "artist", scope: "s2-e03", party: "Nova Prado", contact: "Northline Agency", ownerId: "artist-liaison" },
+    send(0, "Main stage, 13 Mar 2027. The terms are in the agreed offer B-001, version 2.", 14, "artist-liaison"), send(1, "Agreed to version 2.", 15), answer(1, "accepted", "", 15), forward(15),
+    send(2, "Signed copy.", 17), answer(2, "accepted", "", 18), forward(18), due(4, "2027-01-15"), due(3, "2027-01-20"),
+    send(3, "Rider and stage plot for four musicians.", 20), send(4, "Arrival 12 March, 14:20.", 20), answer(4, "returned", "Please add the terminal, and say whether the keyboard fits the transfer.", 21));
   open({ typeId: "sponsor", scope: "s2-e03", party: "Sunny Drinks", contact: "Brand manager", ownerId: "commercial-lead" },
     send(0, "Bar signage, two posts and one tasting stand.", 12, "commercial-lead"), send(1, "Signed copy.", 15), answer(1, "accepted", "", 15), forward(15),
     due(2, "2026-12-22"), send(2, "Logo pack and brand guide.", 22), (c) => editItem(c, c.items[2].id, { ownerId: CURRENT_PERSON_ID }, day(22, "commercial-lead")));

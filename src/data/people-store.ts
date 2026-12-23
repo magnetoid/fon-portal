@@ -6,8 +6,8 @@ import { getCases, saveCases } from "./cases-store";
 import { SAMPLE_HIRING, type Hiring } from "./hiring";
 import { SAMPLE_PEOPLE, type People, type PeopleResult } from "./people";
 import { createSavedState } from "./saved-state";
-import { accessFor, FUNCTIONS, type Right } from "./settings";
-import { useSettings } from "./settings-store";
+import type { Right } from "./settings";
+import { useAccess } from "./settings-store";
 import { CURRENT_PERSON_ID, type Scope } from "./work";
 
 const lists = (o: unknown, keys: string[]) => !!o && keys.every((k) => Array.isArray((o as Record<string, unknown>)[k]));
@@ -41,8 +41,4 @@ export function changeBoth(change: (h: Hiring, cases: Case[], act: Act) => { hir
 }
 
 export type PeopleFunction = "People & organisation" | "Crew & freelancers" | "Contracts & onboarding";
-/** Preview only, like every role in the portal. */
-export function usePeopleAccess(roleId: string) {
-  const { grants } = useSettings();
-  return (name: PeopleFunction, scope: Scope, right: Right) => accessFor(grants, scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
-}
+export const usePeopleAccess: (roleId: string) => (name: PeopleFunction, scope: Scope, right: Right) => boolean = useAccess;

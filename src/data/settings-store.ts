@@ -2,7 +2,8 @@
 
 /** Keeps the settings in this browser only. The database will replace this file. */
 import { createSavedState } from "./saved-state";
-import { fillIn, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Settings } from "./settings";
+import type { Scope } from "./work";
+import { accessFor, fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
 
 const isSettings = (saved: unknown) => {
   const s = saved as Settings | null;
@@ -11,6 +12,11 @@ const isSettings = (saved: unknown) => {
 const store = createSavedState<Settings>("fon-settings-v1", SAMPLE_SETTINGS, isSettings);
 
 export const useSettings = store.use;
+/** Preview only, like every role in the portal: what the chosen role may do in one place. */
+export function useAccess(roleId: string) {
+  const { grants } = store.use();
+  return (name: string, scope: Scope, right: Right) => accessFor(grants, scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
+}
 export const resetSettings = store.reset;
 export const updateSettings = (change: Partial<Settings>) => store.set({ ...store.get(), ...change });
 
