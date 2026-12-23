@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { searchItems } from "@/data/dashboard";
+import { Icon } from "./icon";
+import { useWorkspace } from "./workspace";
+
+export function SearchDialog() {
+  const { roleId, episodeId } = useWorkspace();
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const results = searchItems(roleId, episodeId, query);
+
+  function open() {
+    if (dialog.current?.open) return;
+    setQuery("");
+    setActive(0);
+    dialog.current?.showModal();
+  }
+  const close = () => dialog.current?.close();
+
+  useEffect(() => {
+    function onKey(event: globalThis.KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    document.getElementById(`search-result-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+
+  function onInputKey(event: KeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!results.length) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((active + step + results.length) % results.length);
+    } else if (event.key === "Enter" && results[active]) {
+      event.preventDefault();
+      router.push(results[active].href);
+      close();
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="search-button" onClick={open} aria-haspopup="dialog">
+        <Icon name="search" size={19} />
+        <span>Search workspace</span>
+        <kbd aria-hidden="true">⌘ K</kbd>
+      </button>
+      <dialog
+        ref={dialog}
+        className="search-dialog"
+        aria-label="Search workspace"
+        onClick={(event) => event.target === dialog.current && close()}
+      >
+        <div className="search-field">
+          <Icon name="search" size={19} />
+          <input
+            autoFocus
+            role="combobox"
+            aria-label="Search workspace"
+            aria-expanded={results.length > 0}
+            aria-controls="search-results"
+            aria-activedescendant={results.length ? `search-result-${active}` : undefined}
+            placeholder="Search the dashboard…"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
+            onKeyDown={onInputKey}
+          />
+        </div>
+        <div id="search-results" role="listbox" aria-label="Results" className="search-results">
+          {results.map((item, i) => (
+            <Link
+              key={item.href}
+              id={`search-result-${i}`}
+              role="option"
+              aria-selected={i === active}
+              tabIndex={-1}
+              href={item.href}
+              onClick={close}
+              onMouseMove={() => setActive(i)}
+            >
+              <b>{item.title}</b>{" "}
+              {item.note ? <small>{item.note}</small> : null}
+            </Link>
+          ))}
+        </div>
+        <p role="status" className="search-empty">{results.length ? "" : `Nothing on the dashboard matches “${query.trim()}”.`}</p>
+      </dialog>
+    </>
+  );
+}
