@@ -24,7 +24,7 @@ export function SalesScreen() {
   const sales = d.f.sales.filter((x) => x.scope === d.scope).toReversed();
   const payouts = d.f.payouts.filter((x) => x.scope === d.scope).toReversed();
   return (
-    <FinancePage d={d} title="Sales" note="Tickets, bar and shop as each provider reports them, next to what the provider has paid out."
+    <FinancePage d={d} title="Sales" note="Tickets and bar as each provider reports them, next to what was paid out. Shop sales come from Merchandise."
       action={d.canEdit ? <div className="inline-actions wrap"><button type="button" className="button button-primary" onClick={() => setDoing("sales")}>Add a sales list</button>{list.length ? <button type="button" className="button" onClick={() => setDoing("payout")}>Record a payout</button> : null}</div> : undefined}>
       <section className="panel" aria-label="Providers">
         <h2>By provider</h2>

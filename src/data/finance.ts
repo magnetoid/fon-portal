@@ -181,7 +181,9 @@ export function readSales(s: Finance, scope: Scope, provider: string, text: stri
     const x: Sale = { scope, provider: provider.trim(), ref: at("ref"), kind, of: at("of"), stream: at("stream").toLowerCase() as SaleStream, date: at("date"), ...n, currency: at("currency").toUpperCase() };
     if (!x.ref) return bad("the ref is empty.");
     if (kind !== "sale" && kind !== "refund") return bad("kind has to be sale or refund.");
-    if (!["tickets", "bar", "merchandise"].includes(x.stream)) return bad("stream has to be tickets, bar or merchandise.");
+    // The same shirt must not come in from two lists.
+    if (same(x.stream, "merchandise")) return bad("shop sales are added in Merchandise, and show here by themselves.");
+    if (!["tickets", "bar"].includes(x.stream)) return bad("stream has to be tickets or bar.");
     if (!/^\d{4}-\d\d-\d\d$/.test(x.date) || Number.isNaN(Date.parse(x.date))) return bad("write the date as 2027-03-13.");
     if (Object.values(n).some((v) => !(v >= 0))) return bad("amounts have to be numbers, not below zero.");
     if (x.discount + x.tax > x.gross) return bad("discount and tax are more than gross.");

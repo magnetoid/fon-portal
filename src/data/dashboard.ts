@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -127,6 +127,11 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Sales", note: "Tickets, bar and shop, refunds and payouts", href: "/sales" },
     { title: "Partner settlements", note: "Shares from real sales", href: "/settlements" },
     { title: "Closing", note: "Open points and final reports", href: "/closing" },
+    { title: "Merchandise stock", note: "What is where, kept and damaged goods", href: "/merchandise" },
+    { title: "Products", note: "Sizes, colours, codes and prices", href: "/products" },
+    { title: "Transfers", note: "Goods between storage and stands", href: "/transfers" },
+    { title: "Sales & returns", note: "Till lines, sales and refunds of the shop", href: "/stand-sales" },
+    { title: "Counts & closing", note: "Stock counts and the merchandise report", href: "/stock-counts" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

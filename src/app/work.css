@@ -234,6 +234,8 @@
 .entry-row .field { flex: 1 1 120px; }
 .entry-row > .text-button { padding-bottom: 11px; font-size: 12px; }
 .entry-row > .button-small { margin-bottom: 3px; }
+.modal :is(.record-fields, .entry-row, h3) + .entry-row, .modal .entry-row + p { margin-top: 14px; }
+.modal .record-fields + h3 { margin-top: 22px; }
 .part { margin: 10px 0 0 20px; }
 .cost > .text-button { margin: 12px 0 0 20px; font-size: 12px; }
 .sheet { display: grid; gap: 26px; max-width: 520px; margin-top: 16px; padding: 28px; border: 1px solid var(--line); box-shadow: 0 3px 14px #0000000f; font-size: 13px; }

@@ -6,6 +6,7 @@ import { functionsFor, FUNCTION_SCREENS, MODULE_DEPARTMENT, modulesFor } from "@
 import { SAMPLE_ARTISTS } from "@/data/artists";
 import { SAMPLE_COMMERCIAL } from "@/data/commercial-sample";
 import { SAMPLE_FINANCE } from "@/data/finance-sample";
+import { SAMPLE_MERCHANDISE } from "@/data/merchandise-sample";
 import { SAMPLE_PRODUCTION } from "@/data/production-sample";
 import { SAMPLE_PURCHASING } from "@/data/purchases";
 import { searchRecords } from "@/data/search";
@@ -83,7 +84,7 @@ describe("modules", () => {
 });
 
 describe("record search", () => {
-  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, people: SAMPLE_PEOPLE, vacancies: SAMPLE_HIRING.vacancies, bookings: SAMPLE_ARTISTS.bookings, approvals: SAMPLE_ARTISTS.approvals, purchases: SAMPLE_PURCHASING.purchases, vendors: SAMPLE_PURCHASING.vendors, requirements: SAMPLE_PRODUCTION.requirements, incidents: SAMPLE_PRODUCTION.incidents, accounts: SAMPLE_COMMERCIAL.accounts, opportunities: SAMPLE_COMMERCIAL.opportunities, expenses: SAMPLE_FINANCE.expenses, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
+  const records = { work: SAMPLE_WORK, cases: SAMPLE_CASES, people: SAMPLE_PEOPLE, vacancies: SAMPLE_HIRING.vacancies, bookings: SAMPLE_ARTISTS.bookings, approvals: SAMPLE_ARTISTS.approvals, purchases: SAMPLE_PURCHASING.purchases, vendors: SAMPLE_PURCHASING.vendors, requirements: SAMPLE_PRODUCTION.requirements, incidents: SAMPLE_PRODUCTION.incidents, accounts: SAMPLE_COMMERCIAL.accounts, opportunities: SAMPLE_COMMERCIAL.opportunities, expenses: SAMPLE_FINANCE.expenses, products: SAMPLE_MERCHANDISE.products, pages: S.pages, users: SAMPLE_SETTINGS.users, documents: [], scopes: [COMPANY_SCOPE, ...scopesOf(SAMPLE_EPISODES)] };
   it("finds work and text inside pages, title matches first", () => {
     expect(searchRecords("full", records, "technical rider")[0]).toMatchObject({ title: expect.stringMatching(/technical rider/i), href: expect.stringContaining("/projects-tasks?record=") });
     expect(searchRecords("full", records, "spare batteries").map((r) => r.href)).toEqual(["/pages?page=p-handover"]);
