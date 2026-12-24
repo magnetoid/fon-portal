@@ -1,0 +1,25 @@
+"use client";
+
+import { enterHours, type HoursInput } from "@/data/hiring";
+import { changeHiring } from "@/data/people-store";
+import { FormModal } from "../settings/form-modal";
+import { NumberField, TextField } from "../work/fields";
+
+/** One record for each shift. `by` is the outside person when they enter their own hours. */
+export function HoursForm({ shift, x, by, onClose }: { shift: { id: string; start: string; end: string }; x: HoursInput | null; by?: string; onClose: () => void }) {
+  const initial: HoursInput = x ? { start: x.start, end: x.end, pause: x.pause, expenses: x.expenses, receipt: x.receipt, note: x.note } : { start: shift.start, end: shift.end, pause: 0, expenses: 0, receipt: "", note: "" };
+  return (
+    <FormModal title="Worked hours" initial={initial} saveLabel="Send for approval" onClose={onClose} onSave={(input) => changeHiring((now, act, all) => enterHours(now, all, shift.id, input, act), by)}>
+      {(r, set) => (
+        <div className="record-fields two">
+          <TextField label="Started, local time" type="datetime-local" value={r.start} onChange={(v) => set({ start: v })} />
+          <TextField label="Ended, local time" type="datetime-local" value={r.end} onChange={(end) => set({ end })} />
+          <NumberField label="Breaks, minutes" min={0} value={r.pause} onChange={(pause) => set({ pause: pause ?? 0 })} />
+          <NumberField label="Expenses, EUR" min={0} step="0.01" value={r.expenses} onChange={(expenses) => set({ expenses: expenses ?? 0 })} />
+          <TextField label="Link to the receipt" placeholder="https://" value={r.receipt} onChange={(receipt) => set({ receipt })} />
+          <TextField label="Note" value={r.note} onChange={(note) => set({ note })} />
+        </div>
+      )}
+    </FormModal>
+  );
+}

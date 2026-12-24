@@ -310,17 +310,19 @@ function ApplicationView({ h, a, money }: { h: Hiring; a: Application; money: bo
   );
 }
 
-/** Draws only what `candidateView` returns. The external portal must do the same. */
 function CandidatePreview({ h, a, money, onProblem }: { h: Hiring; a: Application; money: boolean; onProblem: (text: string) => void }) {
-  const [change, setChange] = useState("");
   const [now] = useState(() => new Date().toISOString());
-  const seen = candidateView(h, appById(h, a.id), now);
-  const answer = (kind: "accepted" | "declined" | "change") => onProblem(changeBoth((x, cases, act) => answerOffer(x, cases, a.id, seen.offer!.n, kind, change, act), PARTY));
+  return <CandidateSide seen={candidateView(h, appById(h, a.id), now)} id={a.id} money={money} onProblem={onProblem} />;
+}
+/** Draws only what `candidateView` returns. Used here and in the external portal. */
+export function CandidateSide({ seen, id, money, onProblem }: { seen: ReturnType<typeof candidateView>; id: string; money: boolean; onProblem: (text: string) => void }) {
+  const [change, setChange] = useState("");
+  const answer = (kind: "accepted" | "declined" | "change") => onProblem(changeBoth((x, cases, act) => answerOffer(x, cases, id, seen.offer!.n, kind, change, act), PARTY));
   return (
     <div className="revision">
       <p><b>{seen.job.title}</b> <span className="badge">{seen.status}</span></p><p>{seen.code} · {dates(seen.job.start, seen.job.end)}</p>
       {seen.interview ? <p>Your interview: <b><When at={seen.interview} /></b></p> : null}
-      {seen.times.length ? <div className="chips">{seen.times.map((t) => <button key={t.id} type="button" className="toggle" onClick={() => onProblem(changeHiring((x, act) => book(x, a.id, t.id, act), PARTY))}><When at={t.at} /></button>)}</div> : null}
+      {seen.times.length ? <div className="chips">{seen.times.map((t) => <button key={t.id} type="button" className="toggle" onClick={() => onProblem(changeHiring((x, act) => book(x, id, t.id, act), PARTY))}><When at={t.at} /></button>)}</div> : null}
       {seen.offer ? (money ? (
         <>
           <p>{seen.offer.text}</p>
@@ -332,7 +334,7 @@ function CandidatePreview({ h, a, money, onProblem }: { h: Hiring; a: Applicatio
           ) : <p>{seen.offer.answer === "change" ? "You asked for a change." : "You answered this offer."}</p>}
         </>
       ) : <p>The offer is hidden, because your role cannot see financial details.</p>) : null}
-      {seen.canWithdraw ? <p><button type="button" className="text-button" onClick={() => window.confirm("Withdraw this application?") && onProblem(changeHiring((x, act) => moveTo(x, a.id, "withdrawn", act), PARTY))}>Withdraw application</button></p> : null}
+      {seen.canWithdraw ? <p><button type="button" className="text-button" onClick={() => window.confirm("Withdraw this application?") && onProblem(changeHiring((x, act) => moveTo(x, id, "withdrawn", act), PARTY))}>Withdraw application</button></p> : null}
     </div>
   );
 }

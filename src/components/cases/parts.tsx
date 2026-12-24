@@ -9,8 +9,8 @@ export const caseHref = (id: string, tab?: string) => ({ pathname: "/cases", que
 const COLOURS: Record<ItemState, string> = { requested: "", submitted: "review", returned: "blocked", accepted: "done", waived: "" };
 export const StateBadge = ({ state }: { state: ItemState }) => <span className={`badge badge-${COLOURS[state]}`}>{STATE_LABELS[state]}</span>;
 
-export function Progress({ of }: { of: Pick<Case, "items"> }) {
-  const { accepted, needed, waived } = progress(of);
+export const Progress = ({ of }: { of: Pick<Case, "items"> }) => <ProgressBar {...progress(of)} />;
+export function ProgressBar({ accepted, needed, waived }: ReturnType<typeof progress>) {
   return (
     <span className="progress">
       <progress aria-label="Items accepted" value={accepted} max={needed || 1} />

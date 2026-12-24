@@ -113,13 +113,13 @@ it("stops the deal and its case together", async () => {
 
 it("saves a new scope version for a partner, and shows a Local Hero no other partner", async () => {
   show(<PartnersScreen />);
-  await click("Change the scope");
+  await userEvent.click(within(screen.getByRole("region", { name: "Harbour Arts Collective" })).getByRole("button", { name: "Change the scope" }));
   type(/Other responsibilities/, "Posters");
   await save("Save version 2");
   expect(saved().agreements[0].versions).toHaveLength(2);
   await role("Local Hero");
   expect(screen.queryByText("Harbour Arts Collective")).toBeNull();
-  expect(screen.getByText("No Local Hero here yet.")).toBeTruthy();
+  expect(screen.getAllByRole("region", { name: "Casa do Cais" })).toHaveLength(2);
 });
 
 it("records consent once per person and accepts a partner form", async () => {

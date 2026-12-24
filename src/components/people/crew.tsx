@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Case } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
 import { downloadCsv, toCsv } from "@/data/csv";
-import { candidateOf, crewCases, decideHours, enterHours, hoursRows, newShiftId, readiness, removeShift, saveShift, workedHours, workerOn, type Hiring, type Hours, type HoursInput, type Shift } from "@/data/hiring";
+import { candidateOf, crewCases, decideHours, hoursRows, newShiftId, readiness, removeShift, saveShift, workedHours, workerOn, type Hiring, type Hours, type Shift } from "@/data/hiring";
 import { changeHiring, useHiring, usePeopleAccess } from "@/data/people-store";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -15,6 +15,7 @@ import { caseHref } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
+import { HoursForm } from "./hours-form";
 import { HiringView, NewRoleButton } from "./hiring";
 import { PeoplePage } from "./parts";
 
@@ -154,7 +155,6 @@ function HoursView({ h, cases, shifts }: Props) {
   // The file has fees, so it needs the financial right in every episode it covers.
   const mayExport = visible.every((s) => may("Crew & freelancers", s, "finance"));
   const approved = h.hours.some((x) => x.state === "approved" && shifts.some((s) => s.id === x.shiftId));
-  const start = (s: Shift): HoursInput => { const x = h.hours.find((y) => y.shiftId === s.id); return x ? { start: x.start, end: x.end, pause: x.pause, expenses: x.expenses, receipt: x.receipt, note: x.note } : { start: s.start, end: s.end, pause: 0, expenses: 0, receipt: "", note: "" }; };
   return (
     <>
       <div className="view-options">
@@ -187,18 +187,7 @@ function HoursView({ h, cases, shifts }: Props) {
         </div>
       ) : <p className="empty">Nobody is on a shift yet.</p>}
       {editing ? (
-        <FormModal title="Worked hours" initial={start(editing)} saveLabel="Send for approval" onClose={() => setEditing(null)} onSave={(input) => changeHiring((now, act, all) => enterHours(now, all, editing.id, input, act))}>
-          {(r, set) => (
-            <div className="record-fields two">
-              <TextField label="Started, local time" type="datetime-local" value={r.start} onChange={(v) => set({ start: v })} />
-              <TextField label="Ended, local time" type="datetime-local" value={r.end} onChange={(end) => set({ end })} />
-              <NumberField label="Breaks, minutes" min={0} value={r.pause} onChange={(pause) => set({ pause: pause ?? 0 })} />
-              <NumberField label="Expenses, EUR" min={0} step="0.01" value={r.expenses} onChange={(expenses) => set({ expenses: expenses ?? 0 })} />
-              <TextField label="Link to the receipt" placeholder="https://" value={r.receipt} onChange={(receipt) => set({ receipt })} />
-              <TextField label="Note" value={r.note} onChange={(note) => set({ note })} />
-            </div>
-          )}
-        </FormModal>
+        <HoursForm x={h.hours.find((y) => y.shiftId === editing.id) ?? null} shift={editing} onClose={() => setEditing(null)} />
       ) : null}
       {returning ? (
         <FormModal title="Return these hours" initial={{ reason: "" }} saveLabel="Return" onClose={() => setReturning(null)} onSave={(r) => changeHiring((now) => decideHours(now, returning.shiftId, returning.version, "returned", r.reason))}>

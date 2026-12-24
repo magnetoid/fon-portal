@@ -19,8 +19,8 @@ export const resetCommercial = () => { store.reset(); consent.reset(); };
 
 const now = (by: string): Act => ({ by, at: new Date().toISOString() });
 /** Works on the latest saved state and returns the reason when nothing changed. */
-export function changeCommercial(change: (s: Commercial, act: Act) => Commercial | string): string {
-  const next = change(store.get(), now(CURRENT_PERSON_ID));
+export function changeCommercial(change: (s: Commercial, act: Act) => Commercial | string, by: string = CURRENT_PERSON_ID): string {
+  const next = change(store.get(), now(by));
   if (typeof next === "string") return next;
   store.set(next);
   return "";

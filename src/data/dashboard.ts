@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -61,8 +61,9 @@ export const UNBUILT_SCREENS: Record<string, string> = {
 const selectedName = (episodes: Episode[], id: string) => episodes.find((e) => e.id === id && e.status === "active")?.name;
 const currentName = (episodes: Episode[]) => episodes.find((e) => e.status === "active" && !e.illustrative)?.name ?? "No episode yet";
 
-/** Preview only: hides administration from other roles, but protects nothing. */
-export const mayOpen = (roleId: string, path: string) => roleId === "full" || !FULL_ACCESS_ONLY.includes(path);
+export const isStaff = (roleId: string) => ROLES.some((r) => r.id === roleId && r.staff);
+/** Preview only: hides administration from other roles, and everything but the portal from people outside. It protects nothing. */
+export const mayOpen = (roleId: string, path: string) => (isStaff(roleId) ? roleId === "full" || !FULL_ACCESS_ONLY.includes(path) : path === "/portal");
 
 export function menuFor(roleId: string): MenuItem[] {
   return MENU.filter((item) => mayOpen(roleId, item.href));
@@ -100,6 +101,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
     { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
+    { title: "Outside access", note: "Invitations, portals and arrival instructions", href: "/outside-access" },
     { title: "Contracts & onboarding", note: "From the accepted offer to the first shift", href: "/onboarding" },
     { title: "Bookings", note: "Artists, holds and confirmed sets", href: "/bookings" },
     { title: "Offers", note: "Artist offers and counteroffers", href: "/offers" },

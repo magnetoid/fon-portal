@@ -58,7 +58,7 @@ function List({ cases, askedType, startNew }: { cases: Case[]; askedType: string
   return (
     <>
       <div className="page-heading">
-        <div><h1>Cases</h1><p>One record for each agreement with a person or company outside FoN.</p></div>
+        <div><h1>Cases</h1><p>One record for each agreement with a person or company outside FoN. <Link href="/outside-access">Who has access to a portal</Link></p></div>
         {mayAdd.length ? <button type="button" className="button button-primary" onClick={() => setAdding(true)}>New case</button> : null}
       </div>
       <div className="view-options">

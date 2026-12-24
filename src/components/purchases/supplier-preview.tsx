@@ -29,7 +29,7 @@ export function SupplierPreview({ s, p, today, canEdit, money }: { s: Purchasing
   );
 }
 
-function SupplierSide({ seen, purchaseId, vendorId, today, canEdit }: { seen: Seen; purchaseId: string; vendorId: string; today: string; canEdit: boolean }) {
+export function SupplierSide({ seen, purchaseId, vendorId, today, canEdit }: { seen: Seen; purchaseId: string; vendorId: string; today: string; canEdit: boolean }) {
   const [quoting, setQuoting] = useState(false);
   const [text, setText] = useState("");
   const q = seen.quote;

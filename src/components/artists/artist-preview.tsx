@@ -32,7 +32,7 @@ export function ArtistPreview({ s, b, money, canEdit }: { s: Artists; b: Booking
   );
 }
 
-function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen["offer"]> }) {
+export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen["offer"]> }) {
   const today = useToday();
   const { stationery } = useSetup();
   const [countering, setCountering] = useState(false);
@@ -71,7 +71,7 @@ function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen["offer
   );
 }
 
-function ApprovalAnswer({ a }: { a: Seen["approvals"][number] }) {
+export function ApprovalAnswer({ a }: { a: Seen["approvals"][number] }) {
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
   const answer = (kind: "approved" | "changes") => setProblem(changeArtists((s) => answerApproval(s, a.id, a.n, kind, note), PARTY));

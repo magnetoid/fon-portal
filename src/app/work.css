@@ -616,6 +616,17 @@ button.run-item:hover { border-color: currentColor; }
 .talk-lines small { color: var(--ink-soft); }
 
 /* Phone. The menu becomes a bar at the bottom. Keep this block last. */
+/* Portals of people outside FoN */
+.portal .outside { max-width: none; }
+.portal .panel { scroll-margin-top: 16px; }
+.portal .panel > h2 { margin-bottom: 12px; }
+.portal .panel > h2 + .stacked { margin-top: 0; }
+.portal .panel > .day-sheet { margin-top: 12px; }
+.portal .next-steps a { color: inherit; }
+.table-scroll + .setup-gap, .setup-gap + .setup-gap, .empty + .setup-gap { margin-top: 18px; }
+.work-table td > .badge + small { margin-top: 6px; }
+.guest-picker select { width: 230px; }
+
 @media (max-width: 640px) {
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }
   .side-menu nav { flex-direction: row; gap: 0; }

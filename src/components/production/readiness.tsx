@@ -10,6 +10,7 @@ import { Area } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, Person, SelectField, TextField } from "../work/fields";
+import { LocalHeroPapers } from "../portal/local-hero-papers";
 import { Badge, dayText, ProductionPage, stateColour, useProductionData, type ProductionData } from "./parts";
 
 const FN = "Readiness & documents";
@@ -34,6 +35,7 @@ export function ReadinessScreen() {
           <div className="view-options">{d.picker}<SelectField label="Decision" value={gate} empty="All" options={GATES} onChange={setGate} /><DateField label="Document ends by" value={ends} onSave={setEnds} /></div>
           {problem ? <p role="alert" className="field-error">{problem}</p> : null}
           <div className="setup">
+            {gate ? null : <LocalHeroPapers scope={scope} />}
             {canEdit && !s.requirements.some((r) => r.scope === scope) ? <section className="panel"><h2>Start with the usual list</h2><p>Twelve requirements that most events have. Add the local rules of the city and the venue yourself.</p><button type="button" className="button button-small button-primary" onClick={() => setProblem(changeProduction((x) => addUsual(x, scope)))}>Add the usual requirements</button></section> : null}
             {GATES.filter((g) => !gate || g.id === gate).map((g) => {
               const list = forGate(s, scope, g.id).filter(shown);

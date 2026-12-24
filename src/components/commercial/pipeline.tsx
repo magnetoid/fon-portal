@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { money as amount } from "@/data/artists";
 import { accountOf, addOpportunity, BY_HAND, claim, editOpportunity, emptyAccount, isOpen, relatedCompanies, sameCompany, saveAccount, setStage, STAGES, totals, type Account, type Opportunity, type OpportunityChange, type Stage } from "@/data/commercial";
 import { changeCommercial } from "@/data/commercial-store";
+import { authorName } from "@/data/cases";
 import { CURRENT_PERSON_ID, personName, scopeLabel } from "@/data/work";
 import { Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
@@ -79,7 +80,7 @@ function Row({ o, account, place, today, canEdit, money, current, onProblem }: {
       <td>{live ? <InlineText label={`Next action: ${name}`} placeholder="What happens next" value={o.next} onSave={(next) => change({ next })} /> : o.next || "–"}</td>
       <td className="compact-date">{live ? <DateField label={`Follow-up: ${name}`} value={o.due} onSave={(due) => change({ due })} /> : null}{today && o.due && o.due < today && isOpen(o) ? <small className="due-late">Late</small> : null}</td>
       <td>{money ? (live && !o.proposals.length ? <InlineText label={`Value in ${o.currency}: ${name}`} value={o.value ? String(o.value) : ""} placeholder="0" onSave={(v) => change({ value: v ? Number(v.replace(/[\s,]/g, "")) : 0 })} /> : amount(o.value, o.currency)) : <span className="quiet">Hidden</span>}</td>
-      <td>{note ? <>{note.text}<small>{personName(note.by)}</small></> : "–"}</td>
+      <td>{note ? <>{note.text}<small>{authorName({ party: account.name }, note.by)}</small></> : "–"}</td>
     </tr>
   );
 }

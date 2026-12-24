@@ -7,6 +7,9 @@ type Workspace = {
   setEpisodeId: (id: string) => void;
   roleId: string;
   setRoleId: (id: string) => void;
+  /** The outside person whose portal is shown. Empty means the first one with the chosen role. */
+  guestId: string;
+  setGuestId: (id: string) => void;
 };
 
 const WorkspaceContext = createContext<Workspace | null>(null);
@@ -15,7 +18,8 @@ const WorkspaceContext = createContext<Workspace | null>(null);
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [episodeId, setEpisodeId] = useState("all");
   const [roleId, setRoleId] = useState("full");
-  return <WorkspaceContext value={{ episodeId, setEpisodeId, roleId, setRoleId }}>{children}</WorkspaceContext>;
+  const [guestId, setGuestId] = useState("");
+  return <WorkspaceContext value={{ episodeId, setEpisodeId, roleId, setRoleId, guestId, setGuestId }}>{children}</WorkspaceContext>;
 }
 
 export function useWorkspace() {

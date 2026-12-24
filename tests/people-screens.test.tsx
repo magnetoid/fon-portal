@@ -65,7 +65,7 @@ it("hires from the candidate's answer and opens one case", async () => {
   show(<CrewScreen />);
   await userEvent.click(screen.getByText("Show"));
   await userEvent.click(screen.getByText("Accept offer"));
-  expect(screen.getByText("Open case C-006")).toBeTruthy();
+  expect(screen.getByText("Open case C-008")).toBeTruthy();
   expect(saved<Case[]>("fon-cases-v1").filter((c) => c.party === "Leo Marsh")).toHaveLength(1);
   expect(screen.queryByText("Accept offer")).toBeNull();
 });

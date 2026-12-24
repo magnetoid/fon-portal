@@ -32,7 +32,7 @@ export function PartnersScreen() {
   );
 }
 
-const Terms = ({ v, money }: { v: ScopeVersion; money: boolean }) => (
+export const Terms = ({ v, money }: { v: Omit<ScopeVersion, "by" | "at">; money: boolean }) => (
   <dl className="terms">
     <div><dt>Signs</dt><dd>{v.name}</dd></div>
     <div><dt>From</dt><dd>{dateText(v.from)}</dd></div>

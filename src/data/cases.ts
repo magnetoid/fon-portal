@@ -251,6 +251,8 @@ export function outsideView(c: Case) {
   const type = caseType(c.typeId);
   return {
     code: c.code, party: c.party, type: type.label, stage: c.outcome ? "Closed" : type.stages[c.stage][0], contact: personName(c.ownerId), closed: !!c.outcome,
+    /** The same numbers on both sides. */
+    progress: progress(c) as ReturnType<typeof progress> | null,
     items: c.items.filter((i) => i.side === "them" || i.revisions.length > 0).map((i) => ({
       id: i.id, title: i.title, criteria: i.criteria, side: i.side, due: i.due, state: itemState(i), waitsFor: waitsFor(c, i)?.title ?? "", later: i.stage > c.stage,
       revisions: i.revisions.map((r) => ({ n: r.n, at: r.at, text: r.text, link: r.link, receipt: receiptOf(c, i, r.n), answer: r.decisions.at(-1)?.kind ?? "", note: r.decisions.at(-1)?.note ?? "" })),
@@ -291,6 +293,14 @@ function sample(): Case[] {
   open({ typeId: "crew", scope: "s2-e03", party: "Ana Vale", contact: "Stage hand", ownerId: "people-lead" },
     send(0, "Stage hand, 10 Mar to 14 Mar 2027. The fee and payment terms are in the accepted offer A-003, version 1.", 15, "people-lead"), send(1, "Accepted offer version 1.", 16), answer(1, "accepted", "", 16), forward(16),
     due(2, "2027-01-08"), send(3, "Badge photo.", 18), answer(3, "accepted", "", 19));
+  open({ typeId: "local-hero", scope: "s2-e03", party: "Casa do Cais", contact: "Local lead", ownerId: "production-lead" },
+    send(0, "Venue access, local crew, permits and the handover on site.", 11, "production-lead"), send(1, "Confirmed.", 12), answer(1, "accepted", "", 13), forward(13),
+    due(2, "2026-12-30"), due(3, "2027-01-20"), due(4, "2027-02-10"),
+    send(2, "Load-in through the river gate. Holding area behind the stage.", 15), answer(2, "accepted", "", 16),
+    send(2, "New holding area next to the garden.", 20), answer(2, "returned", "Please mark the revised holding area and the accessible turning point.", 21),
+    send(3, "Event permit and liability insurance.", 21));
+  open({ typeId: "local-hero", scope: "s2-demo", party: "Casa do Cais", contact: "Local lead", ownerId: "production-lead" },
+    send(0, "Local crew and the handover on site.", 18, "production-lead"));
   return cases;
 }
 export const SAMPLE_CASES: Case[] = sample();

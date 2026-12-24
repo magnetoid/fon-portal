@@ -1,28 +1,53 @@
 "use client";
 
-import { episodeChoices, ROLES } from "@/data/dashboard";
+import { useRouter } from "next/navigation";
+import { episodeChoices, isStaff, ROLES } from "@/data/dashboard";
 import { useSetup } from "@/data/setup-store";
 import { SearchDialog } from "./search-dialog";
+import { useGuest } from "./portal/guest";
 import { useWorkspace } from "./workspace";
 
 export function TopBar() {
-  const { episodeId, setEpisodeId, roleId, setRoleId } = useWorkspace();
+  const { episodeId, setEpisodeId, roleId, setRoleId, setGuestId } = useWorkspace();
+  const router = useRouter();
+  const staff = isStaff(roleId);
   const { episodes } = useSetup();
-  const options = (staff: boolean) => ROLES.filter((r) => r.staff === staff).map((r) => <option key={r.id} value={r.id}>{r.label}</option>);
+  const options = (inside: boolean) => ROLES.filter((r) => r.staff === inside).map((r) => <option key={r.id} value={r.id}>{r.label}</option>);
 
   return (
     <header className="top-bar">
-      <label className="episode-picker">
+      {staff ? <><label className="episode-picker">
         <span>Episode</span>
         <select value={episodeId} onChange={(e) => setEpisodeId(e.target.value)}>
           {episodeChoices(episodes).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
         </select>
       </label>
-      <SearchDialog />
-      <select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+      <SearchDialog /></> : <GuestPicker />}
+      <select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => {
+        const next = e.target.value;
+        setRoleId(next);
+        setGuestId("");
+        if (!isStaff(next)) router.push("/portal");
+        else if (!staff) router.push("/");
+      }}>
         {options(true)}
-        <optgroup label="Not built yet">{options(false)}</optgroup>
+        <optgroup label="Outside FoN">{options(false)}</optgroup>
       </select>
     </header>
+  );
+}
+
+/** Login decides this later. Until then staff choose whose portal they look at. */
+function GuestPicker() {
+  const { setGuestId } = useWorkspace();
+  const router = useRouter();
+  const { guest, guests } = useGuest();
+  return (
+    <label className="episode-picker guest-picker">
+      <span>Preview as</span>
+      <select value={guest?.id ?? ""} onChange={(e) => { setGuestId(e.target.value); router.push("/portal"); }}>
+        {guests.length ? guests.map((c) => <option key={c.id} value={c.id}>{c.name}</option>) : <option value="">Nobody has access</option>}
+      </select>
+    </label>
   );
 }

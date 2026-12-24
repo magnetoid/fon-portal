@@ -29,9 +29,12 @@ it("shows the picked episode on the dashboard", async () => {
   expect(screen.getByRole("link", { name: /Last episode Club Takeover/ })).toBeTruthy();
 });
 
-it("shows a notice for roles without a workspace, and a way back", async () => {
+it("keeps people outside away from staff pages, and has a way back", async () => {
   await userEvent.selectOptions(screen.getByLabelText("Preview as role"), "Vendor");
+  expect(push).toHaveBeenCalledWith("/portal");
   expect(screen.getByRole("heading", { name: "Vendor view" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Go to the portal" }).getAttribute("href")).toBe("/portal");
+  expect(screen.queryByRole("link", { name: "Company Home" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Back to full access" }));
   expect(screen.getByRole("heading", { name: "Company Home" })).toBeTruthy();
 });

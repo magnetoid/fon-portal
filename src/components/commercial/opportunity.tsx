@@ -6,6 +6,7 @@ import { MONEY } from "@/data/artists";
 import { accountOf, addNote, editOpportunity, handOffAccount, isOpen, liveHold, rivalOf, saveAccount, stop, type Account, type Commercial, type Opportunity } from "@/data/commercial";
 import { askForDeck, changeCommercial } from "@/data/commercial-store";
 import type { useAccess } from "@/data/settings-store";
+import { authorName } from "@/data/cases";
 import { addDays, formatDate, personName, statusLabel } from "@/data/work";
 import { useWork } from "@/data/work-store";
 import { Area } from "../artists/parts";
@@ -54,7 +55,7 @@ export function OpportunityPanel({ s, o, today, canEdit, money, may }: { s: Comm
       <h3>Notes</h3>
       {canEdit ? <form className="send-form" onSubmit={(e) => { e.preventDefault(); const no = changeCommercial((x, act) => addNote(x, o.id, text, act)); setProblem(no); if (!no) setText(""); }}><Area label="New note: a call, an answer or a decision" value={text} onChange={setText} /><button className="button button-small">Add note</button></form> : null}
       <Problem text={problem} />
-      <ul className="rows">{o.notes.toReversed().map((n) => <li key={n.id}><div>{n.text}<small>{personName(n.by)} · <When at={n.at} /></small></div></li>)}</ul>
+      <ul className="rows">{o.notes.toReversed().map((n) => <li key={n.id}><div>{n.text}<small>{authorName({ party: a.name }, n.by)} · <When at={n.at} /></small></div></li>)}</ul>
 
       {form === "account" ? <FormModal title="Edit company" initial={a} onClose={close} onSave={(r) => changeCommercial((x) => saveAccount(x, r))}>{(r, set) => <AccountFields a={r} set={set} />}</FormModal> : null}
       {form === "owner" ? (

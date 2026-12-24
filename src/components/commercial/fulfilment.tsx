@@ -6,7 +6,7 @@ import { useState } from "react";
 import { money as amount } from "@/data/artists";
 import { accountOf, addProof, answerProof, benefitDone, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases } from "@/data/commercial-store";
-import type { Case } from "@/data/cases";
+import { PARTY, type Case } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
 import { personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
@@ -123,18 +123,26 @@ function BenefitRow({ o, b, live, canApprove }: { o: Opportunity; b: Benefit; li
   );
 }
 
-/** Draws only what `sponsorView` returns. The external portal must do the same. */
 function SponsorPreview({ s, o, live }: { s: Commercial; o: Opportunity; live: boolean }) {
-  const [asking, setAsking] = useState("");
-  const [problem, setProblem] = useState("");
   const seen = sponsorView(s, o);
   return (
     <div className="outside">
       <p className="quiet">Preview for staff. Anything you answer here is recorded as sent by {seen.company}.</p>
       <h3>{seen.company}</h3><p>Your FoN contact: {seen.contact}</p>
+      <Benefits seen={seen} id={o.id} live={live} />
+    </div>
+  );
+}
+
+/** Draws only what `sponsorView` returns. Used here and in the external portal. */
+export function Benefits({ seen, id, live }: { seen: Pick<ReturnType<typeof sponsorView>, "benefits">; id: string; live: boolean }) {
+  const [asking, setAsking] = useState("");
+  const [problem, setProblem] = useState("");
+  return (
+    <>
       <ul className="rows">{seen.benefits.map((b) => {
         const last = b.proofs.at(-1);
-        const answer = (kind: "accepted" | "changes", note: string) => changeCommercial((x, act) => answerProof(x, o.id, b.id, last!.n, kind, note, act));
+        const answer = (kind: "accepted" | "changes", note: string) => changeCommercial((x, act) => answerProof(x, id, b.id, last!.n, kind, note, act), PARTY);
         return (
           <li key={b.id}>
             <div><b>{b.quantity} × {b.title}</b><small>{b.instead ? `Agreed instead: ${b.instead}` : b.done ? "Delivered and accepted" : last ? (last.answer === "changes" ? `You asked: ${last.note}` : "Please look at the proof") : <DueText due={b.due} />}</small>{last ? <FileLink link={last.link}>Open proof {last.n}</FileLink> : null}</div>
@@ -144,6 +152,6 @@ function SponsorPreview({ s, o, live }: { s: Commercial; o: Opportunity; live: b
         );
       })}</ul>
       <Problem text={problem} />
-    </div>
+    </>
   );
 }

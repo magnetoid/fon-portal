@@ -39,6 +39,7 @@ function sample(): Commercial {
   ok(addNote(s, "o3", "They like the idea of free rides home. Budget is decided in January.", day(17)));
 
   ok(saveScope(s, "c1", 0, { name: "Harbour Arts Collective", from: "2027-01-04", share: 5, duties: [], extra: "Joint promotion in their newsletter\nOne shared workshop\nStep-free entrance for the workshop", decides: "Programme manager" }, day(13)));
+  ok(saveScope(s, "c6", 0, { name: "Casa do Cais", from: "2027-01-04", share: null, duties: [], extra: "Venue access and load-in\nLocal crew\nPermits and insurance\nHandover on the day", decides: "Local lead" }, day(13, "production-lead")));
   ok(submitIntake(s, { scope, organisation: "Bairro Radio", email: "studio@example.net", duties: [], text: "We can host a preview evening and announce the line-up on air." }, day(19)));
   ok(saveGuest(s, { id: "", scope, name: "Guest with ticket 0412", type: "Step-free access", needs: "Raised platform for two, arrives by taxi", ownerId: "production-lead", state: "new", note: "" }));
   return s;

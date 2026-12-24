@@ -1,21 +1,23 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { mayOpen, ROLES } from "@/data/dashboard";
+import { isStaff, mayOpen, ROLES } from "@/data/dashboard";
 import { useWorkspace } from "./workspace";
 
-/** Swaps the page for a notice when the previewed role has no workspace yet. */
+/** Swaps the page for a notice when the previewed role may not open it. */
 export function StaffOnly({ children }: { children: ReactNode }) {
   const { roleId, setRoleId } = useWorkspace();
   const role = ROLES.find((r) => r.id === roleId);
-  const allowed = mayOpen(roleId, usePathname());
-  if (role?.staff && allowed) return children;
+  if (mayOpen(roleId, usePathname())) return children;
+  const staff = isStaff(roleId);
   return (
     <div className="notice">
       <h1>{role?.label} view</h1>
-      <p>{allowed ? "This view is not built yet. Only the staff screens are available." : "This page needs full access."}</p>
-      <button type="button" className="button button-primary" onClick={() => setRoleId("full")}>Back to full access</button>
+      <p>{staff ? "This page needs full access." : "This page is for FoN staff."}</p>
+      {staff ? null : <Link href="/portal" className="button button-primary">Go to the portal</Link>}
+      <button type="button" className={staff ? "button button-primary" : "button"} onClick={() => setRoleId("full")}>Back to full access</button>
     </div>
   );
 }
