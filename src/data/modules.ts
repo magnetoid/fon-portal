@@ -7,7 +7,16 @@ export const MODULE_DEPARTMENT: Record<string, Department> = {
   Merchandise: "Merchandise", People: "People", Intelligence: "Digital", Procurement: "Finance", "Asset Library": "Creative", "Media Library": "Creative",
 };
 export const FUNCTION_SCREENS: Record<string, string> = {
-  "Hosted guide": "/pages",
+  "Creative production": "/creative-production",
+  "Episode DNA": "/episode-dna",
+  "Reference bank": "/references",
+  Moodboard: "/moodboard",
+  "Media & assets": "/media-library",
+  "Hosted guide": "/guides",
+  "Creative direction": "/creative-direction",
+  "Creative learning": "/creative-learning",
+  "Asset Library": "/asset-library",
+  "Media Library": "/media-library",
   "Catalog, stock & orders": "/merchandise",
   "Budgets, cash & settlements": "/finance",
   "People & organisation": "/directory",

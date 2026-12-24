@@ -7,6 +7,7 @@ import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Sta
 import { addWork, updateWork, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { Icon } from "../icon";
+import { TaskFiles } from "../media/in-place";
 import { Comments } from "./comments";
 import { DateField, InlineText, OPTIONS, SelectField, StatusBadge } from "./fields";
 import { Modal } from "./modal";
@@ -62,6 +63,7 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
         <InlineText label="Brief" multiline value={item.brief} placeholder="Write a brief…" onSave={(brief) => change({ brief })} />
       </section>
       {item.type === "project" ? <ActionItems project={item} tasks={tasksOf(items, item.id)} /> : null}
+      <TaskFiles item={item} />
       <Documents item={item} />
       <Comments item={item} />
     </article>

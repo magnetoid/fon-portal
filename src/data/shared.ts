@@ -19,7 +19,7 @@ export const BLOCKS = [
 ] as const;
 export type BlockType = (typeof BLOCKS)[number]["id"];
 /** Every block keeps its id when it moves. `text` is the caption of an image or link. */
-export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][] };
+export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][]; /** A file from the library. Without a pin the newest approved version shows. */ assetId?: string; pin?: number | null };
 export type Page = { id: string; title: string; scope: Scope; module: string; blocks: Block[]; updatedAt: string };
 
 export const newBlock = (type: BlockType = "text", text = ""): Block => ({
@@ -111,6 +111,10 @@ export const SAMPLE_SHARED: Shared = {
     ] },
     { id: "p-start", title: "How we work", scope: "company", module: "People", updatedAt: "2026-12-20T09:00:00.000Z", blocks: [
       block("b1", "text", "Every task has one owner and one date. Write questions on the task, so the answer stays with the work."),
+    ] },
+    { id: "p-guide", title: "Opening guide", scope: "s2-e03", module: "Creative & Content", updatedAt: "2026-12-21T09:00:00.000Z", blocks: [
+      block("b1", "heading", "The lost machine"), block("b2", "text", "Bring something small that no longer works. We will find a use for it."),
+      { ...block("b3", "image", "The street where the night begins"), assetId: "a2", pin: null },
     ] },
   ],
   rooms: [

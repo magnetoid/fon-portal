@@ -8,6 +8,7 @@ import { searchItems } from "@/data/dashboard";
 import { useCommercial } from "@/data/commercial-store";
 import { useCases } from "@/data/cases-store";
 import { useFinance } from "@/data/finance-store";
+import { useMedia } from "@/data/media-store";
 import { useMerchandise } from "@/data/merchandise-store";
 import { useHiring, usePeople } from "@/data/people-store";
 import { useProduction } from "@/data/production-store";
@@ -45,11 +46,12 @@ export function SearchDialog() {
   const expenses = useFinance().expenses.filter((x) => may("Budgets, cash & settlements", x.scope, "read") && may("Budgets, cash & settlements", x.scope, "finance"));
   const allProducts = useMerchandise().products;
   const products = scopes.some((x) => may("Catalog, stock & orders", x.id, "read")) ? allProducts : [];
+  const assets = useMedia().assets.filter((a) => may("Media Library", a.scope, "read"));
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, assets, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;

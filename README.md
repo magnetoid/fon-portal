@@ -1,6 +1,6 @@
 # FoN Portal
 
-The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Production (overview, timetable, show day, readiness, vendors and venue, accreditation), Commercial & Partners (sponsor pipeline, proposals, fulfilment, partners, forms and consent), Procurement (purchases, suppliers), Finance (ledger, budget and cash, sales, partner settlements, closing), Merchandise (stock, products, transfers, sales and returns, counts and closing), Setup and Settings.
+The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Production (overview, timetable, show day, readiness, vendors and venue, accreditation), Commercial & Partners (sponsor pipeline, proposals, fulfilment, partners, forms and consent), Procurement (purchases, suppliers), Finance (ledger, budget and cash, sales, partner settlements, closing), Merchandise (stock, products, transfers, sales and returns, counts and closing), Creative & Content (production, Episode DNA, references, direction, moodboard, guides, learning), Asset Library, Media Library (files, shared links, contributions), Setup and Settings.
 
     npm install
     npm run dev        # http://localhost:3000
@@ -20,6 +20,8 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Finance: `src/data/obligations.ts` reads what is owed from orders, bookings, crew, sponsors, traders and partner settlements and never copies it. Payments, sales, accepted budgets and closing reports are in `src/data/finance.ts`, saved by `src/data/finance-store.ts`. The plan itself stays in Setup.
 - Merchandise: rules in `src/data/merchandise.ts`, saved by `src/data/merchandise-store.ts`. Stock is the sum of movements and is never typed in. Finance reads the till lines from here (`financeSales`) and stores none of them.
 - Production: rules in `src/data/production.ts` (timetable, releases, show day), `src/data/readiness.ts` and `src/data/site.ts` (plots, passes), saved by `src/data/production-store.ts`. The time of a set is read from its booking, crew shifts from People.
+- Media Library and Asset Library: rules in `src/data/media.ts`, saved by `src/data/media-store.ts`. A file has one record; shelves, tasks, pages, guides and links only point at it, and either follow the newest approved version or keep one. `shareView` and `intakeView` decide what outsiders may see.
+- Creative & Content: rules in `src/data/creative.ts`, saved by `src/data/creative-store.ts`. Creative work is ordinary tasks with fixed ids. An issued guide is a frozen copy.
 - Design notes: `docs/superpowers/specs/`
 
 There is no login. The role switcher only previews what a role sees and protects nothing, so keep real company data out until login exists.

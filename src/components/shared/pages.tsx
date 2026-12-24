@@ -9,6 +9,9 @@ import { removeShared, saveShared, useShared } from "@/data/shared-store";
 import { useScopes } from "@/data/setup-store";
 import { formatDate, safeLink, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
+import { assetById, versionOf } from "@/data/media";
+import { useMedia } from "@/data/media-store";
+import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
 import { InlineText, SelectField, TextField } from "../work/fields";
 import { usePickList } from "./pick-list";
@@ -87,7 +90,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
   function remove(index: number) {
     const block = page.blocks[index];
     const rest = page.blocks.toSpliced(index, 1);
-    if (block.text || block.url || block.rows) setRemoved({ block, index });
+    if (block.text || block.url || block.assetId || block.rows) setRemoved({ block, index });
     const next = rest.length ? rest : [newBlock()];
     focusNext.current = next[Math.max(0, index - 1)].id;
     setBlocks(next);
@@ -116,7 +119,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
       <div className="blocks">
         {page.blocks.map((block, i) => (
           <div key={block.id} data-block={block.id} className={`line line-${block.type}`}>
-            <BlockEditor block={block} first={i === 0} onChange={(patch) => change(block.id, patch)} onEnter={() => insert(i, nextType(block.type))} onTurn={(type) => turnInto(i, type)} onEmptyDelete={() => (block.type === "text" ? page.blocks.length > 1 && remove(i) : turnInto(i, "text"))} />
+            <BlockEditor scope={page.scope} block={block} first={i === 0} onChange={(patch) => change(block.id, patch)} onEnter={() => insert(i, nextType(block.type))} onTurn={(type) => turnInto(i, type)} onEmptyDelete={() => (block.type === "text" ? page.blocks.length > 1 && remove(i) : turnInto(i, "text"))} />
             <span className="block-tools">
               <button type="button" aria-label="Move up" disabled={!i} onClick={() => setBlocks(moveBlock(page.blocks, block.id, -1))}>↑</button>
               <button type="button" aria-label="Move down" disabled={i === page.blocks.length - 1} onClick={() => setBlocks(moveBlock(page.blocks, block.id, 1))}>↓</button>
@@ -133,7 +136,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
   );
 }
 
-function BlockEditor({ block: b, first, onChange, onEnter, onTurn, onEmptyDelete }: { block: Block; first: boolean; onChange: (patch: Partial<Block>) => void; onEnter: () => void; onTurn: (type: BlockType) => void; onEmptyDelete: () => void }) {
+function BlockEditor({ scope, block: b, first, onChange, onEnter, onTurn, onEmptyDelete }: { scope: string; block: Block; first: boolean; onChange: (patch: Partial<Block>) => void; onEnter: () => void; onTurn: (type: BlockType) => void; onEmptyDelete: () => void }) {
   const menu = usePickList("Insert", isWritten(b.type) ? blockMenu(b.text) : [], (id) => onTurn(id as BlockType));
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (menu.onKey(event) || event.nativeEvent.isComposing) return;
@@ -148,7 +151,8 @@ function BlockEditor({ block: b, first, onChange, onEnter, onTurn, onEmptyDelete
   }
   if (b.type === "divider") return <hr />;
   if (b.type === "table") return <TableBlock rows={b.rows ?? [[""]]} onChange={(rows) => onChange({ rows })} />;
-  if (b.type === "image" || b.type === "link") return <LinkedBlock block={b} onChange={onChange} />;
+  if (b.assetId) return <LibraryBlock block={b} onChange={onChange} />;
+  if (b.type === "image" || b.type === "link") return <LinkedBlock scope={scope} block={b} onChange={onChange} />;
   return (
     <>
       {b.type === "bullet" ? <span aria-hidden="true" className="mark">•</span> : b.type === "todo" ? <input type="checkbox" aria-label={b.text || "Checklist item"} checked={!!b.done} onChange={(e) => onChange({ done: e.target.checked })} /> : null}
@@ -176,7 +180,7 @@ function TableBlock({ rows, onChange }: { rows: string[][]; onChange: (rows: str
   );
 }
 
-function LinkedBlock({ block: b, onChange }: { block: Block; onChange: (patch: Partial<Block>) => void }) {
+function LinkedBlock({ scope, block: b, onChange }: { scope: string; block: Block; onChange: (patch: Partial<Block>) => void }) {
   const url = safeLink(b.url ?? "");
   const [failed, setFailed] = useState("");
   return (
@@ -187,6 +191,7 @@ function LinkedBlock({ block: b, onChange }: { block: Block; onChange: (patch: P
         <TextField label={b.type === "image" ? "Image address" : "Address"} type="url" placeholder="https://" value={b.url ?? ""} onChange={(v) => onChange({ url: v })} />
         <TextField label={b.type === "image" ? "What the image shows" : "Name"} value={b.text} onChange={(text) => onChange({ text })} />
       </div>
+      <PickForPage scope={scope} image={b.type === "image"} onChange={onChange} />
       {b.url && !url ? <p className="field-error">Enter a full https:// address.</p> : null}
     </div>
   );
@@ -194,6 +199,7 @@ function LinkedBlock({ block: b, onChange }: { block: Block; onChange: (patch: P
 
 /** What goes on paper: plain text instead of boxes, and captions for files that cannot be printed. */
 function PrintCopy({ page, place }: { page: Page; place: string }) {
+  const m = useMedia();
   return (
     <div className="print-copy" aria-hidden="true">
       <h1>{page.title}</h1>
@@ -202,6 +208,7 @@ function PrintCopy({ page, place }: { page: Page; place: string }) {
         if (b.type === "heading") return <h2 key={b.id}>{b.text}</h2>;
         if (b.type === "divider") return <hr key={b.id} />;
         if (b.type === "table") return <table key={b.id}><tbody>{b.rows?.map((r, i) => <tr key={i}>{r.map((c, n) => <td key={n}>{c}</td>)}</tr>)}</tbody></table>;
+        if (b.assetId) return <p key={b.id}>{b.text} ({assetById(m, b.assetId)?.name ?? "File"}, version {versionOf(m, { assetId: b.assetId, pin: b.pin ?? null })?.n ?? "none"})</p>;
         if (b.type === "link" || b.type === "image") return <p key={b.id}>{b.text} {url ? `(${url})` : ""}</p>;
         return <p key={b.id}>{b.type === "bullet" ? "• " : b.type === "todo" ? (b.done ? "☑ " : "☐ ") : ""}{b.text}</p>;
       })}

@@ -283,6 +283,31 @@
 .month .entry-hold { border: 1px dashed #77727c; background: #fff; }
 .agenda { margin-top: 18px; }
 
+/* Files and creative work */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.view-options + .gallery { margin-top: 18px; }
+.tile-file { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; overflow-wrap: anywhere; }
+.tile-file small { color: var(--ink-soft); font-size: 12px; }
+.tile-file small.loss { color: #a3123f; }
+.tile-file:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.tile-file input { accent-color: var(--brand); }
+.tile-file .badge { justify-self: start; }
+.thumb { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; background: #efedf1; object-fit: cover; }
+.thumb-none { display: grid; place-items: center; color: var(--ink-soft); font-size: 12px; }
+.idea .thumb { width: 120px; }
+.library-block .thumb { max-width: 340px; margin-bottom: 12px; }
+.library-block > p { display: grid; gap: 4px; margin-bottom: 12px; }
+.library-block > p small { color: var(--ink-soft); font-size: 12px; }
+.two-columns .thumb { max-width: 340px; margin: 10px 0; }
+.viewer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; align-items: start; margin: 14px 0; }
+.viewer video { width: 100%; border-radius: 6px; background: #000; }
+.viewer .thumb { object-fit: contain; }
+.notebook .panel + .panel { margin-top: 16px; }
+.notebook .steps { display: grid; gap: 2px; margin: 0; }
+.notebook .steps button { display: block; width: 100%; padding: 9px 10px; border-color: transparent; text-align: left; }
+.panel > :is(.inline-actions, .revision) + .finance-more { margin-top: 14px; }
+.panel > .inline-actions + .revision { margin-top: 14px; }
+
 /* Pages */
 .notebook { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 18px; }
 .notebook > aside { display: grid; gap: 14px; padding: 16px; }

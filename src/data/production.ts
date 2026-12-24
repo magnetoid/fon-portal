@@ -145,7 +145,7 @@ export function acknowledge(s: Production, releaseId: string, act: Act): R {
   return { ...s, releases: swap(s.releases, { ...r, acks: [...r.acks, act] }) };
 }
 
-const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** One file that opens without a network. */
 export function releaseFile(r: Release, episode: string): string {
   const zone = r.items[0]?.zone ?? "";
