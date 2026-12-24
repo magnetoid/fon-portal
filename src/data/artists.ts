@@ -238,7 +238,7 @@ export function endBooking(s: Artists, cases: Case[], id: string, reason: string
   return { artists: withBooking(s, log({ ...b, offers, hold: null, draft: null, ended: { kind: "cancelled", reason: reason.trim(), at: act.at } }, act, `Cancelled the booking: ${reason.trim()}`, b.offers.length ? "them" : undefined)), cases: stopped ? cases.map((x) => (x.id === stopped.id ? stopped : x)) : cases };
 }
 
-/** Read from the agreed terms, so there is only ever one schedule. Finance will read it from here. */
+/** Read from the agreed terms, so there is only ever one schedule. Finance reads it from here. */
 export function payments(b: Booking): { label: string; amount: number; currency: string; due: string | null }[] {
   const t = deal(b)?.terms;
   if (!t || t.fee === null || b.ended) return [];

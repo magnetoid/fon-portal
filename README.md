@@ -1,6 +1,6 @@
 # FoN Portal
 
-The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Production (overview, timetable, show day, readiness, vendors and venue, accreditation), Commercial & Partners (sponsor pipeline, proposals, fulfilment, partners, forms and consent), Procurement (purchases, suppliers), Setup and Settings.
+The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home, side menu, top bar), Projects & Tasks, My Work, Workspaces, Calendar, Pages & guides, Chat, Cases, People (organisation, crew, hiring, onboarding, My profile), Artists (bookings, offers, advancing, approvals, visuals), Production (overview, timetable, show day, readiness, vendors and venue, accreditation), Commercial & Partners (sponsor pipeline, proposals, fulfilment, partners, forms and consent), Procurement (purchases, suppliers), Finance (ledger, budget and cash, sales, partner settlements, closing), Setup and Settings.
 
     npm install
     npm run dev        # http://localhost:3000
@@ -17,6 +17,7 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Artists: rules in `src/data/artists.ts`, saved by `src/data/artists-store.ts`. Agreed terms open an artist case, which holds the contract and the advancing. `artistView` decides what an artist or agent may see.
 - Purchases: rules in `src/data/purchases.ts`, saved by `src/data/purchases-store.ts`. What may be paid is worked out from accepted quantities. `vendorView` decides what a supplier may see.
 - Commercial & Partners: rules in `src/data/commercial.ts` (sponsors, proposals, deals, partner scope) and `src/data/consent.ts`, saved by `src/data/commercial-store.ts`. A won deal opens a case. `sponsorView` decides what a sponsor may see, and `mayReceive` whether a person may be messaged.
+- Finance: `src/data/obligations.ts` reads what is owed from orders, bookings, crew, sponsors, traders and partner settlements and never copies it. Payments, sales, accepted budgets and closing reports are in `src/data/finance.ts`, saved by `src/data/finance-store.ts`. The plan itself stays in Setup.
 - Production: rules in `src/data/production.ts` (timetable, releases, show day), `src/data/readiness.ts` and `src/data/site.ts` (plots, passes), saved by `src/data/production-store.ts`. The time of a set is read from its booking, crew shifts from People.
 - Design notes: `docs/superpowers/specs/`
 

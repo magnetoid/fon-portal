@@ -43,8 +43,8 @@ describe("search", () => {
     expect(found).toContain("Second Freak");
   });
   it("does not offer Creative what its menu hides", () => {
-    expect(titles(searchItems("full", E, "all", "sett"))).toEqual(["Settings"]);
-    expect(searchItems("creative", E, "all", "sett")).toEqual([]);
+    expect(titles(searchItems("full", E, "all", "settin"))).toEqual(["Settings"]);
+    expect(searchItems("creative", E, "all", "settin")).toEqual([]);
   });
 });
 

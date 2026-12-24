@@ -66,7 +66,7 @@ export function VenueScreen() {
               </table>
             </div>
           ) : <p className="empty">No traders yet.</p>}
-          {money ? <p className="quiet">Nothing is charged from here. Finance will read these amounts.</p> : null}
+          {money ? <p className="quiet">Nothing is charged from here. Finance reads these amounts.</p> : null}
         </section>
         {cases.length ? <section className="panel" aria-label="Vendor cases"><h2>Vendor cases</h2><p>Documents and signatures of vendors in this episode.</p><ul className="rows">{cases.map((c) => <li key={c.id}><div><Link href={caseHref(c.id)}><b>{c.party}</b></Link><small>{c.code}</small></div></li>)}</ul></section> : null}
       </div>

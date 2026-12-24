@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -122,6 +122,11 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Sponsorship fulfilment", note: "Places to sell, won deals and proof", href: "/fulfilment" },
     { title: "Partners & Local Heroes", note: "Agreed scope and next steps", href: "/partners" },
     { title: "Forms, consent & access", note: "Partner form, permissions and guest needs", href: "/forms" },
+    { title: "Finance ledger", note: "Everything to pay and to receive", href: "/finance" },
+    { title: "Budget & cash", note: "Plan, agreed amounts and cash by day", href: "/budget" },
+    { title: "Sales", note: "Tickets, bar and shop, refunds and payouts", href: "/sales" },
+    { title: "Partner settlements", note: "Shares from real sales", href: "/settlements" },
+    { title: "Closing", note: "Open points and final reports", href: "/closing" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

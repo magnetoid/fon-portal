@@ -8,7 +8,7 @@ export const MODULE_DEPARTMENT: Record<string, Department> = {
 };
 export const FUNCTION_SCREENS: Record<string, string> = {
   "Hosted guide": "/pages",
-  "Budgets, cash & settlements": "/setup?view=budget",
+  "Budgets, cash & settlements": "/finance",
   "People & organisation": "/directory",
   "Crew & freelancers": "/crew",
   "My profile": "/profile",

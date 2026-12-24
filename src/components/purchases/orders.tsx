@@ -81,7 +81,7 @@ function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order;
               </li>
             );
           })}</ul>
-          <p className="quiet">Nothing is paid from here. Finance will read these amounts.</p>
+          <p className="quiet">Nothing is paid from here. Finance reads these amounts.</p>
         </section>
       ) : null}
       {o.versions.length > 1 ? (
