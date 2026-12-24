@@ -6,6 +6,7 @@
 import type { Act } from "./cases";
 import { assetById, latest, previewOf, problemWith, versionOf, type Media, type Ref } from "./media";
 import { safe } from "./production";
+import { kindLabel, STATE, type Placement } from "./marketing";
 import type { Block, Page } from "./shared";
 import { FIGMA_TEMPLATES } from "./setup";
 import { createItem, formatDate, safeLink, type Scope, type WorkItem } from "./work";
@@ -163,7 +164,7 @@ export function guideFile(g: Guide, episode: string): string {
 /* ---------- Where a file is used ---------- */
 
 export type UseOf = { title: string; note: string; href: string; ref: Ref; /** Something that already went out keeps its version. */ out: boolean; scope: Scope };
-export function usesOf(assetId: string, m: Media, s: Creative, pages: Page[], work: WorkItem[]): UseOf[] {
+export function usesOf(assetId: string, m: Media, s: Creative, pages: Page[], work: WorkItem[], placements: Placement[] = []): UseOf[] {
   const mine = (r: Ref) => r.assetId === assetId;
   return [
     ...m.shelf.filter(mine).map((x) => ({ title: x.collection, note: "Asset Library", href: "/asset-library", ref: x, out: false, scope: x.scope })),
@@ -173,6 +174,7 @@ export function usesOf(assetId: string, m: Media, s: Creative, pages: Page[], wo
     ...s.guides.flatMap((g) => g.files.filter((f) => f.assetId === assetId).map((f) => ({ title: `${g.title}, version ${g.n}`, note: "Issued guide", href: "/guides", ref: { assetId, pin: f.n }, out: true, scope: g.scope }))),
     ...m.shares.flatMap((x) => x.refs.filter(mine).map((r) => ({ title: x.title, note: `Shared link ${x.code}`, href: "/shared-files", ref: r, out: !!x.revoked, scope: x.scope }))),
     ...s.lessons.filter((x) => x.assetId === assetId).map((x) => ({ title: x.title, note: "Creative learning", href: "/creative-learning", ref: { assetId, pin: x.pin }, out: true, scope: x.scope })),
+    ...placements.filter((p) => p.ref && mine(p.ref)).map((p) => ({ title: p.title, note: `${kindLabel(p.kind)} · ${STATE[p.state][0]}`, href: p.kind === "post" ? `/posts?post=${p.id}` : p.kind === "ad" ? `/ads?episode=${p.scope}&ad=${p.id}` : `/promoters?episode=${p.scope}`, ref: p.ref!, out: !!p.tags, scope: p.scope })),
   ];
 }
 

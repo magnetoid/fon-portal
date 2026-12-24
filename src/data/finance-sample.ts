@@ -4,12 +4,13 @@ import { SAMPLE_CASES, type Act } from "./cases";
 import { SAMPLE_COMMERCIAL } from "./commercial-sample";
 import { acceptBudget, addPayout, approveExpense, approveSettlement, calculate, emptyExpense, EMPTY_FINANCE, importSales, linkTo, partsFromTerms, recordPayment, SALE_COLUMNS, saveExpense, saveSettlement, setRate, type ExpenseInput, type Finance, type R } from "./finance";
 import { SAMPLE_HIRING } from "./hiring";
+import { SAMPLE_MARKETING } from "./marketing-sample";
 import { obligations, type Sources } from "./obligations";
 import { SAMPLE_PRODUCTION } from "./production-sample";
 import { SAMPLE_PURCHASING } from "./purchases";
 import { planOf, SAMPLE_EPISODES } from "./setup";
 
-export const SAMPLE_SOURCES: Sources = { purchasing: SAMPLE_PURCHASING, artists: SAMPLE_ARTISTS, hiring: SAMPLE_HIRING, production: SAMPLE_PRODUCTION, commercial: SAMPLE_COMMERCIAL, cases: SAMPLE_CASES, episodes: SAMPLE_EPISODES };
+export const SAMPLE_SOURCES: Sources = { purchasing: SAMPLE_PURCHASING, artists: SAMPLE_ARTISTS, hiring: SAMPLE_HIRING, production: SAMPLE_PRODUCTION, commercial: SAMPLE_COMMERCIAL, cases: SAMPLE_CASES, episodes: SAMPLE_EPISODES, marketing: SAMPLE_MARKETING };
 function sample(): Finance {
   let s = EMPTY_FINANCE;
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };

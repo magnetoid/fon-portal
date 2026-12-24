@@ -27,7 +27,7 @@ function sample(): Media {
   ok(saveFolder(s, { id: "", name: "Archive", parentId: "" }));
   add("Round face mark", "image", "f1", "company", file("mark-1.svg", { preview: PICTURES.mark }), 1, { description: "Sample mark, not the real logo", tags: ["brand"] });
   approve("a1", 1, 2);
-  add("Painted street", "design", "f3", scope, file("street-1.fig", { preview: PICTURES.street }), 8, { description: "The street where the night begins", tags: ["setting"] });
+  add("Painted street", "design", "f3", scope, file("street-1.fig", { preview: PICTURES.street, use: { ...everywhere, channels: [...everywhere.channels, "Paid ads"] } }), 8, { description: "The street where the night begins", tags: ["setting"] });
   approve("a2", 1, 9);
   add("Announcement poster", "image", "f3", scope, file("poster-1.png", { preview: PICTURES.poster }), 14, { tags: ["poster", "announcement"] });
   approve("a3", 1, 15);

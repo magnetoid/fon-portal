@@ -8,6 +8,7 @@ import { searchItems } from "@/data/dashboard";
 import { useCommercial } from "@/data/commercial-store";
 import { useCases } from "@/data/cases-store";
 import { useFinance } from "@/data/finance-store";
+import { useMarketing, usePress } from "@/data/marketing-store";
 import { useMedia } from "@/data/media-store";
 import { useMerchandise } from "@/data/merchandise-store";
 import { useHiring, usePeople } from "@/data/people-store";
@@ -47,11 +48,17 @@ export function SearchDialog() {
   const allProducts = useMerchandise().products;
   const products = scopes.some((x) => may("Catalog, stock & orders", x.id, "read")) ? allProducts : [];
   const assets = useMedia().assets.filter((a) => may("Media Library", a.scope, "read"));
+  const marketing = useMarketing();
+  const press = usePress();
+  const campaigns = marketing.campaigns.filter((x) => may("Campaign drafts", x.scope, "read"));
+  const placements = marketing.placements.filter((x) => may(x.kind === "post" ? "Posts & calendar" : x.kind === "ad" ? "Ads & decisions" : "Promoter & creator links", x.scope, "read"));
+  const releases = press.releases.filter((x) => may("PR workspace", x.scope, "read"));
+  const coverage = press.coverage.filter((x) => x.state !== "wrong" && may("PR workspace", x.scope, "read"));
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, assets, pages, users, documents, scopes }, query)];
+  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, assets, campaigns, placements, releases, coverage, pages, users, documents, scopes }, query)];
 
   function open() {
     if (dialog.current?.open) return;

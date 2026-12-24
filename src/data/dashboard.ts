@@ -49,7 +49,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "setup", "settings"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
@@ -128,6 +128,18 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Transfers", note: "Goods between storage and stands", href: "/transfers" },
     { title: "Sales & returns", note: "Till lines, sales and refunds of the shop", href: "/stand-sales" },
     { title: "Counts & closing", note: "Stock counts and the merchandise report", href: "/stock-counts" },
+    { title: "Performance", note: "Tickets, campaigns and how fresh the figures are", href: "/performance" },
+    { title: "Customer journey", note: "What a visitor goes through, stage by stage", href: "/customer-journey" },
+    { title: "Audience CRM", note: "People, permissions, orders and groups", href: "/audience" },
+    { title: "Automated journeys", note: "Messages in steps, tried with an invented person", href: "/journeys" },
+    { title: "Campaign drafts", note: "Goals, limits, messages and send lists", href: "/campaigns" },
+    { title: "Posts & calendar", note: "Every post of every event", href: "/posts" },
+    { title: "Ads & decisions", note: "Results side by side and what we do", href: "/ads" },
+    { title: "Promoter & creator links", note: "Links, codes and commission", href: "/promoters" },
+    { title: "Attribution", note: "What came before a ticket order", href: "/attribution" },
+    { title: "Ticket sales", note: "Ticket types, the shop and Finance", href: "/tickets" },
+    { title: "Customer service", note: "Questions from guests", href: "/service" },
+    { title: "PR workspace", note: "Releases, journalists and coverage", href: "/press" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

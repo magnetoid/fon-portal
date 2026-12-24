@@ -8,6 +8,7 @@ import { useCases } from "./cases-store";
 import { useCommercial } from "./commercial-store";
 import { EMPTY_FINANCE, type Finance } from "./finance";
 import { SAMPLE_FINANCE } from "./finance-sample";
+import { useMarketing } from "./marketing-store";
 import type { Sources } from "./obligations";
 import { useHiring } from "./people-store";
 import { useProduction } from "./production-store";
@@ -47,5 +48,6 @@ export function useSources(): Sources {
   const commercial = useCommercial();
   const cases = useCases("full");
   const { episodes } = useSetup();
-  return useMemo(() => ({ purchasing, artists, hiring, production, commercial, cases, episodes }), [purchasing, artists, hiring, production, commercial, cases, episodes]);
+  const marketing = useMarketing();
+  return useMemo(() => ({ purchasing, artists, hiring, production, commercial, cases, episodes, marketing }), [purchasing, artists, hiring, production, commercial, cases, episodes, marketing]);
 }

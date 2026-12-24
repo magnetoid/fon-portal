@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { addNote, addVersion, allowAgain, approved, askReview, block, editAsset, emptyFile, folderPath, isPlayable, kindLabel, latest, readTime, relink, resolveNote, review, setUse, timeText, versionOf, type Asset, type FileInput } from "@/data/media";
+import { useMarketing } from "@/data/marketing-store";
 import { changeMedia } from "@/data/media-store";
 import { usesOf } from "@/data/creative";
 import { useCreative } from "@/data/creative-store";
@@ -33,7 +34,7 @@ export function AssetRecord({ a, d }: { a: Asset; d: Data }) {
   const canApprove = d.may(a.scope, "approve");
   const good = approved(a);
   const close = () => setDoing("");
-  const uses = usesOf(a.id, m, useCreative(), useShared().pages, useWork()).filter((x) => d.may(x.scope, "read"));
+  const uses = usesOf(a.id, m, useCreative(), useShared().pages, useWork(), useMarketing().placements).filter((x) => d.may(x.scope, "read"));
   const { id: _id, versions: _versions, blocked, log, ...input } = a;
   return (
     <>

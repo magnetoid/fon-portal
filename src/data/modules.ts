@@ -40,6 +40,18 @@ export const FUNCTION_SCREENS: Record<string, string> = {
   "Sponsorship fulfilment": "/fulfilment",
   "Partners & Local Heroes": "/partners",
   "Forms, consent & access": "/forms",
+  Performance: "/performance",
+  "Customer journey": "/customer-journey",
+  "Audience CRM": "/audience",
+  "Automated journeys": "/journeys",
+  "Campaign drafts": "/campaigns",
+  "Posts & calendar": "/posts",
+  "Ads & decisions": "/ads",
+  "Promoter & creator links": "/promoters",
+  Attribution: "/attribution",
+  "Ticket sales": "/tickets",
+  "Customer service": "/service",
+  "PR workspace": "/press",
   Integrations: "/settings?view=integrations",
 };
 /** Preview only: the modules and functions a role may read in one place. */

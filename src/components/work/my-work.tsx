@@ -11,6 +11,7 @@ import { ArtistSteps, useArtistSteps } from "../artists/my-steps";
 import { CommercialSteps, useCommercialSteps } from "../commercial/my-steps";
 import { FinanceSteps, useFinanceSteps } from "../finance/my-steps";
 import { CreativeSteps, useCreativeSteps } from "../creative/my-steps";
+import { MarketingSteps, useMarketingSteps } from "../marketing/my-steps";
 import { MerchSteps, useMerchSteps } from "../merchandise/my-steps";
 import { HiringSteps, useHiringSteps } from "../people/my-steps";
 import { ProductionSteps, useProductionSteps } from "../production/my-steps";
@@ -45,6 +46,7 @@ export function MyWork() {
   const commercial = useCommercialSteps(roleId, episodeId, ownerId);
   const finance = useFinanceSteps(roleId, episodeId, ownerId);
   const creative = useCreativeSteps(roleId, episodeId, ownerId);
+  const marketing = useMarketingSteps(roleId, episodeId, ownerId);
   const merch = useMerchSteps(roleId, episodeId, ownerId);
   const production = useProductionSteps(roleId, episodeId, ownerId);
   const [query, setQuery] = useState("");
@@ -81,6 +83,7 @@ export function MyWork() {
       <PurchaseSteps steps={purchases.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <FinanceSteps steps={finance.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <CreativeSteps steps={creative.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
+      <MarketingSteps steps={marketing.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <MerchSteps steps={merch.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <CommercialSteps steps={commercial.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <div className="queue">

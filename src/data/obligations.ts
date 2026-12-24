@@ -4,9 +4,12 @@
  */
 import { deal as artistDeal, payments as artistPayments, statusOf, type Artists } from "./artists";
 import type { Case } from "./cases";
+import { commissions } from "./credit";
 import { accountOf, paymentState, type Commercial } from "./commercial";
 import type { Expense, Finance, Settlement } from "./finance";
 import { workedHours, type Hiring } from "./hiring";
+import type { Marketing } from "./marketing";
+import { cents, sum } from "./money";
 import type { StreamId } from "./plan";
 import { amounts, commitment, current, vendorById, type Purchasing } from "./purchases";
 import type { Production } from "./production";
@@ -14,7 +17,7 @@ import type { Episode } from "./setup";
 import { chargeOf } from "./site";
 import { addDays, type Scope } from "./work";
 
-export type Sources = { purchasing: Purchasing; artists: Artists; hiring: Hiring; production: Production; commercial: Commercial; cases: Case[]; episodes: Episode[] };
+export type Sources = { purchasing: Purchasing; artists: Artists; hiring: Hiring; production: Production; commercial: Commercial; cases: Case[]; episodes: Episode[]; marketing: Marketing };
 export type Part = { label: string; amount: number; due: string | null };
 export type Obligation = {
   key: string; scope: Scope; dir: "out" | "in"; party: string; title: string; category: string; currency: string;
@@ -25,8 +28,7 @@ export type Obligation = {
   /** Worked out by Finance. */
   paid: number; open: number; lines: { lineId: string; amount: number }[];
 };
-export const cents = (n: number) => Math.round(n * 100) / 100;
-export const sum = (list: number[]) => cents(list.reduce((a, b) => a + b, 0));
+export { cents, sum };
 export const lastSettled = (x: Settlement) => x.versions.at(-1);
 
 export const entryHref = (scope: Scope, key: string) => `/finance?episode=${scope}&entry=${key}`;
@@ -92,10 +94,14 @@ function fromSettlement(x: Settlement): Raw[] {
   const v = lastSettled(x);
   return v ? [{ key: `settlement:${x.id}`, scope: x.scope, dir: "out", party: x.party, title: `Settlement, version ${v.n}`, category: "Partner shares", currency: x.currency, amount: v.due, payable: v.due, invoiced: 0, held: 0, parts: [{ label: "Share", amount: v.due, due: null }], stream: null, href: `/settlements?episode=${x.scope}`, note: "" }] : [];
 }
+/** Only the approved part may be paid. When a refund lowers it after payment, the ledger shows what to recover. */
+function fromPromoters(f: Finance, s: Marketing, scope: Scope): Raw[] {
+  return commissions(s, f.sales, scope).list.filter((c) => c.due || c.approved).map((c) => ({ key: `commission:${c.promoterId}:${c.currency}`, scope, dir: "out", party: s.promoters.find((p) => p.id === c.promoterId)!.name, title: "Ticket commission", category: "Marketing", currency: c.currency, amount: c.due, payable: Math.min(c.approved, c.due), invoiced: 0, held: 0, parts: [{ label: "Commission", amount: c.due, due: null }], stream: null, href: `/promoters?episode=${scope}`, note: c.approved < c.due ? "A part waits for approval" : "" }));
+}
 
 export function obligations(f: Finance, src: Sources, scope: Scope, today: string): Obligation[] {
   const date = src.episodes.find((e) => e.id === scope)?.date ?? null;
-  const raw = [...fromPurchases(src.purchasing), ...fromArtists(src.artists, src.cases, today), ...fromCrew(src.hiring), ...fromSponsors(src.commercial, src.cases, today), ...fromPlots(src.production, src.purchasing), ...f.expenses.map((e) => fromExpense(e, date)), ...f.settlements.flatMap(fromSettlement)].filter((o) => o.scope === scope);
+  const raw = [...fromPurchases(src.purchasing), ...fromArtists(src.artists, src.cases, today), ...fromCrew(src.hiring), ...fromSponsors(src.commercial, src.cases, today), ...fromPlots(src.production, src.purchasing), ...f.expenses.map((e) => fromExpense(e, date)), ...f.settlements.flatMap(fromSettlement), ...fromPromoters(f, src.marketing, scope)].filter((o) => o.scope === scope);
   // Money that already moved stays visible, also when its agreement is gone.
   const lost = [...new Map(f.payments.filter((p) => p.scope === scope && !raw.some((o) => o.key === p.key)).map((p) => [p.key, p])).values()].map((p): Raw => ({ key: p.key, scope, dir: p.dir, party: p.party, title: p.title, category: "Ended agreements", currency: p.currency, amount: 0, payable: 0, invoiced: 0, held: 0, parts: [], stream: null, href: "", note: "The agreement has ended" }));
   return [...raw, ...lost].map((o) => {
