@@ -10,7 +10,7 @@ import type { Scope } from "./work";
 export const INBOXES = ["Website live chat", "Email", "Instagram", "Facebook Messenger"];
 export type Line = { from: "guest" | "assistant" | "staff"; text: string; /** The public fact and version behind an answer. */ source: { id: string; title: string; version: number } | null } & Act;
 /** An empty scope means that the guest has not said which event they mean. */
-export type Conversation = { id: string; scope: Scope; inbox: string; guest: string; topic: string; urgent: boolean; ownerId: string; due: string; lines: Line[]; /** Somebody checked that the order belongs to the guest. */ checked: null | ({ order: string; how: string } & Act); closed: null | ({ note: string } & Act); people: boolean } & Act;
+export type Conversation = { id: string; scope: Scope; inbox: string; guest: string; page?: string; topic: string; urgent: boolean; ownerId: string; due: string; lines: Line[]; /** Somebody checked that the order belongs to the guest. */ checked: null | ({ order: string; how: string } & Act); closed: null | ({ note: string } & Act); people: boolean } & Act;
 export type Example = { id: string; question: string; reply: string };
 export type Service = { conversations: Conversation[]; examples: Example[]; hours: { from: number; to: number; contact: string } };
 export const EMPTY_SERVICE: Service = { conversations: [], examples: [], hours: { from: 10, to: 18, contact: "" } };
@@ -30,7 +30,7 @@ export function answerFor(knowledge: Knowledge[], scope: Scope, text: string): {
   const found = lookUp(knowledge, text, scope, "public")[0];
   return found ? { text: found.text, source: { id: found.id, title: found.title, version: found.version }, topic: "" } : { text: "I do not have a confirmed answer to that. A person from our team will answer you.", source: null, topic: "Question without an answer" };
 }
-export type Ask = { id: string; scope: Scope; guest: string; inbox: string; text: string };
+export type Ask = { id: string; scope: Scope; guest: string; inbox: string; text: string; /** The public page and version the guest was reading. */ page?: string };
 /** A guest writes. In an open thread the message joins it, and staff who took it over keep it. */
 export function ask(s: Service, knowledge: Knowledge[], input: Ask, act: Act): R {
   const text = input.text.trim();
@@ -39,7 +39,7 @@ export function ask(s: Service, knowledge: Knowledge[], input: Ask, act: Act): R
   const scope = old?.scope || input.scope;
   if (!scope && !topicOf(text)) return "Choose the event first, so the answer is the right one.";
   const line = (from: Line["from"], words: string, source: Line["source"] = null): Line => ({ from, text: words, source, by: from === "guest" ? "party" : from, at: act.at });
-  const base: Conversation = old ?? { id: nextId("v", s.conversations), scope, inbox: input.inbox, guest: input.guest.trim() || "Guest", topic: "", urgent: false, ownerId: "", due: "", lines: [], checked: null, closed: null, people: false, by: "party", at: act.at };
+  const base: Conversation = old ?? { id: nextId("v", s.conversations), scope, inbox: input.inbox, guest: input.guest.trim() || "Guest", topic: "", urgent: false, ownerId: "", due: "", lines: [], checked: null, closed: null, people: false, ...(input.page ? { page: input.page } : {}), by: "party", at: act.at };
   const c = { ...base, scope, closed: null };
   // Once a person has the conversation, the assistant stays out of it.
   if (c.people) return { ...s, conversations: swap(s.conversations, { ...c, due: hours(act.at, c.urgent ? 1 : 24), lines: [...c.lines, line("guest", text)] }) };

@@ -52,6 +52,7 @@ export const FUNCTION_SCREENS: Record<string, string> = {
   "Ticket sales": "/tickets",
   "Customer service": "/service",
   "PR workspace": "/press",
+  "Website CMS": "/website-cms",
   Integrations: "/settings?view=integrations",
 };
 /** Preview only: the modules and functions a role may read in one place. */

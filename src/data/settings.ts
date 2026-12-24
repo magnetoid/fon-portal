@@ -26,7 +26,7 @@ export type Area = (typeof AREAS)[number];
 
 const MODULES: Record<string, Partial<Record<Area, string[]>>> = {
   "Creative & Content": { Overview: ["Creative production"], Planning: ["Episode DNA", "Reference bank", "Moodboard"], Operations: ["Media & assets", "Hosted guide"], Review: ["Creative direction"], Reporting: ["Creative learning"] },
-  "Marketing & CRM": { Overview: ["Performance"], Planning: ["Customer journey", "Campaign drafts"], Operations: ["Audience CRM", "Automated journeys", "Posts & calendar", "Promoter & creator links", "Customer service", "PR workspace"], Review: ["Ads & decisions"], Reporting: ["Attribution", "Ticket sales"] },
+  "Marketing & CRM": { Overview: ["Performance"], Planning: ["Customer journey", "Campaign drafts"], Operations: ["Audience CRM", "Automated journeys", "Posts & calendar", "Promoter & creator links", "Customer service", "PR workspace", "Website CMS"], Review: ["Ads & decisions"], Reporting: ["Attribution", "Ticket sales"] },
   Artists: { Overview: ["Bookings"], Planning: ["Offers"], Operations: ["Advancing", "Visual production / LIVUALS"], Review: ["Artist approvals"] },
   Production: { Overview: ["Production overview"], Planning: ["Stage scheduling", "Accreditation planning"], Operations: ["Show day", "Vendors & venue"], Review: ["Readiness & documents"] },
   "Commercial & Partners": { Overview: ["Sponsor pipeline"], Planning: ["Sponsorship proposals"], Operations: ["Partners & Local Heroes", "Forms, consent & access"], Review: ["Sponsorship fulfilment"] },
@@ -160,14 +160,15 @@ export type Knowledge = {
 };
 export const isPublic = (k: Knowledge) => !!k.released && k.access === "public" && k.rights === "cleared";
 export type Answer = { id: string; title: string; text: string; version: number; draft: boolean; source: string };
-/** Finds records that share words with the question. Visitors only ever get released, cleared text. */
+const STOP = ["the", "and", "what", "when", "where", "does", "are", "for", "how", "who", "can", "there", "this", "that", "with", "have", "has", "will", "you", "your", "any", "from", "about", "would", "could", "please", "tell", "want", "need", "may"];
+/** Finds records that share words with the question. Visitors only ever get released, cleared text, and only when it covers more than half of what they asked: one shared word is a guess. */
 export function lookUp(records: Knowledge[], question: string, scope: Scope, audience: "staff" | "public"): Answer[] {
-  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)?.filter((w) => !["the", "and", "what", "when", "where", "does", "are", "for", "how", "who", "can"].includes(w)) ?? [];
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)?.filter((w) => !STOP.includes(w)) ?? [];
   return records
     .filter((k) => (k.scope === scope || k.scope === "company") && (audience === "staff" ? k.rights !== "hold" : isPublic(k)))
     .map((k) => ({ id: k.id, source: k.source, draft: k.released?.version !== k.version, ...(audience === "public" ? k.released! : { title: k.title, text: k.text, version: k.version }) }))
     .map((a) => ({ ...a, draft: audience === "staff" && a.draft, score: words.filter((w) => `${a.title} ${a.text}`.toLowerCase().includes(w)).length }))
-    .filter((a) => a.score)
+    .filter((a) => (audience === "public" ? a.score * 2 > words.length : a.score))
     .sort((a, b) => b.score - a.score)
     .map(({ score: _score, ...answer }) => answer);
 }

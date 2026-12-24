@@ -596,6 +596,11 @@ button.run-item:hover { border-color: currentColor; }
 .idea.wide .inline-actions { margin-top: 4px; }
 .talk form .field:has(textarea) { width: 100%; }
 .record > p + .badge { margin-top: 9px; }
+.record > :is(.field, .record-fields, .idea, p) + :is(.field, .record-fields) { margin-top: 14px; }
+.record > .field + p { margin-top: 6px; }
+.record > h3 { margin-top: 24px; }
+.record fieldset.plain input { width: 100%; }
+.panel > .quiet + .view-options { margin-top: 12px; }
 .idea.small { display: flex; align-items: center; gap: 12px; }
 .idea.small .thumb { width: 56px; flex: none; }
 .panel > h2:has(+ :is(.counts, .gallery, .table-scroll, .view-options)) { margin-bottom: 12px; }
@@ -615,7 +620,6 @@ button.run-item:hover { border-color: currentColor; }
 .talk-lines .own { justify-self: end; background: var(--brand-tint); }
 .talk-lines small { color: var(--ink-soft); }
 
-/* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 /* Portals of people outside FoN */
 .portal .outside { max-width: none; }
 .portal .panel { scroll-margin-top: 16px; }
@@ -627,6 +631,7 @@ button.run-item:hover { border-color: currentColor; }
 .work-table td > .badge + small { margin-top: 6px; }
 .guest-picker select { width: 230px; }
 
+/* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 @media (max-width: 640px) {
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }
   .side-menu nav { flex-direction: row; gap: 0; }
@@ -646,6 +651,7 @@ button.run-item:hover { border-color: currentColor; }
   input, select, textarea, .top-bar select { font-size: 16px; }
   .page { padding: 22px 16px 140px; }
   .page h1 { font-size: 30px; overflow-wrap: anywhere; }
+  .page-actions { flex-wrap: wrap; }
   .season { grid-template-columns: minmax(0, 1fr); justify-items: start; padding: 18px; }
   .season > div { padding: 0; border: 0; }
   .block > header, .panel > header { flex-wrap: wrap; }

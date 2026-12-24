@@ -106,6 +106,12 @@ function press(): Press {
   ok((s) => addPitch(s, "j1", "r1", false, today, day(17)));
   ok((s) => saveRelease(s, { id: "", scope, kind: "blog", title: "How we paint a street", text: "Before the first door opens, somebody paints every stone.", ownerId: "creative-lead", embargo: "2027-01-15" }));
   ok((s) => addFact(s, "r2", "The street is painted by hand", "Creative lead"));
+  ok((s) => saveRelease(s, { id: "", scope, kind: "blog", title: "Why every stage has its own colour", text: "You meet a friend in the crowd and ask where to go next. Nobody remembers the name of a stage at midnight, but everybody remembers a colour.\n\nSo each stage gets one, and it follows you everywhere: on the map, on the signs and on the shirts of the crew.\n\nIf you are lost, look up. The lights will tell you where you are.", ownerId: "marketing-lead", embargo: null }));
+  ok((s) => addFact(s, "r3", "Each stage has one colour on the map and the signs", "Creative lead"));
+  ok((s) => confirmFact(s, "r3", "f1", day(18)));
+  ok((s) => askReview(s, "r3", NOBODY, today));
+  ok((s) => reviewRelease(s, "r3", true, ""));
+  ok((s) => issue(s, "r3", NOBODY, today, day(19)));
   const article = { scope, title: "A street made of paint", summary: "Announces the event and the start of ticket sales.", originId: "" };
   ok((s) => addCoverage(s, { ...article, outlet: "Sample City Weekly", url: "https://example.com/weekly/painted-street?utm_source=mail", date: "2026-12-19" }, today, day(19)));
   ok((s) => editCoverage(s, "c1", { state: "ours", inReport: true }));

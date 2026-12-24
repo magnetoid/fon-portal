@@ -10,6 +10,9 @@ import { ask, assign, checkOrder, close, INBOXES, isOpenNow, needsPerson, queueO
 import { isPublic } from "@/data/settings";
 import { saveRecord, useAccess, useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
+import { siteFacts } from "@/data/website";
+import { useWebsite } from "@/data/website-store";
+import { useToday } from "@/data/work-store";
 import { CURRENT_PERSON_ID, inEpisode, personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
@@ -91,7 +94,7 @@ function Talk({ d, c, examples }: { d: ReturnType<typeof useMarketingData>; c: C
   }
   return (
     <section className="panel" aria-label="Conversation">
-      <header><div><h2>{c.guest}</h2><p>{c.inbox} · {c.topic || "Question"}{c.due && needsPerson(c) ? <> · answer by <When at={c.due} /></> : ""}</p></div>{c.closed ? <span className="badge">Closed</span> : null}</header>
+      <header><div><h2>{c.guest}</h2><p>{c.inbox}{c.page ? ` · asked on ${c.page}` : ""} · {c.topic || "Question"}{c.due && needsPerson(c) ? <> · answer by <When at={c.due} /></> : ""}</p></div>{c.closed ? <span className="badge">Closed</span> : null}</header>
       <Lines c={c} />
       {c.checked ? <p className="quiet">Order {c.checked.order} checked: {c.checked.how}, {personName(c.checked.by)}</p> : null}
       {c.closed ? <p>How it ended: {c.closed.note}</p> : null}
@@ -125,7 +128,8 @@ function Talk({ d, c, examples }: { d: ReturnType<typeof useMarketingData>; c: C
 /** What a guest would see on the website. It writes into the same conversations, so staff can try the whole path. */
 function GuestPreview({ scope, place }: { scope: string; place: string }) {
   const s = useService();
-  const { knowledge } = useSettings();
+  const settings = useSettings();
+  const knowledge = [...settings.knowledge, ...siteFacts(useWebsite(), useToday())];
   const scopes = useScopes();
   const [id, setId] = useState("");
   const [text, setText] = useState("");
@@ -142,7 +146,7 @@ function GuestPreview({ scope, place }: { scope: string; place: string }) {
   }
   return (
     <section className="panel outside stacked" aria-label="Website chat">
-      <p className="quiet">Preview of what a guest sees. It is not on the website.</p>
+      <p className="quiet">Try the assistant. It reads the released facts and the public page of the event, like the chat on the website.</p>
       <h2>Ask {place || "us"}</h2>
       {c ? <Lines c={c} guest /> : null}
       <form onSubmit={send} noValidate>

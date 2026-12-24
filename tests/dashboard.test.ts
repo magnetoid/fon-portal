@@ -6,8 +6,8 @@ const titles = (items: { title: string }[]) => items.map((i) => i.title);
 
 describe("menu", () => {
   it("hides Setup and Settings from Creative", () => {
-    expect(menuFor("full").map((i) => i.label)).toEqual(["Company Home", "My Work", "Workspaces", "Projects & Tasks", "Chat", "Setup", "Settings", "AI employees"]);
-    expect(menuFor("creative").map((i) => i.label)).toEqual(["Company Home", "My Work", "Workspaces", "Projects & Tasks", "Chat", "AI employees"]);
+    expect(menuFor("full").map((i) => i.label)).toEqual(["Company Home", "My Work", "Workspaces", "Website CMS", "Projects & Tasks", "Chat", "Setup", "Settings", "AI employees"]);
+    expect(menuFor("creative").map((i) => i.label)).toEqual(["Company Home", "My Work", "Workspaces", "Website CMS", "Projects & Tasks", "Chat", "AI employees"]);
   });
 });
 
