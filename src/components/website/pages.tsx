@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { articles, bySlug, dateLine, listed, longDate, placeLine, playlist, published, type PageContent, type PostContent } from "@/data/website";
 import { useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
 import { EventView } from "./event-view";
+import { NewsForm } from "./news";
 import { Backdrop, Digits, EventCards, Face, Heading, Paragraphs, SitePicture } from "./parts";
 
 function useSite() {
@@ -19,7 +20,7 @@ export function Missing() {
   return <div className="site-body"><Heading kicker="Not here" title="Page not found"><p>There is no public page at this address.</p></Heading><Link className="site-button" href="/website/events">Explore events</Link></div>;
 }
 
-export function HomeView({ c }: { c: PageContent }) {
+export function HomeView({ c, children }: { c: PageContent; children?: ReactNode }) {
   const { s, coming, old } = useSite();
   const past = old.filter((e) => e.stage === "past");
   return (
@@ -36,11 +37,12 @@ export function HomeView({ c }: { c: PageContent }) {
         {coming.length ? <section aria-label="Next events"><h2>Next events</h2><EventCards events={coming} label="" /></section> : null}
         {past.length ? <section aria-label="From the archive"><h2>From the archive</h2><EventCards events={past.slice(0, 3)} label="" /></section> : null}
         <section aria-label="Freak Squad"><h2>Freak Squad</h2><div className="site-squad"><Face look={0} /><Face look={1} /><Face look={2} /></div></section>
+        {children}
       </div>
     </>
   );
 }
-export function Home() { const c = useSite().page("home"); return c ? <HomeView c={c} /> : <Missing />; }
+export function Home() { const c = useSite().page("home"); return c ? <HomeView c={c}><NewsForm place="home page" /></HomeView> : <Missing />; }
 
 export function AboutView({ c }: { c: PageContent }) {
   return (
@@ -72,7 +74,7 @@ export function SeasonPage({ slug }: { slug: string }) {
 export function EventPage({ slug }: { slug: string }) {
   const { s, today } = useSite();
   const e = bySlug(s, slug, today);
-  return e ? <EventView c={e.c} /> : <Missing />;
+  return e ? <EventView c={e.c}>{e.stage === "event" ? <NewsForm key={e.id} scope={e.scope} place={`${e.c.name} page`} /> : null}</EventView> : <Missing />;
 }
 
 export function ReliveView({ c }: { c: PageContent }) {

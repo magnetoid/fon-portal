@@ -49,9 +49,11 @@ export function peopleOf(s: Audience, c: Consent, orders: Orders): Person[] {
     const word = (k: "name" | "market") => all.map((x) => s.profiles.find((p) => p.id === x.id)?.[k]).find(Boolean) ?? "";
     const mine = s.purchases.filter((p) => !p.removed && contacts.some((x) => x.id === p.contactId)).map((p) => { const o = orders.find((y) => y.scope === p.scope && y.ref === p.order); return { ...p, valid: !!o && o.tickets > 0, date: o?.date ?? "" }; });
     const interests = all.flatMap((x) => x.interests);
-    return { id, name: word("name"), market: word("market"), contacts: all, interests, orders: mine, lastAt: [...interests.map((i) => i.at), ...all.flatMap((x) => x.records.map((r) => r.at)), ...mine.map((o) => o.date)].toSorted().at(-1) ?? "" };
+    return { id, name: word("name"), market: word("market") || (all.find((x) => x.market)?.market ?? ""), contacts: all, interests, orders: mine, lastAt: [...interests.map((i) => i.at), ...all.flatMap((x) => x.records.map((r) => r.at)), ...mine.map((o) => o.date)].toSorted().at(-1) ?? "" };
   });
 }
+/** Someone who asked for all our news is interested in every event. */
+export const wants = (p: Person, scope: Scope) => p.interests.some((i) => i.scope === scope || i.scope === "company");
 /** What a guest sees as their name on this screen. */
 export const personLabel = (p: Person) => p.name || p.contacts[0].email;
 export const boughtFor = (p: Person, scope: Scope) => p.orders.some((o) => o.valid && o.scope === scope);
@@ -152,7 +154,7 @@ export function removeSegment(s: Audience, id: string): R {
 }
 export function inSegment(x: Segment, p: Person, today: string): boolean {
   const n = validOrders(p).length;
-  return (!x.interest || p.interests.some((i) => i.scope === x.interest)) && (!x.market || same(x.market, p.market))
+  return (!x.interest || wants(p, x.interest)) && (!x.market || same(x.market, p.market))
     && (!x.bought || (x.bought === "none" ? !n : x.bought === "first" ? n === 1 : x.bought === "again" ? n > 1 : boughtFor(p, x.event)))
     && (!x.quietDays || !today || p.lastAt.slice(0, 10) < addDays(today, -x.quietDays));
 }

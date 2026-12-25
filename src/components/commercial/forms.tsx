@@ -6,6 +6,8 @@ import { useState, type FormEvent } from "react";
 import { acceptIntake, closeIntake, dutiesFromSetup, emptyGuest, GUEST_TYPES, saveGuest, submitIntake, type Guest, type Intake } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases, changeConsent, useConsent } from "@/data/commercial-store";
 import { channelLabel, CHANNELS, lastRecord, mayReceive, saveWording, signUp, withdraw, wordingOf, type Channel, type Contact } from "@/data/consent";
+import { waiting } from "@/data/news";
+import { useNow } from "@/data/production-store";
 import { useSetup } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, inEpisode, personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
@@ -94,6 +96,7 @@ function ConsentView({ d }: { d: Data }) {
   // A contact belongs to the episodes they asked about, and to every episode where they agreed to something.
   const seen = (c: Contact) => [...c.interests, ...c.records].some((x) => inEpisode(x, d.episodeId) && d.can(x.scope, "read"));
   const list = s.contacts.filter((c) => seen(c) && `${c.email} ${c.phone}`.includes(query.trim().toLowerCase()));
+  const pending = waiting(s, new Date(useNow()).toISOString()).filter((a) => inEpisode(a, d.episodeId) && d.can(a.scope, "read")).length;
   const canWord = d.can("company", "edit");
   return (
     <>
@@ -106,7 +109,7 @@ function ConsentView({ d }: { d: Data }) {
         {d.first ? <ConsentForm key={d.first.id} scope={d.first.id} place={d.first.label} /> : null}
       </div>
       <section className="panel" aria-label="People">
-        <header><div><h2>People</h2><p>One record for each email address.</p></div><TextField label="Search" type="search" placeholder="Email or phone" value={query} onChange={setQuery} /></header>
+        <header><div><h2>People</h2><p>One record for each email address.{pending ? ` ${pending} ${pending === 1 ? "person has" : "people have"} signed up on the website and not confirmed yet.` : ""}</p></div><TextField label="Search" type="search" placeholder="Email or phone" value={query} onChange={setQuery} /></header>
         {list.length ? <div className="case-items">{list.map((c) => <ContactRow key={c.id} c={c} d={d} />)}</div> : <p className="empty">Nobody here yet.</p>}
       </section>
       {wording ? <FormModal title={`Sentence for ${channelLabel(wording)}`} saveLabel="Save a new version" initial={{ text: wordingOf(s, wording).text }} onClose={() => setWording(null)} onSave={(r) => changeConsent((x, act) => saveWording(x, wording, r.text, act))}>{(r, set) => <Area label="What the person agrees to" rows={3} value={r.text} onChange={(text) => set({ text })} />}</FormModal> : null}
@@ -121,7 +124,7 @@ function ContactRow({ c, d }: { c: Contact; d: Data }) {
     <details className="case-item">
       <summary><b>{c.email}</b>{CHANNELS.filter((x) => lastRecord(c, x.id)).map((x) => <span key={x.id} className={`badge badge-${mayReceive(c, x.id) ? "done" : ""}`}>{x.label}: {mayReceive(c, x.id) ? "yes" : "no"}</span>)}</summary>
       <div>
-        <p>{c.phone || "No phone number"} · Interested in {c.interests.map((i) => scopeLabel(d.scopes, i.scope)).join(", ")}</p>
+        <p>{c.phone || "No phone number"}{c.market ? ` · ${c.market}` : ""} · Interested in {c.interests.map((i) => scopeLabel(d.scopes, i.scope)).join(", ")}</p>
         {canEdit ? <div className="inline-actions wrap">{CHANNELS.filter((x) => mayReceive(c, x.id)).map((x) => <button key={x.id} type="button" className="button button-small" onClick={() => setProblem(changeConsent((s, act) => withdraw(s, c.id, x.id, `Asked us, recorded by ${personName(act.by)}`, act)))}>Withdraw {x.label}</button>)}</div> : null}
         <Problem text={problem} />
         <ul className="rows">{c.records.toReversed().map((r) => <li key={r.id}><div><b>{channelLabel(r.channel)}: {r.granted ? "agreed" : "withdrawn"}</b><small>{r.source} · {scopeLabel(d.scopes, r.scope)} · sentence version {r.wording} · <When at={r.at} /></small></div></li>)}</ul>

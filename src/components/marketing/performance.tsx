@@ -9,7 +9,7 @@ import { campaignOf, figuresOf, lastImport, spentOn } from "@/data/marketing";
 import { usePress, useService } from "@/data/marketing-store";
 import { families } from "@/data/press";
 import { needsPerson } from "@/data/service";
-import { target } from "@/data/audience";
+import { target, wants } from "@/data/audience";
 import { addDays } from "@/data/work";
 import { Counts, MoneyTable } from "../finance/parts";
 import { dateText } from "../purchases/parts";
@@ -27,7 +27,7 @@ export function PerformanceScreen() {
   const list = credits(d.s, f.sales, d.scope, modelOf(d.s, d.scope));
   const table = creditTable(list);
   const campaigns = d.s.campaigns.filter((c) => c.scope === d.scope);
-  const people = a.people.filter((p) => p.interests.some((i) => i.scope === d.scope));
+  const people = a.people.filter((p) => wants(p, d.scope));
   const articles = press.coverage.filter((c) => c.scope === d.scope && c.state === "ours");
   const waiting = service.conversations.filter((c) => c.scope === d.scope && needsPerson(c));
   const next = d.s.placements.filter((p) => p.scope === d.scope && p.state === "scheduled").length;

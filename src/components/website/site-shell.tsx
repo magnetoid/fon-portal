@@ -9,6 +9,7 @@ import { useWebsite } from "@/data/website-store";
 import { Logo } from "../logo";
 import { useWorkspace } from "../workspace";
 import { SiteChat } from "./chat";
+import { CookieNotice } from "./cookies";
 
 const HREFS = ["/website", "/website/events", "/website/relive", "/website/about", "/website/blog"];
 
@@ -31,7 +32,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <Link className="site-button" href="/website/events">Explore events</Link>
       </header>
       <main id="content" tabIndex={-1}>{children}</main>
-      <footer className="site-foot"><Logo large /><p>{site?.text}</p><nav aria-label="Footer">{links}<Link href="/website/jobs" aria-current={path.startsWith("/website/jobs") ? "page" : undefined}>Jobs</Link></nav></footer>
+      <footer className="site-foot"><Logo large /><p>{site?.text}</p><nav aria-label="Footer">{links}<Link href="/website/jobs" aria-current={path.startsWith("/website/jobs") ? "page" : undefined}>Jobs</Link>{[["/website/news", "News"], ["/website/cookies", "Cookies"]].map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}</nav></footer>
+      {path === "/website/cookies" ? null : <CookieNotice />}
       <SiteChat />
     </div>
   );

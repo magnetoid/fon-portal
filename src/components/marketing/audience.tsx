@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { addPause, blockAddress, BOUGHT, emptySegment, endPause, inSegment, liftBlock, linkOrder, maybeSame, membersOf, merge, personLabel, removeSegment, saveProfile, saveSegment, SEND_CHANNELS, target, undoMerge, unlinkOrder, validOrders, type Person, type Segment, type SendChannel } from "@/data/audience";
+import { addPause, blockAddress, BOUGHT, emptySegment, endPause, inSegment, liftBlock, linkOrder, maybeSame, membersOf, merge, personLabel, removeSegment, saveProfile, saveSegment, SEND_CHANNELS, target, undoMerge, unlinkOrder, validOrders, wants, type Person, type Segment, type SendChannel } from "@/data/audience";
 import { changeConsent } from "@/data/commercial-store";
 import { channelLabel, mayReceive, withdraw } from "@/data/consent";
 import { changeAudience } from "@/data/marketing-store";
@@ -33,7 +33,7 @@ export function AudienceScreen() {
   const [joining, setJoining] = useState<[Person, Person] | null>(null);
   const [problem, setProblem] = useState("");
   // People belong to the events they asked about or bought for, and the role sees only those.
-  const people = a.people.filter((p) => p.interests.some((i) => i.scope === d.scope) || p.orders.some((o) => o.scope === d.scope));
+  const people = a.people.filter((p) => wants(p, d.scope) || p.orders.some((o) => o.scope === d.scope));
   const reach = (p: Person, c: SendChannel) => !target(a.s, p, { id: "", scope: d.scope, purpose: "promo", channel: c, skipBuyers: false }, d.today).reason;
   const groups = a.s.segments.filter((x) => x.scope === "company" || x.scope === d.scope);
   const group = groups.find((x) => x.id === segmentId);
@@ -103,7 +103,7 @@ function PersonRecord({ d, a, p, onClose }: { d: Data; a: A; p: Person; onClose:
   const mine = a.s.runs.flatMap((r) => { const g = r.given.some((x) => ids.includes(x.contactId)); const held = r.held.find((x) => ids.includes(x.personId)); const m = a.s.messages.find((x) => x.id === r.messageId)!; return g || held ? [{ at: r.at, title: g ? `On the send list: ${m.name}` : `Left out of ${m.name}`, note: g ? channelLabel(r.channel) : held!.reason }] : []; });
   const history = [
     ...p.contacts.flatMap((c) => c.records.map((r) => ({ at: r.at, title: `${channelLabel(r.channel)}: ${r.granted ? "agreed" : "withdrawn"}`, note: `${c.email} · ${r.source} · ${scopeLabel(scopes, r.scope)} · sentence version ${r.wording}` }))),
-    ...p.interests.map((i) => ({ at: i.at, title: `Interested in ${scopeLabel(scopes, i.scope)}`, note: i.source })),
+    ...p.interests.map((i) => ({ at: i.at, title: `Interested in ${i.scope === "company" ? "every event" : scopeLabel(scopes, i.scope)}`, note: i.source })),
     ...p.orders.map((o) => ({ at: o.at, title: `Bought order ${o.order}`, note: `${scopeLabel(scopes, o.scope)} · ${o.proof}` })), ...mine,
   ].toSorted((x, y) => y.at.localeCompare(x.at));
   const free = a.orders.filter((o) => o.scope === d.scope && !a.s.purchases.some((x) => !x.removed && x.scope === o.scope && x.order === o.ref));

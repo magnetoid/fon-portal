@@ -10,13 +10,15 @@ export const channelLabel = (id: Channel) => CHANNELS.find((c) => c.id === id)!.
 /** The exact sentence next to the box. A new sentence is a new version, and earlier answers keep theirs. */
 export type Wording = { channel: Channel; n: number; text: string; at: string };
 export type ConsentRecord = { id: string; channel: Channel; granted: boolean; wording: number; scope: Scope; source: string; at: string };
-export type Contact = { id: string; email: string; phone: string; records: ConsentRecord[]; interests: { scope: Scope; source: string; at: string }[] };
-export type Consent = { contacts: Contact[]; wordings: Wording[] };
+export type Contact = { id: string; email: string; phone: string; records: ConsentRecord[]; interests: { scope: Scope; source: string; at: string }[]; /** The city they told us. */ market?: string; /** Opens their own news page. Only their emails contain it. */ key?: string };
+/** Someone typed this address. It becomes a contact when the owner confirms it. */
+export type Ask = { key: string; email: string; market: string; scope: Scope; wording: number; source: string; at: string; contactId: string };
+export type Consent = { contacts: Contact[]; wordings: Wording[]; asks?: Ask[] };
 
 export const wordingOf = (s: Consent, channel: Channel) => s.wordings.filter((w) => w.channel === channel).at(-1)!;
 export const normalEmail = (x: string) => x.trim().toLowerCase();
 export const normalPhone = (x: string) => x.replace(/[^\d+]/g, "").replace(/^00/, "+");
-export type SignUp = { email: string; phone: string; channels: Channel[]; scope: Scope; source: string };
+export type SignUp = { email: string; phone: string; channels: Channel[]; scope: Scope; source: string; /** The version of the sentence they saw, when it was not the newest. */ wording?: number };
 /** One address is one person, also from two forms. A box that is left empty changes nothing: silence is not a withdrawal. */
 export function signUp(s: Consent, input: SignUp, act: Act): Consent | string {
   const email = normalEmail(input.email);
@@ -29,7 +31,7 @@ export function signUp(s: Consent, input: SignUp, act: Act): Consent | string {
   // A new number has no permission until its owner gives one again.
   const moved = !!old?.phone && !!phone && old.phone !== phone;
   let contact: Contact = old ?? { id: `k${Math.max(0, ...s.contacts.map((c) => Number(c.id.slice(1)))) + 1}`, email, phone, records: [], interests: [] };
-  const add = (channel: Channel, granted: boolean, source: string) => { contact = { ...contact, records: [...contact.records, { id: `r${contact.records.length + 1}`, channel, granted, wording: wordingOf(s, channel).n, scope: input.scope, source, at: act.at }] }; };
+  const add = (channel: Channel, granted: boolean, source: string) => { contact = { ...contact, records: [...contact.records, { id: `r${contact.records.length + 1}`, channel, granted, wording: input.wording ?? wordingOf(s, channel).n, scope: input.scope, source, at: act.at }] }; };
   if (moved) for (const c of CHANNELS) if (c.needs === "phone" && mayReceive(contact, c.id) && !input.channels.includes(c.id)) add(c.id, false, "The phone number changed");
   contact = { ...contact, phone: phone || contact.phone };
   for (const c of input.channels) add(c, true, input.source);

@@ -3,7 +3,7 @@
  * Change `version` whenever the calculation or the meaning changes. Saved reports keep the version they used.
  */
 import { ADVANCING, advanced, caseOf, STATUS, statusOf } from "./artists";
-import type { Person } from "./audience";
+import { wants, type Person } from "./audience";
 import { benefitDone } from "./commercial";
 import { commissions, credits, modelOf, ordersOf } from "./credit";
 import { cashOf, earned, rateOf, reportOf, type Finance, type Sale } from "./finance";
@@ -157,8 +157,8 @@ export const METRICS: Metric[] = [
     { id: "known", name: "Orders with a known source", question: "How much of the sales can we explain?", unit: "percent", sources: ["orders", "touches"], fn: "Attribution", href: "/attribution", better: "more", channel: false, counts: "Ticket orders with a known step before them", per: "All paid ticket orders", read: (d, q) => share(credits(d.src.marketing, d.f.sales, q.scope, modelOf(d.src.marketing, q.scope)).filter((c) => inPeriod(q, c.order.date)).map((c) => ({ id: c.order.ref, label: `Order ${c.order.ref}${c.shares.length ? "" : ", source not known"}`, value: c.shares.length ? 1 : 0, href: `/attribution?episode=${q.scope}` })), "No ticket orders in this period") },
   ]),
   ...group("audience", { owner: "marketing-lead", fn: "Audience CRM", href: "/audience", better: "more" }, [
-    { id: "interested", name: "People who asked for news", question: "Who cares about this event?", unit: "count", counts: "People with an interest in this event, each once, whatever number of addresses", read: (d, q) => count(d.people.filter((p) => p.interests.some((i) => i.scope === q.scope)).map((p, i) => ({ id: p.id, label: p.name || `Person ${i + 1}`, href: "/audience" }))) },
-    { id: "reachable", name: "May get email now", question: "How many can we write to?", unit: "percent", counts: "People we may send news to by email today", per: "People who asked for news", leavesOut: "People who left, paused or have no address", read: (d, q) => share(d.people.filter((p) => p.interests.some((i) => i.scope === q.scope)).map((p, i) => ({ id: p.id, label: p.name || `Person ${i + 1}`, value: d.mayMail(p, q.scope) ? 1 : 0, href: "/audience" })), "Nobody has asked for news of this event") },
+    { id: "interested", name: "People who asked for news", question: "Who cares about this event?", unit: "count", counts: "People with an interest in this event, each once, whatever number of addresses", read: (d, q) => count(d.people.filter((p) => wants(p, q.scope)).map((p, i) => ({ id: p.id, label: p.name || `Person ${i + 1}`, href: "/audience" }))) },
+    { id: "reachable", name: "May get email now", question: "How many can we write to?", unit: "percent", counts: "People we may send news to by email today", per: "People who asked for news", leavesOut: "People who left, paused or have no address", read: (d, q) => share(d.people.filter((p) => wants(p, q.scope)).map((p, i) => ({ id: p.id, label: p.name || `Person ${i + 1}`, value: d.mayMail(p, q.scope) ? 1 : 0, href: "/audience" })), "Nobody has asked for news of this event") },
     { id: "returned", name: "Buyers who came back", question: "Do people buy again?", unit: "percent", sources: ["orders"], counts: "Buyers of this event with a valid order for another event too", per: "Known buyers of this event", leavesOut: "Orders that are not joined to a person", read: (d, q) => share(d.people.filter((p) => p.orders.some((o) => o.valid && o.scope === q.scope)).map((p, i) => ({ id: p.id, label: p.name || `Person ${i + 1}`, value: p.orders.some((o) => o.valid && o.scope !== q.scope) ? 1 : 0, href: "/audience" })), "No order of this event is joined to a person") },
   ]),
   ...group("partners", { owner: "commercial-lead", fn: "Sponsor pipeline", href: "/sponsors", better: "more" }, [
