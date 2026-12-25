@@ -7,6 +7,7 @@
 import { artistView, bookingById, deal, type Artists } from "./artists";
 import { acceptedRevision, itemNamed, itemState, outsideView, type Act, type Case, type OutsideView } from "./cases";
 import { agreementOf, opportunity, sponsorView, type Commercial } from "./commercial";
+import { annexFor } from "./worksheet";
 import type { Finance } from "./finance";
 import { appById, candidateOf, candidateView, isOpen, momentOf, publicJob, vacancyOf, type Application, type Hiring } from "./hiring";
 import { current, currentDocuments, inviteOf, vendorById, vendorView, type Purchasing } from "./purchases";
@@ -339,7 +340,9 @@ function scopeSide(d: Sources, a: Access) {
   const v = agreementOf(d.commercial, a.ref)?.versions.at(-1);
   const last = a.role === "local-hero" ? d.production.releases.findLast((x) => x.scope === a.scope) : undefined;
   const times = (last?.items ?? []).filter((i) => ["build", "doors", "curfew", "strike"].includes(i.kind)).map((i) => ({ id: i.id, what: kindLabel(i.kind), stage: i.stage, start: i.start, end: i.end, zone: i.zone }));
-  return { agreement: v ? { n: v.n, name: v.name, from: v.from, share: v.share, duties: v.duties, extra: v.extra, decides: v.decides } : null, times, timesN: last?.n ?? 0 };
+  // The frozen copy only: the worksheet names other partners and staff.
+  const annex = annexFor(d.commercial, a.ref);
+  return { annex: annex ? { n: annex.n, name: annex.name, rows: annex.rows, at: annex.at } : null, agreement: v ? { n: v.n, name: v.name, from: v.from, share: v.share, duties: v.duties, extra: v.extra, decides: v.decides } : null, times, timesN: last?.n ?? 0 };
 }
 
 /* ---------- What waits for staff ---------- */

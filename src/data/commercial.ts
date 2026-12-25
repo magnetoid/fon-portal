@@ -6,6 +6,7 @@
 import { finish, itemNamed, itemState, openCase, type Act, type Case } from "./cases";
 import type { Episode } from "./setup";
 import { addDays, createItem, formatDate, personName, safeLink, type Scope, type WorkItem } from "./work";
+import type { Sheet } from "./worksheet";
 
 /** One relationship owner for the whole company, whatever the episode. */
 export type Account = { id: string; name: string; parent: string; aliases: string; domain: string; contact: string; email: string; ownerId: string };
@@ -42,7 +43,7 @@ export type ScopeVersion = { n: number; by: string; at: string; name: string; fr
 export type Agreement = { id: string; caseId: string; versions: ScopeVersion[] };
 export type Intake = { id: string; scope: Scope; organisation: string; email: string; duties: string[]; text: string; at: string; caseId: string | null; closed: string };
 export type Guest = { id: string; scope: Scope; name: string; type: string; needs: string; ownerId: string; state: "new" | "arranged" | "declined"; note: string };
-export type Commercial = { accounts: Account[]; opportunities: Opportunity[]; placements: Placement[]; agreements: Agreement[]; intakes: Intake[]; guests: Guest[]; /** Missing in what a browser saved earlier. */ joins?: Join[] };
+export type Commercial = { accounts: Account[]; opportunities: Opportunity[]; placements: Placement[]; agreements: Agreement[]; intakes: Intake[]; guests: Guest[]; /** Missing in what a browser saved earlier. */ joins?: Join[]; sheets?: Sheet[] };
 /** Two records of one company, made one. The other record stays whole in here, so a wrong join can be taken back. */
 export type Join = { id: string; keep: string; other: Account; moved: string[]; names: string[]; filled: Filled[]; why: string; by: string; at: string; undone: null | { why: string; by: string; at: string } };
 const FILL = ["parent", "domain", "contact", "email"] as const;

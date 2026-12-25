@@ -201,6 +201,12 @@
 .deals { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin: 0 0 20px; padding: 0; border: 0; }
 .deals legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .deals label { display: flex; align-items: center; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; }
+.copy-parts { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; border: 0; }
+.copy-parts small { display: block; margin-top: 2px; color: var(--ink-soft); }
+.archive-note { max-width: 720px; }
+.archive-entry h3 { margin-top: 0; }
+.record p + .deals { margin-top: 14px; }
+.group-note { margin-bottom: 12px; }
 .deals label:has(:checked) { border-color: var(--brand); background: var(--brand-tint); }
 .holders { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
 .picker-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; }
@@ -218,6 +224,11 @@
 .entry details li { margin: 5px 0; font-weight: 400; }
 .entry summary { cursor: pointer; }
 .raci select { width: 74px; }
+.work-table .group-row { padding-top: 16px; color: var(--ink-soft); font-size: 12px; font-weight: 600; text-align: left; }
+.worksheet td:nth-last-child(2) { min-width: 180px; }
+.annex-table { table-layout: fixed; }
+.annex-table thead th:first-child { width: 50%; }
+.table-scroll:has(.annex-table) { margin: 12px 0; }
 .tall { max-height: 620px; overflow: auto; }
 .tall thead th { position: sticky; top: 0; z-index: 1; }
 .inline-form { display: flex; gap: 8px; }
@@ -234,7 +245,7 @@
 .entry-row .field { flex: 1 1 120px; }
 .entry-row > .text-button { padding-bottom: 11px; font-size: 12px; }
 .entry-row > .button-small { margin-bottom: 3px; }
-.modal :is(.record-fields, .entry-row, h3) + .entry-row, .modal .entry-row + p { margin-top: 14px; }
+.modal :is(.record-fields, .entry-row, h3, .quiet) + .entry-row, .modal .entry-row + p { margin-top: 14px; }
 .modal .record-fields + h3 { margin-top: 22px; }
 .part { margin: 10px 0 0 20px; }
 .cost > .text-button { margin: 12px 0 0 20px; font-size: 12px; }
@@ -448,6 +459,7 @@
   [data-printing] .table-scroll { max-height: none; overflow: visible; border: 0; }
   [data-printing] table { width: 100%; min-width: 0; border-collapse: collapse; }
   [data-printing] :is(th, td) { min-width: 0; padding: 4pt 6pt; border-bottom: 1px solid #999; text-align: left; white-space: normal; overflow-wrap: break-word; }
+  [data-printing] .entry tbody th { border-bottom-color: #999; }
   [data-printing] :is(tr, li) { break-inside: avoid; }
   [data-printing] :is(h1, h2, h3) { break-after: avoid; }
   body:has(.print-copy) :is(.side-menu, .top-bar, .assistant, .assistant-panel, .page-heading, .sample-note, .notebook > aside, .paper > :not(.print-copy)) { display: none; }
@@ -793,4 +805,5 @@ button.run-item:hover { border-color: currentColor; }
   .table-scroll .work-table { min-width: 640px; }
   .table-scroll .work-table tbody th { min-width: 130px; }
   .table-scroll .sales-table { min-width: 1080px; }
+  .table-scroll .annex-table { min-width: 0; }
 }

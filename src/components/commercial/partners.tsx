@@ -14,6 +14,7 @@ import { dateText } from "../purchases/parts";
 import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, TextField } from "../work/fields";
+import { annexFor } from "@/data/worksheet";
 import { CommercialPage, useCommercialData } from "./parts";
 
 const GROUPS = [{ id: "local-hero", title: "Local Heroes", none: "No Local Hero here yet." }, { id: "partner", title: "Partners", none: "No partners here yet." }];
@@ -48,6 +49,7 @@ function PartnerPanel({ s, c, place, canEdit, money, staff }: { s: Commercial; c
   const { episodes } = useSetup();
   const versions = agreementOf(s, c.id)?.versions ?? [];
   const last = versions.at(-1);
+  const annex = annexFor(s, c.id);
   const now = dutiesFromSetup(episodes.find((e) => e.id === c.scope), c.typeId);
   const moved = last ? drift(last, now) : { added: [], removed: [] };
   const signed = c.items.find((i) => i.title === "Responsibilities confirmed" || i.title === "Signed agreement") ?? itemNamed(c, "Agreement");
@@ -59,6 +61,7 @@ function PartnerPanel({ s, c, place, canEdit, money, staff }: { s: Commercial; c
       <h3>Agreed scope{last ? `, version ${last.n}` : ""}</h3>
       {last ? <div data-print=""><h2 className="print-only">{c.party}: agreed scope, version {last.n}</h2><Terms v={last} money={money} /><PrintButton about={`${place}, ${c.code}`} /></div> : <p className="quiet">Not written down yet.</p>}
       {staff && (moved.added.length || moved.removed.length) ? <p className="returned stacked">Setup changed after this version.{moved.added.length ? ` Now theirs: ${moved.added.join(", ")}.` : ""}{moved.removed.length ? ` No longer theirs: ${moved.removed.join(", ")}.` : ""} The agreement stays as it is until you save a new version.</p> : null}
+      {staff ? <p className="stacked">{annex ? `Annex ${annex.n}: ${annex.rows.length} lines of work, ${annex.rows.filter((r) => r.theirs === "R").length} to do. ` : "No annex with lines of work yet. "}<Link href="/responsibilities">Responsibilities &amp; drives</Link></p> : null}
       {canEdit ? <div className="inline-actions wrap"><button type="button" className="button button-small" onClick={() => setEditing(true)}>{last ? "Change the scope" : "Write the scope"}</button></div> : null}
       {versions.length > 1 ? <details className="stacked"><summary>Earlier versions</summary>{versions.toReversed().slice(1).map((v) => <div key={v.n} className="revision"><p><b>Version {v.n}</b> <span className="quiet">{personName(v.by)}, <When at={v.at} /></span></p><Terms v={v} money={money} /><p className="quiet">Then changed: {scopeChanges(v, versions[v.n]).join("; ")}</p></div>)}</details> : null}
       {editing ? (

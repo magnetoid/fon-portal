@@ -1,6 +1,7 @@
 /** Sample companies with invented names, built with the same rules as real ones. */
 import { SAMPLE_CASES, type Act } from "./cases";
 import { addNote, addOpportunity, addProof, addProposal, answerProof, checkProof, CHECKS, editBenefit, editOpportunity, emptyAccount, holdPlaces, reviewProposal, saveAccount, saveGuest, savePlacement, saveScope, sendProposal, setStage, submitIntake, win, type Commercial, type R } from "./commercial";
+import { addRows, annexRows, editRow, freezeAnnex, saveParty, setRole, sheetOf, type Role } from "./worksheet";
 
 export const EMPTY_COMMERCIAL: Commercial = { accounts: [], opportunities: [], placements: [], agreements: [], intakes: [], guests: [] };
 function sample(): Commercial {
@@ -42,6 +43,24 @@ function sample(): Commercial {
   ok(saveScope(s, "c6", 0, { name: "Casa do Cais", from: "2027-01-04", share: null, duties: [], extra: "Venue access and load-in\nLocal crew\nPermits and insurance\nHandover on the day", decides: "Local lead" }, day(13, "production-lead")));
   ok(submitIntake(s, { scope, organisation: "Bairro Radio", email: "studio@example.net", duties: [], text: "We can host a preview evening and announce the line-up on air." }, day(19)));
   ok(saveGuest(s, { id: "", scope, name: "Guest with ticket 0412", type: "Step-free access", needs: "Raised platform for two, arrives by taxi", ownerId: "production-lead", state: "new", note: "" }));
+  // Who does what. The Local Hero has an annex, and one line changed after it.
+  const line = (group: string, work: string, roles: [string, Role][], more: { details?: string; note?: string; decides?: string; remark?: string; ownerId?: string } = {}) => {
+    ok(addRows(s, scope, [{ group, work }]));
+    const row = sheetOf(s, scope).rows.at(-1)!;
+    ok(editRow(s, scope, row.id, { ...row, ...more }));
+    for (const [party, r] of roles) ok(setRole(s, scope, row.id, party, r));
+  };
+  ok(saveParty(s, SAMPLE_CASES, scope, { id: "p1", name: "Casa do Cais", caseId: "c6" }));
+  ok(saveParty(s, SAMPLE_CASES, scope, { id: "", name: "Harbour Arts Collective", caseId: "c1" }));
+  line("Stage", "Stage crew", [["fon", "R"], ["p1", "C"]], { ownerId: "production-lead" });
+  line("Stage", "Power and fuel for the stage", [["p1", "R"], ["fon", "C"]], { details: "One generator and a spare" });
+  line("Site", "Fencing", [["p1", "R"], ["fon", "I"]]);
+  line("Site", "Cleaning and waste", [["p1", "R"], ["p2", "R"], ["fon", "I"]], { decides: "FoN production lead", note: "The workshop area is cleaned apart", remark: "Ask for a second price in January" });
+  line("Operations", "Local security", [["p1", "R"], ["fon", "C"]], { ownerId: "production-lead" });
+  line("Insurance and permits", "City permits and support", [["p1", "R"], ["fon", "C"]]);
+  ok(freezeAnnex(s, scope, "p1", 0, annexRows(sheetOf(s, scope), "p1"), day(16)));
+  line("Operations", "Signs for visitors", [["p1", "R"], ["fon", "C"]]);
+  line("Design and content", "Artwork for signs and branding", [["p2", "C"]]);
   return s;
 }
 export const SAMPLE_COMMERCIAL: Commercial = sample();

@@ -12,7 +12,7 @@ import { ModulePage } from "../module-page";
 import { useWorkspace } from "../workspace";
 
 export type CommercialFunction = "Sponsor pipeline" | "Sponsorship proposals" | "Sponsorship fulfilment" | "Partners & Local Heroes" | "Forms, consent & access";
-const LINKS: [string, string, CommercialFunction][] = [["Sponsor pipeline", "/sponsors", "Sponsor pipeline"], ["Sponsorship proposals", "/proposals", "Sponsorship proposals"], ["Sponsorship fulfilment", "/fulfilment", "Sponsorship fulfilment"], ["Partners & Local Heroes", "/partners", "Partners & Local Heroes"], ["Forms, consent & access", "/forms", "Forms, consent & access"]];
+const LINKS: [string, string, CommercialFunction][] = [["Sponsor pipeline", "/sponsors", "Sponsor pipeline"], ["Sponsorship proposals", "/proposals", "Sponsorship proposals"], ["Sponsorship fulfilment", "/fulfilment", "Sponsorship fulfilment"], ["Partners & Local Heroes", "/partners", "Partners & Local Heroes"], ["Responsibilities & drives", "/responsibilities", "Partners & Local Heroes"], ["Forms, consent & access", "/forms", "Forms, consent & access"]];
 
 export function CommercialPage(props: { title: string; note?: string; needs: CommercialFunction; action?: ReactNode; children: ReactNode }) {
   return (

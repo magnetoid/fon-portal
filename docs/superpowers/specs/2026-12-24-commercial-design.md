@@ -1,6 +1,6 @@
 # Commercial & Partners
 
-Five screens: Sponsor pipeline, Sponsorship proposals, Sponsorship fulfilment, Partners & Local Heroes, Forms, consent & access.
+Six screens: Sponsor pipeline, Sponsorship proposals, Sponsorship fulfilment, Partners & Local Heroes, Responsibilities & drives, Forms, consent & access.
 
 Decisions
 - A company has one record and one owner. Name, other names and website are compared before a new one is made. Each episode gets its own opportunity.
@@ -15,6 +15,9 @@ Decisions
 - The sponsor sees a proof only after a check. The benefit is closed by their yes, or by a written agreement on something else.
 - The deal and its case stop together, and the places are free again.
 - The scope of a partner has versions. Duties of a Local Hero come from Setup. When Setup changes later, the screen says so, but the agreement stays.
+- Responsibilities & drives is a worksheet for each episode: one line of work, and R, C or I for FoN and every partner. The list to choose from adds lines only, never an assignment.
+- An annex is a frozen copy for one partner, made from what is on the screen. It cannot be changed, only followed by the next one. It leaves out owners, staff notes, Drive links and the names of other partners. When another organisation does part of the work, it says only that.
+- A line needs somebody who does it before it goes into an annex, and when two do it, who decides. Freezing signs nothing: the confirmation stays in the case.
 - Consent is a list of records that only grows. The last record for a channel decides. An empty box is not a withdrawal, and a new phone number has no permission.
 
-Not here yet: sending email, confirmation of an address by link, two people editing at once, portals for sponsors and partners, invoices in Finance, drives of a Local Hero.
+Not here yet: sending email, confirmation of an address by link, two people editing at once, portals for sponsors and partners, a signature on an annex.

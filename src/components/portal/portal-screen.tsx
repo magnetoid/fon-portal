@@ -21,6 +21,7 @@ import { Outside } from "../cases/outside-preview";
 import { DueText, ProgressBar, When } from "../cases/parts";
 import { Benefits } from "../commercial/fulfilment";
 import { Terms } from "../commercial/partners";
+import { AnnexCopy } from "../commercial/worksheet";
 import { CandidateSide } from "../people/hiring";
 import { HoursForm } from "../people/hours-form";
 import { dateText, FileLink, Problem } from "../purchases/parts";
@@ -143,6 +144,7 @@ function PortalPage({ d, view, contactId, today }: { d: Data; view: PortalView; 
         {sponsor ? <Panel id="benefits" title="What you get"><Benefits seen={sponsor} id={sponsor.id} live={!view.closed} /></Panel> : null}
         {work ? <Panel id="work" title="Files and messages"><p>{work.code} · {work.stage}</p><WorkSide view={work} /></Panel> : null}
         {scope?.agreement ? <Panel id="scope" title={`Agreed scope, version ${scope.agreement.n}`}><Terms v={scope.agreement} money /></Panel> : null}
+        {scope?.annex ? <Panel id="annex" title="Your part of the work"><AnnexCopy a={scope.annex} place={view.event.name} staff={false} /></Panel> : null}
         {scope?.times.length ? <Panel id="times" title="Days on site"><ul className="rows">{scope.times.map((t) => <li key={t.id}><div><b>{t.what}</b><small>{t.stage}</small></div><span>{onSite(t.start, t.end, t.zone)}</span></li>)}</ul></Panel> : null}
         {candidate?.jobs.length ? <Jobs d={d} accessId={view.id} contactId={contactId} jobs={candidate.jobs} person={candidate} today={today} /> : null}
       </div>
