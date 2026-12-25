@@ -13,6 +13,7 @@ import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, Person, SelectField, TextField } from "../work/fields";
 import { Badge, ProductionPage, useProductionData, type ProductionData } from "./parts";
+import { OfflineCopy, OfflineLog } from "./offline";
 import { SaveRelease } from "./save-release";
 
 type Form = "handover" | { incident: NewIncident } | { update: Incident; close: boolean };
@@ -33,12 +34,14 @@ export function ShowDayScreen() {
     <ProductionPage title="Show day" note="The released plan, who has control, and what went wrong." needs="Show day" action={canEdit && scope ? <button type="button" className="button button-primary" onClick={() => setForm({ incident: { scope, title: "", stage: "", ownerId: holder ?? CURRENT_PERSON_ID, seen: clock(), zone: d.zone } })}>Report an incident</button> : undefined}>
       {d.picker ? <div className="view-options">{d.picker}</div> : null}
       <div className="setup">
+        {scope ? <OfflineCopy d={d} /> : null}
         {problem ? <p role="alert" className="field-error">{problem}</p> : null}
         <section className="panel" aria-label="Control">
           <header><div><h2>{holder ? `${personName(holder)} has control` : "Nobody has control yet"}</h2><p>One person decides at a time. The earlier person keeps control until the next one takes it.</p></div>{canEdit && !pending && (!holder || holder === CURRENT_PERSON_ID) ? <button type="button" className="button button-small" onClick={() => setForm("handover")}>{holder ? "Hand over" : "Choose who starts"}</button> : null}</header>
           {pending ? <div className="returned"><b>Waiting for {personName(pending.to)} to take control.</b> {pending.note}{pending.open.length ? ` ${pending.open.length} open ${pending.open.length === 1 ? "incident goes" : "incidents go"} along.` : ""}{canEdit ? <div className="inline-actions wrap stacked">{pending.to === CURRENT_PERSON_ID ? <button type="button" className="button button-small button-primary" onClick={() => run((x, act) => takeOver(x, pending.id, act))}>Take control</button> : null}{pending.from === CURRENT_PERSON_ID ? <button type="button" className="text-button" onClick={() => run((x, act) => recallHandover(x, pending.id, act))}>Take the handover back</button> : null}</div> : null}</div> : null}
         </section>
         <Now d={d} />
+        {scope ? <OfflineLog d={d} /> : null}
         <section className="panel" aria-label="Open incidents">
           <h2>Open incidents</h2>
           {open.length ? <ul className="rows">{open.map((i) => (

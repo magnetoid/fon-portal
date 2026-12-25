@@ -204,6 +204,10 @@
 .copy-parts { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; border: 0; }
 .copy-parts small { display: block; margin-top: 2px; color: var(--ink-soft); }
 .archive-note { max-width: 720px; }
+.offline-now { border-color: #b3261e; background: #fdf1f0; }
+.offline-now p { margin-top: 8px; line-height: 1.45; }
+.offline-copy > header { margin-bottom: 0; }
+.offline-copy > [role="status"]:empty { display: none; }
 .archive-entry h3 { margin-top: 0; }
 .record p + .deals { margin-top: 14px; }
 .group-note { margin-bottom: 12px; }

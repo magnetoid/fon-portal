@@ -1,5 +1,6 @@
 "use client";
 
+import { useKeeper } from "@/data/offline-store";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Assistant } from "./assistant/launcher";
@@ -12,6 +13,7 @@ import { SiteShell } from "./website/site-shell";
 /** The public website and the portal share one app, but never one frame. */
 export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
+  useKeeper();
   if (path === "/website" || path.startsWith("/website/")) return <SiteShell>{children}</SiteShell>;
   return (
     <>

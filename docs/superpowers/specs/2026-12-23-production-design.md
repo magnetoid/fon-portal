@@ -16,4 +16,15 @@ Decisions
 - An approved pass keeps the zones it was approved for. A file for the provider holds only what changed. Nothing counts as accepted before the provider says so.
 - Passes hold a name and a role only. Identity documents stay with the provider.
 
-Not here yet: automatic offline copy, sent notices, a drawn site map, the accreditation provider, scans, charging traders in Finance, public timetable on the website.
+Not here yet: sent notices, a drawn site map, the accreditation provider, scans, charging traders in Finance, public timetable on the website.
+
+## Without a network
+
+- **The Show day screen is kept on the device.** A worker (`public/sw.js`) saves that page and its files when the portal is open, and serves them only when the network does not answer. Other pages get a short "No network" page with a link to Show day. The public website is left alone.
+- **A copy is whole or it is the earlier one.** The page goes into the store last, after every file it needs.
+- **The age is always visible.** Without a network the screen says when the device was last in touch and which version of the timetable it shows.
+- **One person writes down what changes**: the one in control. Nobody else can log.
+- **Each change is settled once, with the network back**: "It is released" works only when a timetable was released after the change, so everybody hears of it from one place. "Not needed" wants a reason.
+- The worker runs only in the built portal, not in development.
+
+Later, with the database: a queue for incidents and acknowledgements made without a network, so they arrive once, and the same kept copy for the timetable of artists and crew.
