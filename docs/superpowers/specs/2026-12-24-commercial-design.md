@@ -4,6 +4,7 @@ Five screens: Sponsor pipeline, Sponsorship proposals, Sponsorship fulfilment, P
 
 Decisions
 - A company has one record and one owner. Name, other names and website are compared before a new one is made. Each episode gets its own opportunity.
+- Two records of one company can be joined. The kept one keeps its details and owner, and gets the missing details, the other names and the opportunities. The other record is saved whole, so the join can be taken back. A similar name or address is only a hint.
 - Only four stages are set by hand. The others follow from a deck request, a proposal or a decision.
 - One deck request is one Creative task. A second request waits until the first deck is finished.
 - A proposal version never changes. It needs a full check and an approval before anybody can record it as sent.
@@ -16,4 +17,4 @@ Decisions
 - The scope of a partner has versions. Duties of a Local Hero come from Setup. When Setup changes later, the screen says so, but the agreement stays.
 - Consent is a list of records that only grows. The last record for a channel decides. An empty box is not a withdrawal, and a new phone number has no permission.
 
-Not here yet: sending email, confirmation of an address by link, two people editing at once, portals for sponsors and partners, invoices in Finance, joining two records of one company, drives of a Local Hero.
+Not here yet: sending email, confirmation of an address by link, two people editing at once, portals for sponsors and partners, invoices in Finance, drives of a Local Hero.

@@ -14,6 +14,7 @@ import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { Problem } from "../purchases/parts";
+import { SameCompany } from "./join";
 import { StageBadge } from "./parts";
 
 export function OpportunityPanel({ s, o, today, canEdit, money, may }: { s: Commercial; o: Opportunity; today: string; canEdit: boolean; money: boolean; may: ReturnType<typeof useAccess> }) {
@@ -44,6 +45,7 @@ export function OpportunityPanel({ s, o, today, canEdit, money, may }: { s: Comm
           {live ? <><button type="button" className="button button-small" onClick={() => setForm("details")}>Edit opportunity</button><button type="button" className="button button-small" onClick={() => setForm("deck")}>Ask for a deck</button><button type="button" className="text-button" onClick={() => setForm("paused")}>Pause</button><button type="button" className="text-button" onClick={() => setForm("lost")}>Mark as lost</button></> : null}
         </div>
       ) : null}
+      <SameCompany s={s} a={a} canEdit={canEdit} mayEdit={(scope) => may("Sponsor pipeline", scope, "edit")} />
       {o.reason ? <p className="returned stacked"><b>{o.stage === "paused" ? "Paused" : "Lost"}:</b> {o.reason}</p> : null}
       {hold ? <p className="stacked">Places are held until {formatDate(hold.until)}.</p> : null}
       {rival ? <p className="returned stacked">{accountOf(s, rival).name} already has a place for {rival.category.toLowerCase()} in this episode, and exclusivity was promised.</p> : null}

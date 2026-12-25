@@ -42,7 +42,11 @@ export type ScopeVersion = { n: number; by: string; at: string; name: string; fr
 export type Agreement = { id: string; caseId: string; versions: ScopeVersion[] };
 export type Intake = { id: string; scope: Scope; organisation: string; email: string; duties: string[]; text: string; at: string; caseId: string | null; closed: string };
 export type Guest = { id: string; scope: Scope; name: string; type: string; needs: string; ownerId: string; state: "new" | "arranged" | "declined"; note: string };
-export type Commercial = { accounts: Account[]; opportunities: Opportunity[]; placements: Placement[]; agreements: Agreement[]; intakes: Intake[]; guests: Guest[] };
+export type Commercial = { accounts: Account[]; opportunities: Opportunity[]; placements: Placement[]; agreements: Agreement[]; intakes: Intake[]; guests: Guest[]; /** Missing in what a browser saved earlier. */ joins?: Join[] };
+/** Two records of one company, made one. The other record stays whole in here, so a wrong join can be taken back. */
+export type Join = { id: string; keep: string; other: Account; moved: string[]; names: string[]; filled: Filled[]; why: string; by: string; at: string; undone: null | { why: string; by: string; at: string } };
+const FILL = ["parent", "domain", "contact", "email"] as const;
+type Filled = (typeof FILL)[number];
 export type R = Commercial | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
@@ -66,7 +70,9 @@ export function sameCompany(s: Commercial, input: { name: string; domain?: strin
   const names = (a: { name: string; aliases?: string }) => [a.name, ...(a.aliases ?? "").split(",")].map(plainName).filter(Boolean);
   const mine = names(input);
   const domain = plainDomain(input.domain ?? "");
-  return s.accounts.find((a) => a.id !== exceptId && (names(a).some((n) => mine.includes(n)) || (!!domain && plainDomain(a.domain) === domain)));
+  // The website of a joined record still leads to the company that was kept.
+  const sites = (a: Account): string[] => [plainDomain(a.domain), ...joinsOf(s, a.id).flatMap((j) => sites(j.other))];
+  return s.accounts.find((a) => a.id !== exceptId && (names(a).some((n) => mine.includes(n)) || (!!domain && sites(a).includes(domain))));
 }
 /** Same family, but a different company: worth asking its owner first. */
 export const relatedCompanies = (s: Commercial, name: string) => { const n = plainName(name); return n.length < 3 ? [] : s.accounts.filter((a) => plainName(a.name) !== n && ([a.name, a.parent, a.aliases].some((x) => x && plainName(x).includes(n)))); };
@@ -76,7 +82,7 @@ export function saveAccount(s: Commercial, input: Account): R {
   if (input.email.trim() && !isEmail(input.email)) return "Enter a full email address.";
   const same = sameCompany(s, input, input.id);
   if (same) return `${same.name} is already here. ${personName(same.ownerId)} owns the relationship.`;
-  return { ...s, accounts: swap(s.accounts, { ...input, name: input.name.trim(), email: input.email.trim(), domain: plainDomain(input.domain), id: input.id || nextId("a", s.accounts) }) };
+  return { ...s, accounts: swap(s.accounts, { ...input, name: input.name.trim(), email: input.email.trim(), domain: plainDomain(input.domain), id: input.id || nextId("a", [...s.accounts, ...(s.joins ?? []).map((j) => j.other)]) }) };
 }
 /** The whole relationship moves, and every open opportunity remembers why. */
 export function handOffAccount(s: Commercial, id: string, to: string, why: string, act: Act): R {
@@ -86,6 +92,58 @@ export function handOffAccount(s: Commercial, id: string, to: string, why: strin
   const text = `${personName(a.ownerId)} handed the relationship to ${personName(to)}: ${why.trim()}`;
   return { ...s, accounts: swap(s.accounts, { ...a, ownerId: to }), opportunities: s.opportunities.map((o) => (o.accountId === id && isOpen(o) ? log(o, act, text) : o)) };
 }
+
+/* ---------- Two records of one company ---------- */
+
+export const joinsOf = (s: Commercial, id: string) => (s.joins ?? []).filter((j) => j.keep === id && !j.undone);
+const MAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|proton|protonmail|gmx|sapo|mail)\./;
+const mailSite = (a: Account) => { const site = a.email.toLowerCase().split("@")[1] ?? ""; return MAIL.test(site) ? "" : site; };
+/** Only a hint: a name inside the other name, or the same address. A parent company is another company, and so is a pair somebody separated. */
+export function maybeSameAccounts(s: Commercial, a: Account): Account[] {
+  const name = plainName(a.name);
+  const family = (x: Account, y: Account) => !!x.parent && plainName(x.parent) === plainName(y.name);
+  return s.accounts.filter((b) => {
+    if (b.id === a.id || family(a, b) || family(b, a) || (s.joins ?? []).some((j) => j.undone && [j.keep, j.other.id].includes(a.id) && [j.keep, j.other.id].includes(b.id))) return false;
+    const other = plainName(b.name);
+    const [short, long] = name.length < other.length ? [name, other] : [other, name];
+    const sites = [plainDomain(b.domain), mailSite(b)].filter(Boolean);
+    return (short.length > 3 && long.includes(short)) || [plainDomain(a.domain), mailSite(a)].some((x) => sites.includes(x));
+  });
+}
+const aliasList = (a: Account) => a.aliases.split(",").map((x) => x.trim()).filter(Boolean);
+/** The kept company keeps its own details and its owner. The other one only fills what is empty, and brings its names and opportunities. */
+export function joinAccounts(s: Commercial, keepId: string, otherId: string, why: string, act: Act): R {
+  const keep = s.accounts.find((a) => a.id === keepId);
+  const other = s.accounts.find((a) => a.id === otherId);
+  if (!keep || !other || keep === other) return "Choose two companies.";
+  if (!why.trim()) return "Say how you know that they are one company.";
+  const known = [keep.name, ...aliasList(keep)].map(plainName);
+  // A comma in a name would split it in two.
+  const names = [other.name.replace(/,/g, " ").replace(/\s+/g, " "), ...aliasList(other)].filter((x, i, all) => !known.includes(plainName(x)) && all.findIndex((y) => plainName(y) === plainName(x)) === i);
+  const filled = FILL.filter((k) => !keep[k].trim() && other[k].trim());
+  const kept: Account = { ...keep, ...Object.fromEntries(filled.map((k) => [k, other[k]])), aliases: [...aliasList(keep), ...names].join(", ") };
+  const moved = s.opportunities.filter((o) => o.accountId === otherId).map((o) => o.id);
+  const text = `${other.name} was joined into ${keep.name}${other.ownerId === keep.ownerId ? "" : `, and ${personName(keep.ownerId)} took over from ${personName(other.ownerId)}`}: ${why.trim()}`;
+  return {
+    ...s, accounts: swap(s.accounts, kept).filter((a) => a.id !== otherId),
+    opportunities: s.opportunities.map((o) => (moved.includes(o.id) ? log({ ...o, accountId: keepId }, act, text) : o)),
+    joins: [...(s.joins ?? []), { id: nextId("j", s.joins ?? []), keep: keepId, other, moved, names, filled, why: why.trim(), ...act, undone: null }],
+  };
+}
+/** The other record comes back as it was, with the opportunities it brought. What was opened after the join stays. */
+export function separateAccounts(s: Commercial, joinId: string, why: string, act: Act): R {
+  const j = (s.joins ?? []).find((x) => x.id === joinId);
+  const keep = s.accounts.find((a) => a.id === j?.keep);
+  if (!j || j.undone || !keep) return "These two are already separate.";
+  if (!why.trim()) return "Say why they are two companies.";
+  const back: Account = { ...keep, ...Object.fromEntries(j.filled.filter((k) => keep[k] === j.other[k]).map((k) => [k, ""])), aliases: aliasList(keep).filter((x) => !j.names.includes(x)).join(", ") };
+  const next: Commercial = { ...s, accounts: swap(s.accounts, back), joins: s.joins!.map((x) => (x.id === joinId ? { ...x, undone: { why: why.trim(), ...act } } : x)) };
+  const taken = sameCompany(next, j.other);
+  if (taken) return `${taken.name} uses the name or the website of ${j.other.name} now. Change that first.`;
+  return { ...next, accounts: [...next.accounts, j.other], opportunities: s.opportunities.map((o) => (j.moved.includes(o.id) ? log({ ...o, accountId: j.other.id }, act, `${j.other.name} was separated from ${keep.name}: ${why.trim()}`) : o)) };
+}
+/** Open opportunities with one name in one episode: after a join, one of them is probably extra. */
+export const doubledOpportunities = (s: Commercial, a: string, b: string) => s.opportunities.filter((o) => isOpen(o) && o.accountId === a).flatMap((o) => s.opportunities.filter((x) => isOpen(x) && x.accountId === b && x.scope === o.scope && x.title.toLowerCase() === o.title.toLowerCase()).map((x) => [o, x] as const));
 
 /* ---------- Opportunities ---------- */
 
