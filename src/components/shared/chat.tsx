@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { channelName, mentions, openMention, REACTIONS, roomName, roomsFor, unreadIn, withMentions, type ChatMessage, type Room } from "@/data/shared";
+import { channelName, commentsFor, mentions, openMention, REACTIONS, roomName, roomsFor, unreadIn, withMentions, type ChatMessage, type Room } from "@/data/shared";
 import { markRead, react, saveDraft, saveShared, sendMessage, useShared } from "@/data/shared-store";
 import { useScopes } from "@/data/setup-store";
-import { CURRENT_PERSON_ID, filterWork, PEOPLE, personName } from "@/data/work";
+import { CURRENT_PERSON_ID, filterWork, inEpisode, PEOPLE, personName } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { FormModal } from "../settings/form-modal";
 import { useWorkspace } from "../workspace";
@@ -116,12 +116,12 @@ function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => vo
   );
 }
 
-function When({ at }: { at: string }) {
+export function When({ at }: { at: string }) {
   // The server does not know the reader's time zone.
   const today = useToday();
   return <time dateTime={at}>{today ? new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</time>;
 }
-const Text = ({ text }: { text: string }) => <p>{withMentions(text).map((p, i) => (p.personId ? <mark key={i}>{p.text}</mark> : p.text))}</p>;
+export const Text = ({ text }: { text: string }) => <p>{withMentions(text).map((p, i) => (p.personId ? <mark key={i}>{p.text}</mark> : p.text))}</p>;
 
 function Messages({ messages, replies, threadHref }: { messages: ChatMessage[]; replies?: (id: string) => number; threadHref?: (id: string) => ReturnType<typeof roomHref> }) {
   const work = useWork();
@@ -195,7 +195,7 @@ function Composer({ room, parentId = null }: { room: Room; parentId?: string | n
 }
 
 function Activity() {
-  const { messages, rooms } = useShared();
+  const { messages, rooms, pages, comments = [] } = useShared();
   const work = useWork();
   const { episodeId } = useWorkspace();
   const scopes = useScopes();
@@ -206,11 +206,15 @@ function Activity() {
     ...messages.filter((m) => m.authorId !== CURRENT_PERSON_ID && visible.has(m.roomId) && (mentions(m.text, CURRENT_PERSON_ID) || mine.has(m.parentId ?? "") || visible.get(m.roomId)!.kind === "dm"))
       .map((m) => ({ id: m.id, at: m.at, who: m.authorId, text: m.text, where: roomName(visible.get(m.roomId)!), href: roomHref(m.roomId, m.parentId ?? undefined) })),
     ...seen.flatMap((i) => i.comments.map((c) => ({ id: c.id, at: c.at, who: c.authorId, text: c.text, where: i.title, href: { pathname: "/projects-tasks", query: { record: i.id } } }))),
+    ...commentsFor(comments, CURRENT_PERSON_ID).flatMap((c) => {
+      const page = pages.find((p) => p.id === c.pageId && inEpisode(p, episodeId));
+      return page ? [{ id: c.id, at: c.at, who: c.authorId, text: c.text, where: page.title, href: { pathname: "/pages", query: { page: page.id }, hash: `comment-${c.parentId ?? c.id}` } }] : [];
+    }),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <section className="panel">
       <h2>Activity</h2>
-      <p>Messages for you, and comments on work.</p>
+      <p>Messages for you, comments on work, and comments on pages that name you or answer you.</p>
       <ul className="rows">{feed.map((f) => <li key={f.id}><div><b>{personName(f.who)}</b> in <Link href={f.href}>{f.where}</Link><Text text={f.text} /></div><When at={f.at} /></li>)}</ul>
       {feed.length ? null : <p className="empty">Nothing yet.</p>}
     </section>

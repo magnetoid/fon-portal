@@ -2,12 +2,12 @@
 
 /** Keeps the calendar, pages and chat in this browser only. The database will replace this file. */
 import { createSavedState } from "./saved-state";
-import { SAMPLE_SHARED, toggleReaction, type Shared } from "./shared";
+import { addPageComment, resolvePageComment, SAMPLE_SHARED, toggleReaction, type Page, type Shared } from "./shared";
 import { CURRENT_PERSON_ID } from "./work";
 
 const isShared = (saved: unknown) => {
   const s = saved as Shared | null;
-  return !!s?.read && !!s.drafts && [s.dates, s.pages, s.rooms, s.messages].every(Array.isArray);
+  return !!s?.read && !!s.drafts && (!s.comments || Array.isArray(s.comments)) && [s.dates, s.pages, s.rooms, s.messages].every(Array.isArray);
 };
 const store = createSavedState<Shared>("fon-shared-v1", SAMPLE_SHARED, isShared);
 const update = (change: Partial<Shared>) => store.set({ ...store.get(), ...change });
@@ -22,6 +22,21 @@ export function saveShared<K extends Lists>(list: K, record: Shared[K][number]) 
   update({ [list]: all.some((r) => r.id === record.id) ? all.map((r) => (r.id === record.id ? record : r)) : [...all, record] } as Partial<Shared>);
 }
 export const removeShared = (list: Lists, id: string) => update({ [list]: (store.get()[list] as { id: string }[]).filter((r) => r.id !== id) } as Partial<Shared>);
+
+/** Deletes a page together with its comments. */
+export function removePage(id: string) {
+  removeShared("pages", id);
+  update({ comments: (store.get().comments ?? []).filter((c) => c.pageId !== id) });
+}
+/** Returns the reason when nothing was posted. */
+export function postPageComment(page: Page, input: Parameters<typeof addPageComment>[2], draftKey: string): string {
+  const next = addPageComment(store.get().comments ?? [], page, input, crypto.randomUUID(), CURRENT_PERSON_ID, new Date().toISOString());
+  if (typeof next === "string") return next;
+  const { [draftKey]: _sent, ...drafts } = store.get().drafts;
+  update({ comments: next, drafts });
+  return "";
+}
+export const resolveComment = (id: string, done: boolean) => update({ comments: resolvePageComment(store.get().comments ?? [], id, done, CURRENT_PERSON_ID, new Date().toISOString()) });
 
 /** Drafts are kept per room, and per thread inside a room. */
 export const saveDraft = (key: string, text: string) => update({ drafts: { ...store.get().drafts, [key]: text } });

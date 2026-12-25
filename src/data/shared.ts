@@ -56,6 +56,44 @@ export const PAGE_TEMPLATES: { id: string; name: string; blocks: [BlockType, str
   { id: "meeting", name: "Meeting notes", blocks: [["heading", "Decisions"], ["bullet", ""], ["heading", "Next steps"], ["todo", ""]] },
 ];
 
+/* ---------- Comments on pages ---------- */
+
+/** `blockId` ties a thread to one part of the page, or null for the whole page. `quote` is what that part said then. Replies keep only `parentId`. */
+export type PageComment = { id: string; pageId: string; blockId: string | null; quote: string; authorId: string; text: string; at: string; parentId: string | null; resolved: { by: string; at: string } | null };
+export type Thread = { root: PageComment; replies: PageComment[]; /** What it is about, as the page says it now. */ about: string; gone: boolean };
+
+export const blockLabel = (b: Block) => {
+  const text = [b.text, ...(b.rows ?? []).flat()].join(" ").replace(/\s+/g, " ").trim() || BLOCKS.find((x) => x.id === b.type)!.label;
+  return text.length > 70 ? `${text.slice(0, 69).trimEnd()}…` : text;
+};
+/** A comment for a part of the page, or a reply when `parentId` is given. A reply opens a resolved thread again. */
+export function addPageComment(all: PageComment[], page: Page, input: { blockId: string | null; parentId: string | null; text: string }, id: string, by: string, at: string): PageComment[] | string {
+  const text = input.text.trim();
+  if (!text) return "Write something first.";
+  if (input.parentId) {
+    const root = all.find((c) => c.id === input.parentId && !c.parentId && c.pageId === page.id);
+    if (!root) return "This comment is not here any more.";
+    return [...all.map((c) => (c === root ? { ...c, resolved: null } : c)), { id, pageId: page.id, blockId: null, quote: "", authorId: by, text, at, parentId: root.id, resolved: null }];
+  }
+  const block = page.blocks.find((b) => b.id === input.blockId);
+  if (input.blockId && !block) return "This part of the page was deleted.";
+  return [...all, { id, pageId: page.id, blockId: block?.id ?? null, quote: block ? blockLabel(block) : "", authorId: by, text, at, parentId: null, resolved: null }];
+}
+export const resolvePageComment = (all: PageComment[], id: string, done: boolean, by: string, at: string) => all.map((c) => (c.id === id && !c.parentId ? { ...c, resolved: done ? { by, at } : null } : c));
+/** In the order of the page: the whole page first, then part by part, then what was about a deleted part. */
+export function threadsOf(all: PageComment[], page: Page): Thread[] {
+  const place = (c: PageComment) => { const i = page.blocks.findIndex((b) => b.id === c.blockId); return !c.blockId ? -1 : i < 0 ? page.blocks.length : i; };
+  return all.filter((c) => c.pageId === page.id && !c.parentId).toSorted((a, b) => place(a) - place(b) || a.at.localeCompare(b.at)).map((root) => {
+    const block = page.blocks.find((b) => b.id === root.blockId);
+    return { root, replies: all.filter((c) => c.parentId === root.id).toSorted((a, b) => a.at.localeCompare(b.at)), about: block ? blockLabel(block) : root.quote || "The whole page", gone: !!root.blockId && !block };
+  });
+}
+/** Comments of others that name this person, or that answer a thread this person wrote in. */
+export const commentsFor = (all: PageComment[], personId: string) => {
+  const mine = new Set(all.filter((c) => c.authorId === personId).map((c) => c.parentId ?? c.id));
+  return all.filter((c) => c.authorId !== personId && (mentions(c.text, personId) || (!!c.parentId && mine.has(c.parentId))));
+};
+
 /* ---------- Chat ---------- */
 
 export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string };
@@ -101,7 +139,7 @@ export function openMention(text: string) {
 
 const message = (id: string, roomId: string, authorId: string, at: string, text: string, parentId: string | null = null): ChatMessage => ({ id, roomId, authorId, at, text, parentId, reactions: {} });
 const block = (id: string, type: BlockType, text: string, done = false): Block => ({ id, type, text, ...(type === "todo" ? { done } : {}) });
-export type Shared = { dates: CalendarDate[]; pages: Page[]; rooms: Room[]; messages: ChatMessage[]; read: Record<string, string>; drafts: Record<string, string> };
+export type Shared = { dates: CalendarDate[]; pages: Page[]; rooms: Room[]; messages: ChatMessage[]; read: Record<string, string>; drafts: Record<string, string>; /** Missing in what a browser saved before comments existed. */ comments?: PageComment[] };
 export const SAMPLE_SHARED: Shared = {
   dates: [{ id: "d1", kind: "milestone", title: "Announcement goes live", scope: "s2-demo", date: "2026-12-29" }],
   pages: [
@@ -129,4 +167,8 @@ export const SAMPLE_SHARED: Shared = {
   ],
   read: { production: "2026-12-22T11:00:00.000Z" },
   drafts: {},
+  comments: [
+    { id: "pc1", pageId: "p-handover", blockId: "b3", quote: "Check radios and spare batteries", authorId: "production-lead", text: "@Creative lead how many radios does the photo team need?", at: "2026-12-23T09:10:00.000Z", parentId: null, resolved: null },
+    { id: "pc2", pageId: "p-guide", blockId: "b2", quote: "Bring something small that no longer works. We will find a use for it.", authorId: "marketing-lead", text: "Can we say how small? People will ask.", at: "2026-12-22T11:30:00.000Z", parentId: null, resolved: null },
+  ],
 };

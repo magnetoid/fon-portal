@@ -343,7 +343,7 @@
 .paper-title, .blocks, .add-block, .paper-foot { max-width: 740px; margin-inline: auto; }
 .work .paper-title input { width: 100%; padding: 6px 8px; border-color: transparent; font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
 .blocks { margin-top: 14px; }
-.line { position: relative; display: flex; align-items: flex-start; gap: 8px; padding-right: 76px; }
+.line { position: relative; display: flex; align-items: flex-start; gap: 8px; padding-right: 116px; }
 .line > .mark { padding: 8px 2px 0 6px; line-height: 1.5; }
 .line > input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 11px 0 0 3px; accent-color: var(--brand); }
 .line > hr, .line > .table-block, .line > .linked-block { flex: 1; min-width: 0; margin-block: 14px; }
@@ -356,6 +356,19 @@
 .line:hover .block-tools, .line:focus-within .block-tools { opacity: 1; }
 .block-tools button { width: 24px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-soft); }
 .block-tools button:hover:enabled { background: #eae8ec; }
+.line.has-comments .block-tools { opacity: 1; }
+.line.has-comments { box-shadow: inset 3px 0 var(--brand); }
+.block-tools .comment-tool { width: auto; min-width: 28px; padding: 0 4px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.page-comments { max-width: 740px; margin: 34px auto 0; padding-top: 22px; border-top: 1px solid var(--line); }
+.page-comments h2 { margin-bottom: 14px; }
+.page-comments .thread { margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; scroll-margin-top: 90px; }
+.page-comments .thread:target { border-color: var(--brand); }
+.page-comments .thread > header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.page-comments .thread > header > :first-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.page-comments .comments li + li { padding-left: 14px; border-left: 2px solid var(--line); }
+.page-comments form { margin-top: 12px; display: grid; justify-items: start; gap: 8px; }
+.page-comments .writer { width: 100%; }
+.page-comments textarea { width: 100%; }
 .block-tools button:disabled { opacity: .35; cursor: default; }
 @media (hover: none) { .block-tools { opacity: 1; } }
 .table-block { overflow-x: auto; }
@@ -713,6 +726,12 @@ button.run-item:hover { border-color: currentColor; }
 
 /* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 @media (max-width: 640px) {
+  /* The tools of a line sit below it, and only while it is being edited. A divider has nothing to tap, so it keeps them. */
+  .line { flex-wrap: wrap; padding-right: 0; }
+  .line .block-tools { position: static; display: none; flex-basis: 100%; justify-content: flex-end; opacity: 1; }
+  .line:is(:focus-within, .has-comments, .line-divider) .block-tools { display: flex; }
+  .line.has-comments:not(:focus-within, .line-divider) .block-tools > :not(.comment-tool) { display: none; }
+  .block-tools button, .block-tools .comment-tool { min-width: 40px; height: 38px; font-size: 15px; }
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }
   .side-menu nav { flex-direction: row; gap: 0; }
   .side-menu .menu-support { margin: 0; padding: 0; }

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { MODULE_NAMES } from "@/data/settings";
-import { blockMenu, findPages, isWritten, linkKind, moveBlock, newBlock, nextType, PAGE_TEMPLATES, type Block, type BlockType, type Page } from "@/data/shared";
-import { removeShared, saveShared, useShared } from "@/data/shared-store";
+import { blockMenu, findPages, isWritten, linkKind, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
+import { removePage, saveShared, useShared } from "@/data/shared-store";
 import { useScopes } from "@/data/setup-store";
 import { formatDate, safeLink, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
@@ -14,6 +14,7 @@ import { useMedia } from "@/data/media-store";
 import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
 import { InlineText, SelectField, TextField } from "../work/fields";
+import { PageComments, type About } from "./page-comments";
 import { usePickList } from "./pick-list";
 import { SharedNote } from "./sample-shared";
 
@@ -70,6 +71,9 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
   const today = useToday();
   const root = useRef<HTMLDivElement>(null);
   const focusNext = useRef("");
+  const [about, setAbout] = useState<About>({ blockId: null, ask: 0 });
+  const threads = threadsOf(useShared().comments ?? [], page);
+  const openOn = (id: string) => threads.filter((t) => t.root.blockId === id && !t.root.resolved).length;
   const [removed, setRemoved] = useState<{ block: Block; index: number } | null>(null);
   const save = (change: Partial<Page>) => saveShared("pages", { ...page, ...change, updatedAt: new Date().toISOString() });
   const setBlocks = (blocks: Block[]) => save({ blocks });
@@ -111,16 +115,17 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
         <SelectField label="Module" value={page.module} empty="None" options={modules} onChange={(module) => save({ module })} />
         <span className="inline-actions">
           <button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button>
-          <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}”?`)) { removeShared("pages", page.id); onDeleted(); } }}>Delete page</button>
+          <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments?`)) { removePage(page.id); onDeleted(); } }}>Delete page</button>
         </span>
       </header>
       <h1 className="sr-only">{page.title}</h1>
       <div className="paper-title"><InlineText label="Page title" required value={page.title} onSave={(title) => save({ title })} /></div>
       <div className="blocks">
         {page.blocks.map((block, i) => (
-          <div key={block.id} data-block={block.id} className={`line line-${block.type}`}>
+          <div key={block.id} data-block={block.id} className={`line line-${block.type}${openOn(block.id) ? " has-comments" : ""}`}>
             <BlockEditor scope={page.scope} block={block} first={i === 0} onChange={(patch) => change(block.id, patch)} onEnter={() => insert(i, nextType(block.type))} onTurn={(type) => turnInto(i, type)} onEmptyDelete={() => (block.type === "text" ? page.blocks.length > 1 && remove(i) : turnInto(i, "text"))} />
-            <span className="block-tools">
+            <span className="block-tools" onMouseDown={(e) => e.preventDefault() /* the line keeps the focus, so its tools stay */}>
+              <button type="button" className="comment-tool" aria-label={openOn(block.id) ? `Comment, ${openOn(block.id)} open` : "Comment"} onClick={() => setAbout((x) => ({ blockId: block.id, ask: x.ask + 1 }))}>💬{openOn(block.id) || ""}</button>
               <button type="button" aria-label="Move up" disabled={!i} onClick={() => setBlocks(moveBlock(page.blocks, block.id, -1))}>↑</button>
               <button type="button" aria-label="Move down" disabled={i === page.blocks.length - 1} onClick={() => setBlocks(moveBlock(page.blocks, block.id, 1))}>↓</button>
               <button type="button" aria-label="Delete block" onClick={() => remove(i)}>×</button>
@@ -131,6 +136,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
       <button type="button" className="text-button add-block" onClick={() => insert(page.blocks.length - 1, "text")}>Add a line</button>
       {removed ? <p role="status" className="save-bar"><b>Block deleted.</b><button type="button" className="button button-small" onClick={() => { setBlocks(page.blocks.toSpliced(removed.index, 0, removed.block)); setRemoved(null); }}>Undo</button></p> : null}
       <p className="quiet paper-foot">Last changed {today ? formatDate(page.updatedAt.slice(0, 10), today) : ""}. Type / at the start of an empty line for more.</p>
+      <PageComments page={page} threads={threads} about={about} onAbout={(blockId) => setAbout({ blockId, ask: 0 })} />
       <PrintCopy page={page} place={scopeLabel(scopes, page.scope)} />
     </article>
   );
