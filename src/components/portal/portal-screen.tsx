@@ -29,6 +29,7 @@ import { FormModal } from "../settings/form-modal";
 import { DateField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 import { useGuest } from "./guest";
+import { TabRow } from "../tab-row";
 
 type Data = ReturnType<typeof usePortalData>;
 type Confirm = (key: string) => string;
@@ -66,7 +67,7 @@ export function PortalScreen() {
   const view = invitation ? null : portalView(d, id, guest.id, today, now ? new Date(now).toISOString() : "");
   return (
     <div className="work portal">
-      {active.length > 1 ? <nav className="setup-nav people-nav" aria-label="My events">{active.map((p) => <Link key={p.id} href={portalHref(p.id)} aria-current={p.id === view?.id ? "page" : undefined} onClick={() => setRoleId(p.role)}>{p.episode} · {roleLabel(p.role)}{p.title === guest.name || active.filter((x) => x.episode === p.episode && x.role === p.role).length < 2 ? "" : ` · ${p.title}`}</Link>)}</nav> : null}
+      {active.length > 1 ? <TabRow className="people-nav" label="My events">{active.map((p) => <Link key={p.id} href={portalHref(p.id)} aria-current={p.id === view?.id ? "page" : undefined} onClick={() => setRoleId(p.role)}>{p.episode} · {roleLabel(p.role)}{p.title === guest.name || active.filter((x) => x.episode === p.episode && x.role === p.role).length < 2 ? "" : ` · ${p.title}`}</Link>)}</TabRow> : null}
       {waiting.map((p) => <Invitation key={p.id} d={d} place={p} n={p.id === asked && query.has("invitation") ? Number(query.get("invitation")) : p.n} today={today} />)}
       {view ? <PortalPage key={view.id} d={d} view={view} contactId={guest.id} today={today} />
         : asked && !invitation ? <div className="notice"><h1>You do not have access to this</h1><p>It does not exist, or it is not yours. Ask your FoN contact if you expected to see it.</p><Link href="/portal" className="button">My portal</Link></div>

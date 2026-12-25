@@ -18,6 +18,7 @@ import { ArtistPreview } from "./artist-preview";
 import { BookingForm } from "./booking-form";
 import { OfferPanel } from "./offer-panel";
 import { Area, ArtistsPage, BookingBadge, bookingHref, useArtistData } from "./parts";
+import { TabRow } from "../tab-row";
 
 export function BookingsScreen() {
   const { roleId, episodeId } = useWorkspace();
@@ -112,7 +113,7 @@ function BookingView({ b, tab: asked, s, cases, today }: { b: Booking; tab: stri
           </dl>
         ) : null}
       </section>
-      <nav className="setup-nav" aria-label="Booking">{TABS.map((t) => <Link key={t.id} href={bookingHref(b.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      <TabRow label="Booking">{TABS.map((t) => <Link key={t.id} href={bookingHref(b.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       {tab === "offer" ? (mayOffer ? <OfferPanel b={b} status={status} canEdit={may("Offers", b.scope, "edit")} money={money} /> : <p className="panel">Your role cannot see offers here.</p>)
         : tab === "day" ? <ShowDay b={b} c={c} canEdit={may("Advancing", b.scope, "edit") && !b.ended} />
         : tab === "history" ? <Notes b={b} canEdit={canEdit} />

@@ -18,6 +18,7 @@ import { useWorkspace } from "../workspace";
 import { HoursForm } from "./hours-form";
 import { HiringView, NewRoleButton } from "./hiring";
 import { PeoplePage } from "./parts";
+import { TabRow } from "../tab-row";
 
 const TABS = [{ id: "roster", label: "Roster" }, { id: "coverage", label: "Coverage" }, { id: "hours", label: "Hours" }, { id: "contacts", label: "Contacts" }, { id: "hiring", label: "Hiring" }];
 const clock = (local: string) => local.slice(11);
@@ -34,7 +35,7 @@ export function CrewScreen() {
   const props = { h, cases, shifts };
   return (
     <PeoplePage title="Crew & freelancers" note="Open roles, people on shift and their hours." needs="Crew & freelancers" action={<NewRoleButton />}>
-      <nav className="setup-nav crew-nav" aria-label="Crew">{TABS.map((t) => <Link key={t.id} href={`/crew?view=${t.id}`} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      <TabRow className="crew-nav" label="Crew">{TABS.map((t) => <Link key={t.id} href={`/crew?view=${t.id}`} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       {tab === "roster" ? <Roster {...props} /> : tab === "coverage" ? <Coverage {...props} /> : tab === "hours" ? <HoursView {...props} /> : tab === "contacts" ? <Contacts h={h} cases={cases} /> : <HiringView roleParam={params.get("role") ?? ""} applicationParam={params.get("application") ?? ""} />}
     </PeoplePage>
   );

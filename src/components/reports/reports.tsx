@@ -18,6 +18,7 @@ import { REPORTING, sourceNames, useFigures, ValueCell, Waiting } from "./parts"
 import { ReportView } from "./report-view";
 import { Saved } from "./saved";
 import { Sources } from "./sources";
+import { TabRow } from "../tab-row";
 
 const VIEWS = [["overview", "Overview"], ["report", "Figures"], ["differences", "Differences"], ["saved", "Saved reports"], ["definitions", "What figures mean"], ["sources", "Sources"]] as const;
 
@@ -47,7 +48,7 @@ export function ReportsScreen() {
       {x.picker}
       {x.episode ? (
         <>
-          <nav className="setup-nav report-nav" aria-label="Reports">{VIEWS.map(([id, label]) => <Link key={id} href={`/reports?view=${id}&episode=${x.scope}`} aria-current={view === id ? "page" : undefined}>{label}{id === "differences" && fresh ? ` (${fresh})` : ""}</Link>)}</nav>
+          <TabRow className="report-nav" label="Reports">{VIEWS.map(([id, label]) => <Link key={id} href={`/reports?view=${id}&episode=${x.scope}`} aria-current={view === id ? "page" : undefined}>{label}{id === "differences" && fresh ? ` (${fresh})` : ""}</Link>)}</TabRow>
           <div key={x.scope} className="report-body">
             {!x.d.today ? <Waiting /> : view === "report" ? <ReportView key={report} x={x} report={report} metricId={params.get("metric") ?? ""} /> : view === "differences" ? <Differences x={x} /> : view === "saved" ? <Saved x={x} /> : view === "definitions" ? <Definitions x={x} /> : view === "sources" ? <Sources x={x} /> : <Overview x={x} fresh={fresh} />}
           </div>

@@ -14,6 +14,7 @@ import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { recordHref } from "../work/work-record";
 import { usePickList } from "./pick-list";
 import { SharedNote } from "./sample-shared";
+import { TabRow } from "../tab-row";
 
 const TABS = [{ id: "chat", label: "Chat" }, { id: "email", label: "Email" }, { id: "activity", label: "Activity" }];
 const roomHref = (room: string, thread?: string) => ({ pathname: "/chat", query: { room, ...(thread ? { thread } : {}) } });
@@ -24,7 +25,7 @@ export function ChatScreen() {
   return (
     <div className="work">
       <h1 className="sr-only">Chat</h1>
-      <nav className="setup-nav chat-tabs" aria-label="Chat views">{TABS.map((t) => <Link key={t.id} href={{ pathname: "/chat", query: { tab: t.id } }} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      <TabRow className="chat-tabs" label="Chat views">{TABS.map((t) => <Link key={t.id} href={{ pathname: "/chat", query: { tab: t.id } }} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       {tab === "chat" ? <Rooms askedRoom={params.get("room")} threadId={params.get("thread")} /> : tab === "activity" ? <Activity /> : (
         <section className="panel"><h2>No mailbox is connected</h2><p>Outside email will appear here once Gmail is connected. Until then, automatic messages can be tried in <Link href="/settings?view=emails">Lifecycle emails</Link>.</p></section>
       )}

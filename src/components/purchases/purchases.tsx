@@ -21,6 +21,7 @@ import { dateText, FileLink, Problem, PurchaseBadge, purchaseHref, PurchasesPage
 import { PurchaseForm } from "./purchase-form";
 import { QuotesPanel } from "./quotes";
 import { SupplierPreview } from "./supplier-preview";
+import { TabRow } from "../tab-row";
 
 const DONE = ["complete", "closed"];
 
@@ -106,7 +107,7 @@ function PurchaseView({ s, p, tab: asked }: { s: Purchasing; p: Purchase; tab: s
         {p.closed ? <p className="returned stacked"><b>Closed:</b> {p.closed}</p> : null}
         {p.state === "returned" ? <p className="returned stacked"><b>Returned:</b> {p.note}</p> : null}
       </section>
-      <nav className="setup-nav" aria-label="Purchase">{TABS.map((t) => <Link key={t.id} href={purchaseHref(p.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      <TabRow label="Purchase">{TABS.map((t) => <Link key={t.id} href={purchaseHref(p.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       {tab === "quotes" ? <QuotesPanel s={s} p={p} today={today} canEdit={canEdit} money={money} />
         : tab === "orders" ? <OrdersPanel s={s} p={p} canEdit={may("Purchases", p.scope, "edit")} money={money} />
         : tab === "supplier" ? <SupplierPreview s={s} p={p} today={today} canEdit={may("Purchases", p.scope, "edit")} money={money} />

@@ -17,6 +17,7 @@ import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { OutsidePreview } from "./outside-preview";
 import { caseHref, DueText, Progress, StateBadge, When } from "./parts";
+import { TabRow } from "../tab-row";
 
 const TABS = [{ id: "items", label: "Items" }, { id: "talk", label: "Messages & notes" }, { id: "documents", label: "Documents" }, { id: "history", label: "History" }, { id: "outside", label: "What they see" }];
 type Run = (change: (c: Case, act: Act) => Result) => string;
@@ -43,7 +44,7 @@ export function CaseView({ c, tab: asked, canEdit }: { c: Case; tab: string; can
       </div>
       {canEdit ? null : <p className="panel">Your role can read this case, but not change it.</p>}
       <Now c={c} booking={booking} deal={deal} run={run} canEdit={canEdit} />
-      <nav className="setup-nav" aria-label="Case">{TABS.map((t) => <Link key={t.id} href={caseHref(c.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</nav>
+      <TabRow label="Case">{TABS.map((t) => <Link key={t.id} href={caseHref(c.id, t.id)} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       <fieldset className="plain" disabled={!canEdit}>
         {tab === "items" ? <Items c={c} run={run} canEdit={canEdit} /> : tab === "talk" ? <Talk c={c} run={run} /> : tab === "documents" ? <Documents c={c} run={run} /> : tab === "history" ? <History c={c} /> : <OutsidePreview c={c} />}
       </fieldset>

@@ -19,6 +19,7 @@ import { useWorkspace } from "../workspace";
 import { TestTable } from "./tests";
 import { Training } from "./training";
 import { WorkTab } from "./work";
+import { TabRow } from "../tab-row";
 
 const COLOUR: Record<Stage, string> = { none: "", paused: "blocked", preview: "review", working: "done" };
 const TABS = [["", "Overview"], ["work", "Work"], ["tests", "Tests"], ["versions", "Versions"], ["train", "Train"]] as const;
@@ -51,7 +52,7 @@ export function AiTeam() {
           </aside>
           <div>
             <header className="ai-head"><div><h2>{role.id}</h2><p>{role.does}.</p></div><Badge colour={COLOUR[stageOf(s, aiKey(role.id, scope))]}>{STAGE_LABEL[stageOf(s, aiKey(role.id, scope))]}</Badge></header>
-            <nav className="setup-nav" aria-label={role.id}>{TABS.filter(([id]) => id !== "train" || may("AI employees", scope, "edit")).map(([id, label]) => <Link key={id} href={aiHref(role.id, scope, id)} aria-current={tab === id ? "page" : undefined}>{label}</Link>)}</nav>
+            <TabRow label={role.id}>{TABS.filter(([id]) => id !== "train" || may("AI employees", scope, "edit")).map(([id, label]) => <Link key={id} href={aiHref(role.id, scope, id)} aria-current={tab === id ? "page" : undefined}>{label}</Link>)}</TabRow>
             <div key={`${role.id}|${scope}`} className="ai-body">
               {tab === "work" ? <WorkTab roleId={role.id} scope={scope} known={known} />
                 : tab === "tests" ? <section className="panel" aria-label="Tests"><h2>Tests</h2><TestTable roleId={role.id} scope={scope} known={known} canEdit={may("AI employees", scope, "edit")} /></section>

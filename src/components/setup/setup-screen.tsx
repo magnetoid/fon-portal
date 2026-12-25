@@ -13,6 +13,7 @@ import { BudgetView, IdeaView } from "./planner";
 import { ResponsibilitiesView } from "./responsibilities-view";
 import { ScopeView } from "./scope-view";
 import { TasksView } from "./tasks-view";
+import { TabRow } from "../tab-row";
 
 const VIEWS = [
   { id: "overview", label: "Overview", title: "Setup", View: Overview },
@@ -34,9 +35,9 @@ export function SetupScreen() {
   const { episode, active, choose } = useEpisode();
   return (
     <div className="work setup">
-      <nav className="setup-nav" aria-label="Setup">
+      <TabRow label="Setup">
         {VIEWS.map((v) => <Link key={v.id} href={setupHref(v.id)} aria-current={v.id === id ? "page" : undefined}>{v.label}</Link>)}
-      </nav>
+      </TabRow>
       <div className="page-heading">
         <div><h1>{title ?? label}</h1>{perEpisode ? <p>{episode.name} · {episode.code}</p> : null}</div>
         {perEpisode ? <SelectField label="Episode" value={episode.id} options={active.map((e) => ({ id: e.id, label: e.name }))} onChange={choose} /> : null}

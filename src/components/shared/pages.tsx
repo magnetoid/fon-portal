@@ -57,7 +57,7 @@ export function PagesScreen() {
           </div>
         </aside>
         {page ? <Editor key={page.id} page={page} onDeleted={() => router.push("/pages")} /> : (
-          <section className="panel"><h2>{asked ? "This page is not available" : "Choose a page"}</h2><p>{asked ? "It may have been deleted, or the link belongs to another browser." : "Or start a new one on the left."}</p></section>
+          <section className="panel"><h2>{asked ? "This page is not available" : "Choose a page"}</h2><p>{asked ? "It may have been deleted, or the link belongs to another browser." : "Or start a new one from the list of pages."}</p></section>
         )}
       </div>
       <SharedNote>Sample pages, saved in this browser only.</SharedNote>

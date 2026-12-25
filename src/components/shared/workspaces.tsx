@@ -14,6 +14,7 @@ import { useToday, useWork } from "@/data/work-store";
 import { useWorkspace } from "../workspace";
 import { StatusBadge } from "../work/fields";
 import { Due } from "../work/views";
+import { TabRow } from "../tab-row";
 
 const moduleHref = (module: string) => ({ pathname: "/workspaces", query: { module } });
 const FILTERS = ["All", "Festivals", "Other episodes"];
@@ -82,10 +83,10 @@ function ModuleView({ module, modules, functions }: { module: string; modules: s
   const tasks = filterWork(work, { type: "task", episodeId, scopes, department, sort: "due-first" }).filter((t) => t.status !== "done");
   return (
     <div className="work setup">
-      <nav className="setup-nav" aria-label="Modules">
+      <TabRow label="Modules">
         <Link href="/workspaces">All workspaces</Link>
         {modules.map((m) => <Link key={m} href={moduleHref(m)} aria-current={m === module ? "page" : undefined}>{m}</Link>)}
-      </nav>
+      </TabRow>
       <h1>{module}</h1>
       <section className="panel">
         <h2>Tools</h2>

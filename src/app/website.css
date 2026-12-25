@@ -127,6 +127,7 @@
   .site-squad { gap: 10px; }
   .site-times li { grid-template-columns: 1fr auto; gap: 2px 12px; }
   .site-times b { grid-column: 1 / -1; font-size: 14px; }
+  :where(.site-body :is(p, li) > a) { padding-block: 9px; }
   .site-foot { padding-inline: 16px; }
   .site-foot nav { margin-left: 0; }
   .site-chat { right: 16px; bottom: 14px; }
