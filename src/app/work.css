@@ -404,7 +404,7 @@
 }
 
 @media print {
-  body:has(.print-copy) :is(.side-menu, .top-bar, .assistant, .page-heading, .sample-note, .notebook > aside, .paper > :not(.print-copy)) { display: none; }
+  body:has(.print-copy) :is(.side-menu, .top-bar, .assistant, .assistant-panel, .page-heading, .sample-note, .notebook > aside, .paper > :not(.print-copy)) { display: none; }
   body:has(.print-copy) :is(.main, .page, .paper) { margin: 0; padding: 0; border: 0; }
   .notebook { display: block; }
   .print-copy { display: block; font-size: 11pt; line-height: 1.5; }
@@ -631,6 +631,39 @@ button.run-item:hover { border-color: currentColor; }
 .work-table td > .badge + small { margin-top: 6px; }
 .guest-picker select { width: 230px; }
 
+/* Assistant: beside the page on a wide screen, over it on a phone. */
+.assistant-panel { position: fixed; right: 22px; bottom: 68px; z-index: 2; display: flex; flex-direction: column; gap: 12px; width: 380px; max-height: min(680px, calc(100dvh - 90px)); padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 12px 38px rgb(0 0 0 / .16); }
+.assistant-panel > header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.assistant-panel h2 { font-size: 20px; }
+.assistant-panel > .quiet { font-size: 11.5px; }
+.assistant-talk { position: relative; flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
+.assistant-start { display: grid; gap: 9px; padding: 13px; border-radius: 9px; background: #f4f3ee; line-height: 1.45; }
+.assistant-lines { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.studio > .assistant-lines { margin: 14px 0; }
+.assistant-lines > li { display: grid; justify-items: start; gap: 8px; max-width: 94%; padding: 11px 13px; border-radius: 10px; background: #f6f5f8; line-height: 1.45; overflow-wrap: anywhere; }
+.assistant-lines > li.own { justify-self: end; background: var(--brand-tint); }
+.assistant-lines ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.assistant-lines small { display: block; color: var(--ink-soft); font-size: 11.5px; }
+.assistant-lines .proposal, .ask-box { display: grid; gap: 10px; width: 100%; }
+.assistant-lines .proposal { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.assistant-lines .proposal .terms { margin: 0; }
+.ask-box { padding: 11px; border: 1px solid var(--line); border-radius: 12px; }
+.ask-box textarea { width: 100%; padding: 4px; border: 0; resize: vertical; line-height: 1.45; }
+.ask-box-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.ask-box-row > .field { flex: 1 1 120px; }
+.ask-box-row > .button-primary { margin-left: auto; }
+.ask-box-note:empty { display: none; }
+.ask-box-note { order: 1; flex: 1 1 100%; color: var(--ink-soft); font-size: 11.5px; }
+.ask-box-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.ask-box-files li { display: flex; gap: 8px; padding: 6px 9px; border-radius: 6px; background: #f4f3f6; }
+.studio-outputs { margin-top: 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; }
+.studio-outputs summary { font-weight: 600; cursor: pointer; }
+.studio-outputs .field { flex: none; width: 90px; }
+.rows.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.rows.compare > li { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 9px; }
+.rows.compare .thumb { width: 100%; }
+@media (min-width: 1500px) { body:has(.assistant-panel) .page { margin-right: 400px; } }
+
 /* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 @media (max-width: 640px) {
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }
@@ -647,6 +680,8 @@ button.run-item:hover { border-color: currentColor; }
   .search-button { flex: none; }
   .search-dialog { width: calc(100vw - 24px); margin-top: 12px; }
   .assistant { right: 12px; bottom: 70px; padding: 11px; font-size: 0; }
+  .assistant-panel { inset: 8px 8px 70px; z-index: 3; width: auto; max-height: none; }
+  body:has(.assistant-panel) .assistant { display: none; }
   /* A phone zooms in when a focused field has smaller text. */
   input, select, textarea, .top-bar select { font-size: 16px; }
   .page { padding: 22px 16px 140px; }

@@ -11,7 +11,7 @@ import { SAMPLE_SETTINGS } from "./settings";
 const scope = "s2-e03";
 const zone = "Europe/Lisbon";
 const today = "2026-12-22";
-const day = (d: number, by = "marketing-lead", hour = 10): Act => ({ by, at: `2026-12-${d}T${String(hour).padStart(2, "0")}:00:00.000Z` });
+const day = (d: number, by = "marketing-lead", hour = 10): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00.000Z` });
 const NOBODY = { bookings: [], cases: [] };
 /** Builds a state step by step, and stops when a rule refuses the sample. */
 function builder<T extends object>(start: T) {

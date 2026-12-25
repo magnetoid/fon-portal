@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { Icon } from "./icon";
+import { Assistant } from "./assistant/launcher";
 import { SideMenu } from "./side-menu";
 import { StaffOnly } from "./staff-only";
 import { TopBar } from "./top-bar";
@@ -19,7 +19,7 @@ export function Frame({ children }: { children: ReactNode }) {
         <TopBar />
         <main id="content" tabIndex={-1} className="page"><StaffOnly>{children}</StaffOnly></main>
       </div>
-      <button type="button" className="assistant" disabled title="Not built yet"><Icon name="brain" size={18} />Assistant</button>
+      <Assistant />
     </>
   );
 }

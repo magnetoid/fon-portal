@@ -6,7 +6,7 @@ import { SAMPLE_MEDIA } from "./media-sample";
 function sample(): Creative {
   let s = EMPTY_CREATIVE;
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "creative-lead"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "creative-lead"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const scope = "s2-e03";
   const idea = (stepId: StepId, title: string, text: string, d: number, assetId = "") => ok(saveIdea(s, { id: "", scope, stepId, title, text, link: "", assetId }, day(d)));
   idea("name", "The Night Workshop", "A place where strange things are repaired after dark.", 3);

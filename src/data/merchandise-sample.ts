@@ -5,7 +5,7 @@ import { addHold, emptyProduct, EMPTY_MERCHANDISE, importTill, planTransfer, rec
 function sample(): Merchandise {
   let s = EMPTY_MERCHANDISE;
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "commercial-lead"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "commercial-lead"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const today = "2026-12-22";
   const scope = "s2-e03";
   const variant = (sku: string, size: string, colour: string, barcode = "") => ({ id: "", sku, size, colour, barcode });

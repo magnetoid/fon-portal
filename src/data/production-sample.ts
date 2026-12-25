@@ -12,7 +12,7 @@ function sample(): Production {
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
   const scope = "s2-e03";
   const today = "2026-12-18";
-  const day = (d: number, by = "production-lead", hour = "10"): Act => ({ by, at: `2026-12-${d}T${hour}:00:00.000Z` });
+  const day = (d: number, by = "production-lead", hour = "10"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T${hour}:00:00.000Z` });
   const block = (kind: Block["kind"], stage: string, title: string, start: string, end = start, ownerId = "production-lead", id = "") => ok(saveBlock(s, { id, scope, kind, stage, title, start, end, zone: "Europe/Lisbon", ownerId, equipment: "" }));
   block("build", "Main stage", "Main stage build", "2027-03-12T08:00", "2027-03-12T16:00");
   block("doors", "", "Doors open", "2027-03-13T17:30");

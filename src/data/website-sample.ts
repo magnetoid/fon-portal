@@ -7,7 +7,7 @@ import { addEvent, addPost, addRecording, checkRecording, EMPTY_WEBSITE, emptyEv
 function sample(): Website {
   let s: Website = { ...EMPTY_WEBSITE, pages: PAGES.map(([id]) => ({ id, scope: "company", ownerId: "marketing-lead", draft: emptyPage(), releases: [], live: null, log: [] })) };
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "marketing-lead"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "marketing-lead"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const around: Around = { media: SAMPLE_MEDIA, press: SAMPLE_PRESS, names: { bookings: [], cases: [] }, today: "2026-12-22" };
   const page = (id: string, change: Partial<PageContent>) => { ok(saveDraft(s, "pages", id, { ...emptyPage(), ...change }, day(10))); ok(publish(s, "pages", id, "", around, day(11))); };
   page("home", { kicker: "Freaks of Nature", title: "Come as you are.", text: "Electronic music, art and a street full of friendly faces. We move from one city to the next and build a small world in each.", picture: { assetId: "a4", pin: null }, alt: "A crowd under pink light" });

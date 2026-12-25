@@ -373,6 +373,14 @@ export function artistSteps(s: Artists, cases: Case[], today: string, personId: 
     return [...(what ? [step(b, what)] : []), ...(c && !c.outcome && sheetState(b, c) === "old" ? [step(b, "Send the day sheet again")] : []), ...(asked ? [step(b, "Change what the artist sent back")] : [])];
   });
 }
+/** What stops the offer now. The answer comes from the rules that send it, so it names the field that is really missing. */
+export function offerGap(s: Artists, b: Booking, cases: Case[], today: string): { text: string; side: Side; due: string | null } | null {
+  const status = statusOf(b, cases, today);
+  if (status === "offer") return { text: "Answer the offer", side: "them", due: b.offers.at(-1)!.terms.expires };
+  if (status !== "enquiry" && status !== "hold") return null;
+  const next = issue(s, b.id, b.offers.length, "", today, { by: "", at: "" });
+  return { text: typeof next === "string" ? next.replace(/\.$/, "") : "Send the prepared offer", side: "fon", due: b.hold?.expires ?? null };
+}
 export const ADVANCING = ["Technical rider and stage plot", "Travel and transfers", "Touring party and rooms", "Hospitality", "Press photos and biography"];
 export const advanced = (c: Case) => ADVANCING.filter((t) => { const i = itemNamed(c, t); return !!i && isDone(i); }).length;
 
@@ -381,7 +389,7 @@ export const advanced = (c: Case) => ADVANCING.filter((t) => { const i = itemNam
 function sample(): Artists {
   let s: Artists = { bookings: [], approvals: [], outputs: [], cues: [] };
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "artist-liaison"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "artist-liaison"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const slot = (stage: string, start: string, end: string): Slot => ({ stage, start, end, zone: "Europe/Lisbon" });
   const add = (artist: string, agency: string, x: Slot, d: number) => ok(startBooking(s, { scope: "s2-e03", artist, agency, contact: "Booking agent", email: "bookings@example.com", ownerId: "artist-liaison", slot: x }, day(d)));
   const terms = (fee: number, more: Partial<Terms> = {}): Terms => ({ ...emptyTerms(), fee, deposit: fee / 2, depositDue: "2027-01-15", balanceDue: "2027-03-20", expires: "2027-01-08", announceFrom: "2027-01-20", billing: "Second line on the poster", travel: "Two flights and two rooms, one night", capture: "Three songs for photo and video", ...more });

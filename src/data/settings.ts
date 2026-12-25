@@ -154,20 +154,41 @@ export const isSecretRef = (text: string) => /^[a-z][a-z0-9-]*(\/[a-z0-9-]{1,40}
 
 export const KNOWLEDGE_ACCESS = [{ id: "staff", label: "Staff" }, { id: "admin", label: "Administrators" }, { id: "public", label: "Public" }];
 export const KNOWLEDGE_RIGHTS = [{ id: "internal", label: "Internal use" }, { id: "cleared", label: "Cleared for public use" }, { id: "hold", label: "Rights hold" }];
+export const KNOWLEDGE_KINDS = ["Brand", "Season", "Event fact", "Procedure", "Tone example", "Visitor information"].map((k) => ({ id: k, label: k }));
+export type Release = { title: string; text: string; version: number };
 export type Knowledge = {
   id: string; scope: Scope; access: string; rights: string; owner: string; source: string; reviewBy: string | null;
-  title: string; text: string; version: number; released: { title: string; text: string; version: number } | null;
+  title: string; text: string; version: number; released: Release | null;
+  kind?: string; /** The days the released text counts, both included. */ from?: string | null; until?: string | null;
+  /** Once this record is released, the one it replaces is no longer used. */ replaces?: string;
+  /** Earlier released versions, kept for checking. */ past?: Release[];
 };
 export const isPublic = (k: Knowledge) => !!k.released && k.access === "public" && k.rights === "cleared";
-export type Answer = { id: string; title: string; text: string; version: number; draft: boolean; source: string };
+/** Without a day, dates are not checked. */
+const inDates = (k: Knowledge, today: string) => !today || ((k.from ?? "") <= today && (!k.until || k.until >= today));
+const name = (k: Knowledge) => (k.released ?? k).title.trim().toLowerCase();
+/** Released, inside its dates and not replaced by another one. */
+export const inForce = (records: Knowledge[], k: Knowledge, today = "") => !!k.released && inDates(k, today) && !records.some((x) => x.replaces === k.id && x.id !== k.id && x.released && inDates(x, today));
+/** Another record in force that says something else under the same title, in the same place. */
+export const conflictOf = (records: Knowledge[], k: Knowledge, today = "") => (inForce(records, k, today) ? records.find((x) => x.id !== k.id && x.scope === k.scope && x.access === k.access && name(x) === name(k) && inForce(records, x, today) && x.released!.text.trim() !== k.released!.text.trim()) : undefined);
+export const releaseRecord = (k: Knowledge): Knowledge => ({ ...k, past: k.released ? [...(k.past ?? []), k.released] : k.past, released: { title: k.title, text: k.text, version: k.version } });
+export type Audience = "staff" | "admin" | "public";
+/** Who may read a record at all, before anything is searched. */
+export const mayRead = (k: Knowledge, audience: Audience) => (audience === "public" ? isPublic(k) : k.rights !== "hold" && (audience === "admin" || k.access !== "admin"));
+export type Answer = { id: string; title: string; text: string; version: number; draft: boolean; source: string; owner: string };
 const STOP = ["the", "and", "what", "when", "where", "does", "are", "for", "how", "who", "can", "there", "this", "that", "with", "have", "has", "will", "you", "your", "any", "from", "about", "would", "could", "please", "tell", "want", "need", "may"];
-/** Finds records that share words with the question. Visitors only ever get released, cleared text, and only when it covers more than half of what they asked: one shared word is a guess. */
-export function lookUp(records: Knowledge[], question: string, scope: Scope, audience: "staff" | "public"): Answer[] {
-  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)?.filter((w) => !STOP.includes(w)) ?? [];
+export const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !STOP.includes(w));
+/**
+ * Finds records that share words with the question. Visitors only ever get released, cleared text, and only when it covers more than half of what they asked: one shared word is a guess.
+ * When two public records disagree, visitors get neither, so a person answers.
+ */
+export function lookUp(records: Knowledge[], question: string, scope: Scope, audience: Audience, today = ""): Answer[] {
+  const words = wordsOf(question);
   return records
-    .filter((k) => (k.scope === scope || k.scope === "company") && (audience === "staff" ? k.rights !== "hold" : isPublic(k)))
-    .map((k) => ({ id: k.id, source: k.source, draft: k.released?.version !== k.version, ...(audience === "public" ? k.released! : { title: k.title, text: k.text, version: k.version }) }))
-    .map((a) => ({ ...a, draft: audience === "staff" && a.draft, score: words.filter((w) => `${a.title} ${a.text}`.toLowerCase().includes(w)).length }))
+    .filter((k) => (k.scope === scope || k.scope === "company") && mayRead(k, audience))
+    .filter((k) => (audience === "public" ? inForce(records, k, today) && !conflictOf(records, k, today) : !k.released || inForce(records, k, today)))
+    .map((k) => ({ id: k.id, source: k.source, owner: k.owner, draft: k.released?.version !== k.version, ...(audience === "public" ? k.released! : { title: k.title, text: k.text, version: k.version }) }))
+    .map((a) => ({ ...a, draft: audience !== "public" && a.draft, score: words.filter((w) => `${a.title} ${a.text}`.toLowerCase().includes(w)).length }))
     .filter((a) => (audience === "public" ? a.score * 2 > words.length : a.score))
     .sort((a, b) => b.score - a.score)
     .map(({ score: _score, ...answer }) => answer);

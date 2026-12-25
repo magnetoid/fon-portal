@@ -5,7 +5,7 @@ import { planOf, type Access, type Portal, type Role, type Section } from "./por
 export const EMPTY_PORTAL: Portal = { contacts: [], accesses: [], arrivals: [], confirmed: [], drafts: [] };
 function sample(): Portal {
   const s: Portal = { contacts: [], accesses: [], arrivals: [], confirmed: [], drafts: [] };
-  const day = (d: number, by = PARTY): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = PARTY): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const person = (name: string, email: string, by: string, d: number, ...list: [role: Role, ref: string, scope?: string, sections?: Section[]][]) => {
     s.contacts.push({ id: `k${s.contacts.length + 1}`, name, email });
     for (const [role, ref, scope = "s2-e03", sections = []] of list) {

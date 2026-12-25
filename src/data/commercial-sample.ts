@@ -6,7 +6,7 @@ export const EMPTY_COMMERCIAL: Commercial = { accounts: [], opportunities: [], p
 function sample(): Commercial {
   let s = EMPTY_COMMERCIAL;
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "commercial-lead"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "commercial-lead"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const scope = "s2-e03";
   const today = "2026-12-12";
   const company = (name: string, more: Partial<typeof s.accounts[number]>, title: string, d: number, change: Parameters<typeof editOpportunity>[2]) => {

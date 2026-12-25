@@ -53,7 +53,7 @@ export function saveWording(s: Consent, channel: Channel, text: string, act: Act
 }
 
 function sample(): Consent {
-  const at = (d: number): Act => ({ by: "party", at: `2026-12-${d}T10:00:00.000Z` });
+  const at = (d: number): Act => ({ by: "party", at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   let s: Consent = { contacts: [], wordings: [
     { channel: "email", n: 1, text: "Send me news and ticket dates for Freaks of Nature by email.", at: at(1).at }, { channel: "sms", n: 1, text: "Send me reminders by SMS before events I am interested in.", at: at(1).at },
     { channel: "whatsapp", n: 1, text: "Send me messages about events I am interested in on WhatsApp.", at: at(1).at }, { channel: "photo", n: 1, text: "You may use photos and videos of me from the event in your own channels.", at: at(1).at },

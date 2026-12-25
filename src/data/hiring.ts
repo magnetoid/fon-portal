@@ -327,7 +327,7 @@ export function hiringSteps(h: Hiring, personId: string) {
 function sample(): Hiring {
   let h: Hiring = { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] };
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); h = r; };
-  const day = (d: number, by: string): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by: string): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const job = (ownerId: string, change: Partial<Vacancy>) => ok(saveVacancy(h, { ...newVacancy(h, "s2-e03", ownerId), location: "Lisbon, Portugal", ...change }));
   const person = (vacancyId: string, name: string, d: number, availability: string, experience: string, answers: string[] = []) =>
     ok(apply(h, { vacancyId, name, email: `${name.toLowerCase().replace(" ", ".")}@example.com`, phone: "", availability, experience, portfolio: "", answers }, "2026-12-12", day(d, PARTY)));

@@ -268,7 +268,7 @@ export type OutsideView = ReturnType<typeof outsideView>;
 function sample(): Case[] {
   const cases: Case[] = [];
   const ok = (r: Result) => { if (typeof r === "string") throw new Error(r); return r; };
-  const day = (d: number, by: string = CURRENT_PERSON_ID): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by: string = CURRENT_PERSON_ID): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const open = (input: NewCase, ...steps: ((c: Case) => Result)[]) => cases.push(steps.reduce((c, step) => ok(step(c)), ok(openCase(cases, input, day(10, input.ownerId)))));
   const send = (item: number, text: string, d: number, by = PARTY) => (c: Case) => { const i = c.items[item]; return submit(c, i.id, i.revisions.length, { text, link: "" }, day(d, by)); };
   const answer = (item: number, kind: Decision["kind"], note: string, d: number) => (c: Case) => { const i = c.items[item]; return decide(c, i.id, i.revisions.length, kind, note, day(d, i.ownerId)); };

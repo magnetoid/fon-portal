@@ -14,7 +14,7 @@ export const SAMPLE_SOURCES: Sources = { purchasing: SAMPLE_PURCHASING, artists:
 function sample(): Finance {
   let s = EMPTY_FINANCE;
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); s = r; };
-  const day = (d: number, by = "finance-lead"): Act => ({ by, at: `2026-12-${d}T10:00:00.000Z` });
+  const day = (d: number, by = "finance-lead"): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const today = "2026-12-22";
   const demo = "s2-demo";
   const scope = "s2-e03";

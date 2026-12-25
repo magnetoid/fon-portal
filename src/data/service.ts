@@ -24,10 +24,10 @@ const hours = (at: string, n: number) => new Date(Date.parse(at) + n * 3_600_000
 export const needsPerson = (c: Conversation) => c.people && !c.closed;
 export const queueOf = (c: Conversation) => (c.closed ? "closed" : !c.people ? "assistant" : !c.ownerId ? "new" : c.lines.at(-1)?.from === "staff" ? "waiting" : "mine");
 /** What the assistant says, or why it hands over. It reads only what is public today. */
-export function answerFor(knowledge: Knowledge[], scope: Scope, text: string): { text: string; source: Line["source"]; topic: string } {
+export function answerFor(knowledge: Knowledge[], scope: Scope, text: string, today = ""): { text: string; source: Line["source"]; topic: string } {
   const topic = topicOf(text);
   if (topic) return { text: topic === "Safety" ? "Please speak to the nearest member of staff, or call 112 if somebody is in danger. A person from our team will read this too." : "A person from our team will answer this. I cannot see orders or promise anything about payments.", source: null, topic };
-  const found = lookUp(knowledge, text, scope, "public")[0];
+  const found = lookUp(knowledge, text, scope, "public", today)[0];
   return found ? { text: found.text, source: { id: found.id, title: found.title, version: found.version }, topic: "" } : { text: "I do not have a confirmed answer to that. A person from our team will answer you.", source: null, topic: "Question without an answer" };
 }
 export type Ask = { id: string; scope: Scope; guest: string; inbox: string; text: string; /** The public page and version the guest was reading. */ page?: string };
@@ -43,7 +43,7 @@ export function ask(s: Service, knowledge: Knowledge[], input: Ask, act: Act): R
   const c = { ...base, scope, closed: null };
   // Once a person has the conversation, the assistant stays out of it.
   if (c.people) return { ...s, conversations: swap(s.conversations, { ...c, due: hours(act.at, c.urgent ? 1 : 24), lines: [...c.lines, line("guest", text)] }) };
-  const a = answerFor(knowledge, scope, text);
+  const a = answerFor(knowledge, scope, text, act.at.slice(0, 10));
   const urgent = a.topic === "Safety";
   return { ...s, conversations: swap(s.conversations, { ...c, lines: [...c.lines, line("guest", text), line("assistant", a.text, a.source)], ...(a.topic ? { people: true, topic: a.topic, urgent, due: hours(act.at, urgent ? 1 : 24) } : {}) }) };
 }
