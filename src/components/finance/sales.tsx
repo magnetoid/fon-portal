@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { money } from "@/data/artists";
 import { downloadCsv, toCsv } from "@/data/csv";
-import { addPayout, earned, importSales, owedBy, providers, readSales, SALE_COLUMNS } from "@/data/finance";
+import { addPayout, earned, importSales, owedBy, providers, readSales, SALE_COLUMNS, TYPE_COLUMN } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
@@ -14,7 +14,7 @@ import { DateField, NumberField, SelectField, TextField } from "../work/fields";
 import { Amount, FinancePage, MoneyTable, useFinanceData } from "./parts";
 
 const SHOWN = 50;
-const EXAMPLE = [SALE_COLUMNS, ["sale", "A-1001", "", "tickets", "2027-03-01", 2, 60, 0, 11.22, 2, "EUR"], ["refund", "A-1001-R", "A-1001", "tickets", "2027-03-02", 1, 30, 0, 5.61, 0, "EUR"]];
+const EXAMPLE = [[...SALE_COLUMNS, TYPE_COLUMN], ["sale", "A-1001", "", "tickets", "2027-03-01", 2, 60, 0, 11.22, 2, "EUR", "EARLY 25 + STD 35"], ["refund", "A-1001-R", "A-1001", "tickets", "2027-03-02", 1, 30, 0, 5.61, 0, "EUR", "STD 30"]];
 
 export function SalesScreen() {
   const d = useFinanceData();
@@ -42,7 +42,7 @@ export function SalesScreen() {
         </section>
         <section className="panel" aria-label="Last sales entries">
           <h2>Sales and refunds</h2>
-          {sales.length ? <ul className="rows">{sales.slice(0, SHOWN).map((x) => <li key={x.provider + x.ref}><div><b>{x.kind === "refund" ? `Refund of ${x.of}` : `${x.quantity} × ${x.stream}`}, {money(earned(x), x.currency)} without tax</b><small>{x.provider} {x.ref} · {dateText(x.date)} · {money(owedBy(x), x.currency)} to be paid out</small></div></li>)}</ul> : <p className="quiet">None yet.</p>}
+          {sales.length ? <ul className="rows">{sales.slice(0, SHOWN).map((x) => <li key={x.provider + x.ref}><div><b>{x.kind === "refund" ? `Refund of ${x.of}` : `${x.quantity} × ${x.stream}`}, {money(earned(x), x.currency)} without tax</b><small>{x.provider} {x.ref} · {dateText(x.date)}{x.types ? ` · ${x.types.map((t) => t.type).join(", ")}` : ""} · {money(owedBy(x), x.currency)} to be paid out</small></div></li>)}</ul> : <p className="quiet">None yet.</p>}
           {sales.length > SHOWN ? <p className="quiet">The last {SHOWN} of {sales.length}.</p> : null}
         </section>
       </div>
@@ -52,12 +52,12 @@ export function SalesScreen() {
             const read = r.text.trim() && r.provider.trim() ? readSales(d.f, d.scope, r.provider, r.text) : null;
             return (
               <>
-                <p>Paste the rows of a spreadsheet, or choose a CSV file. Gross includes tax. A row that is already here is skipped. <button type="button" className="text-button" onClick={() => downloadCsv("sales list example", toCsv(EXAMPLE))}>Download an example</button></p>
+                <p>Paste the rows of a spreadsheet, or choose a CSV file. Gross includes tax. A row that is already here is skipped. The column “types” may stay out. It says which tickets were in an order, for commission by ticket type, and can be added later. <button type="button" className="text-button" onClick={() => downloadCsv("sales list example", toCsv(EXAMPLE))}>Download an example</button></p>
                 <TextField label="Provider" list="providers" value={r.provider} onChange={(provider) => set({ provider })} />
                 <datalist id="providers">{[...new Set(list.map((p) => p.provider))].map((p) => <option key={p} value={p} />)}</datalist>
                 <label className="field stacked"><span>File</span><input type="file" accept=".csv,text/csv" onChange={async (e) => { const file = e.target.files?.[0]; if (file) set({ text: await file.text() }); }} /></label>
                 <Area label="Rows, with the names of the columns first" rows={7} value={r.text} onChange={(text) => set({ text })} />
-                {read?.errors.length ? <ul className="warnings" role="status">{read.errors.slice(0, 6).map((x) => <li key={x}>{x}</li>)}{read.errors.length > 6 ? <li>And {read.errors.length - 6} more.</li> : null}</ul> : read ? <p role="status">{read.fresh.length} new, {read.known} already here.</p> : null}
+                {read?.errors.length ? <ul className="warnings" role="status">{read.errors.slice(0, 6).map((x) => <li key={x}>{x}</li>)}{read.errors.length > 6 ? <li>And {read.errors.length - 6} more.</li> : null}</ul> : read ? <p role="status">{read.fresh.length} new, {read.known} already here{read.typed.length ? `, ${read.typed.length} get their ticket types` : ""}.</p> : null}
               </>
             );
           }}

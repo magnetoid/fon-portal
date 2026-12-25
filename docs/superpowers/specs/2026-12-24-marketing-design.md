@@ -11,6 +11,7 @@ Front end on sample data, after pages 29, 30 and 65 to 77 of the guide.
 - **All events share the post calendar**, because they share accounts. Posts within half an hour on one account are marked.
 - **"No data" is not zero.** A report may leave a figure empty. A newer report replaces the same ad and day only.
 - **Attribution and commission are two questions.** Attribution shares the value of an order between known steps and always adds up to Finance. Commission pays one promoter: a valid code first, then the last promoter link within seven days. Equal claims wait for a person.
+- **Rates belong to the signed terms.** One version has a usual rate and other rates for a code, a ticket type or both. The closest one wins: both, then the code, then the type. An order whose ticket type is missing earns nothing while the type changes the rate, and the screen says so. The rate is never guessed.
 - **Commission is worked out from the orders**, so a refund lowers it once. Finance may pay only the approved part, and shows what to recover.
 - **Each address keeps its own permissions**, also after two addresses are joined into one person. The newest withdrawal counts for all of them. Nothing is joined by itself.
 - **Journeys are tried with an invented person.** Buying ends the reminders. Another channel is used only when the first cannot reach the person, never to get around a "no".
@@ -24,4 +25,4 @@ Front end on sample data, after pages 29, 30 and 65 to 77 of the guide.
 
 ## Later, with accounts and the database
 
-Publishing and sending, connections to social networks, ad accounts, ticket shops and inboxes, Tag Manager with the consent banner, results sent back to ad platforms, writing help, and commission by ticket type.
+Publishing and sending, connections to social networks, ad accounts, ticket shops and inboxes, Tag Manager with the consent banner, results sent back to ad platforms, and writing help.

@@ -39,7 +39,9 @@ export type Decision = { id: string; scope: Scope; placementId: string; choice: 
 export type Touch = { id: string; scope: Scope; order: string; placementId: string; at: string; via: "link" | "code"; fixes: ({ from: string; to: string; reason: string } & Act)[] };
 export type ModelId = "first" | "last" | "even";
 export type Model = { scope: Scope; n: number; id: ModelId; days: number } & Act;
-export type PromoDeal = { n: number; agreement: string; revision: string; rate: number; from: string; to: string | null } & Act;
+export type PromoDeal = { n: number; agreement: string; revision: string; rate: number; from: string; to: string | null; rules?: RateRule[] } & Act;
+/** Another rate for one code, one ticket type, or one type sold with one code. Empty means any. */
+export type RateRule = { code: string; tierId: string; rate: number };
 export type Promoter = { id: string; scope: Scope; name: string; kind: string; email: string; deals: PromoDeal[]; approved: ({ currency: string; amount: number } & Act)[] };
 export type Ruling = { scope: Scope; order: string; promoterId: string; reason: string } & Act;
 export type Tier = { id: string; scope: Scope; name: string; type: string; allocation: number; from: string | null; to: string | null };
@@ -303,14 +305,31 @@ export function decide(s: Marketing, input: Pick<Decision, "placementId" | "choi
 
 /* ---------- Promoters ---------- */
 
-export const PROMOTER_KINDS = ["Promoter", "Creator", "Partner", "Artist"];
+export const PROMOTER_KINDS = ["Promoter", "Creator", "Partner", "Artist", "Local Hero"];
 export const dealOn = (p: Promoter, day: string) => p.deals.findLast((d) => d.from <= day && (!d.to || d.to >= day));
-export type DealInput = Pick<PromoDeal, "agreement" | "revision" | "to"> & { rate: number | null; from: string | null };
+export type DealInput = Pick<PromoDeal, "agreement" | "revision" | "to"> & { rate: number | null; from: string | null; rules?: RuleInput[] };
+export type RuleInput = Omit<RateRule, "rate"> & { rate: number | null };
 export function savePromoter(s: Marketing, input: Pick<Promoter, "id" | "scope" | "name" | "kind" | "email">): R {
   if (!input.name.trim()) return "Enter a name.";
   if (s.promoters.some((p) => p.id !== input.id && p.scope === input.scope && same(p.name, input.name))) return `${input.name.trim()} is already here.`;
   const old = s.promoters.find((p) => p.id === input.id);
   return { ...s, promoters: swap(s.promoters, { ...input, id: input.id || nextId("m", s.promoters), name: input.name.trim(), deals: old?.deals ?? [], approved: old?.approved ?? [] }) };
+}
+const isRate = (n: number | null): n is number => n !== null && n >= 0 && n <= 50;
+/** The closest rule wins: code with type, then code, then type, then the rate for everything else. */
+export function rateFor(d: PromoDeal, code: string, tierId: string): number {
+  const find = (c: string, t: string) => d.rules?.find((r) => r.code === c && r.tierId === t)?.rate;
+  return (code && tierId ? find(code, tierId) : undefined) ?? (code ? find(code, "") : undefined) ?? (tierId ? find("", tierId) : undefined) ?? d.rate;
+}
+/** False when every ticket type sold this way has one rate, so nobody has to know the type. */
+export const typeMatters = (d: PromoDeal, code: string) => { const rules = d.rules ?? []; const own = !!code && rules.some((r) => r.code === code && !r.tierId); return rules.some((r) => r.tierId && ((!!code && r.code === code) || (!r.code && !own))); };
+function rulesProblem(s: Marketing, p: Promoter, rules: RateRule[]): string {
+  if (rules.some((r) => !isRate(r.rate))) return "Enter each other rate, from 0 to 50%.";
+  if (rules.some((r) => !r.code && !r.tierId)) return "Choose a code or a ticket type for each other rate.";
+  if (rules.some((r) => r.tierId && !s.tiers.some((t) => t.id === r.tierId && t.scope === p.scope))) return "Choose a ticket type of this event.";
+  if (new Set(rules.map((r) => `${r.code}|${r.tierId}`)).size < rules.length) return "The same code and ticket type are here twice.";
+  const taken = s.placements.find((x) => x.scope === p.scope && x.code && x.promoterId !== p.id && rules.some((r) => r.code === x.code));
+  return taken ? `The code ${taken.code} belongs to ${s.promoters.find((x) => x.id === taken.promoterId)?.name ?? "somebody else"}.` : "";
 }
 /** Each change is a new version from its own day on, so earlier orders keep the terms they were sold under. */
 export function addDeal(s: Marketing, promoterId: string, input: DealInput, act: Act): R {
@@ -318,11 +337,14 @@ export function addDeal(s: Marketing, promoterId: string, input: DealInput, act:
   const agreement = safeLink(input.agreement);
   if (!agreement) return "Paste the link to the signed agreement.";
   if (!input.revision.trim()) return "Enter which version of the agreement was signed.";
-  if (!(input.rate! > 0 && input.rate! <= 50)) return "Enter the commission, up to 50%.";
+  const rules = (input.rules ?? []).map((r) => ({ ...r, code: r.code.trim().toUpperCase() })) as RateRule[];
+  const wrong = rulesProblem(s, p, rules);
+  if (!isRate(input.rate) || (!input.rate && !rules.some((r) => r.rate > 0))) return "Enter the commission, up to 50%.";
+  if (wrong) return wrong;
   if (!input.from) return "Enter the first day.";
   if (input.to && input.to < input.from) return "The last day is before the first day.";
   if (p.deals.length && input.from <= p.deals.at(-1)!.from) return "A new version has to start after the last one.";
-  return { ...s, promoters: swap(s.promoters, { ...p, deals: [...p.deals, { ...input, n: p.deals.length + 1, agreement, revision: input.revision.trim(), rate: input.rate!, from: input.from, ...act }] }) };
+  return { ...s, promoters: swap(s.promoters, { ...p, deals: [...p.deals, { ...input, n: p.deals.length + 1, agreement, revision: input.revision.trim(), rate: input.rate, from: input.from, rules, ...act }] }) };
 }
 
 /* ---------- Ticket types ---------- */

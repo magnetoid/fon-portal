@@ -96,7 +96,7 @@ function fromSettlement(x: Settlement): Raw[] {
 }
 /** Only the approved part may be paid. When a refund lowers it after payment, the ledger shows what to recover. */
 function fromPromoters(f: Finance, s: Marketing, scope: Scope): Raw[] {
-  return commissions(s, f.sales, scope).list.filter((c) => c.due || c.approved).map((c) => ({ key: `commission:${c.promoterId}:${c.currency}`, scope, dir: "out", party: s.promoters.find((p) => p.id === c.promoterId)!.name, title: "Ticket commission", category: "Marketing", currency: c.currency, amount: c.due, payable: Math.min(c.approved, c.due), invoiced: 0, held: 0, parts: [{ label: "Commission", amount: c.due, due: null }], stream: null, href: `/promoters?episode=${scope}`, note: c.approved < c.due ? "A part waits for approval" : "" }));
+  return commissions(s, f.sales, scope).list.filter((c) => c.due || c.approved).map((c) => ({ key: `commission:${c.promoterId}:${c.currency}`, scope, dir: "out", party: s.promoters.find((p) => p.id === c.promoterId)!.name, title: "Ticket commission", category: "Marketing", currency: c.currency, amount: c.due, payable: Math.min(c.approved, c.due), invoiced: 0, held: 0, parts: [{ label: "Commission", amount: c.due, due: null }], stream: null, href: `/promoters?episode=${scope}`, note: [c.approved < c.due ? "A part waits for approval" : "", c.waiting.length ? "Some orders wait for their ticket type" : ""].filter(Boolean).join(". ") }));
 }
 
 export function obligations(f: Finance, src: Sources, scope: Scope, today: string): Obligation[] {

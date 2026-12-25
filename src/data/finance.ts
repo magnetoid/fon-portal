@@ -24,7 +24,9 @@ export type Rate = { scope: Scope; currency: string; rate: number; by: string; a
 export type Budget = { scope: Scope; n: number; plan: Plan; date: string | null; note: string; by: string; at: string };
 export type SaleStream = "tickets" | "bar" | "merchandise";
 /** One order, batch or refund as the provider reported it. `gross` includes tax. A refund points to its sale and has positive amounts too. */
-export type Sale = { scope: Scope; provider: string; ref: string; kind: "sale" | "refund"; of: string; stream: SaleStream; date: string; quantity: number; gross: number; discount: number; tax: number; fee: number; currency: string };
+export type Sale = { scope: Scope; provider: string; ref: string; kind: "sale" | "refund"; of: string; stream: SaleStream; date: string; quantity: number; gross: number; discount: number; tax: number; fee: number; currency: string;
+  /** The ticket types in the order as the shop names them, each with its part of `gross`. Older lists do not say. */ types?: TypePart[] };
+export type TypePart = { type: string; gross: number };
 export type Payout = { scope: Scope; provider: string; ref: string; date: string; amount: number; currency: string; by: string; at: string };
 export type Deduction = { label: string; amount: number };
 export type SettlementTerms = { streams: SaleStream[]; feesOff: boolean; deductions: Deduction[]; share: number };
@@ -159,18 +161,31 @@ export const earned = (x: Sale) => cents((x.gross - x.discount - x.tax) * (x.kin
 export const owedBy = (x: Sale) => cents((x.gross - x.discount - x.fee) * (x.kind === "refund" ? -1 : 1));
 const feeOf = (x: Sale) => (x.kind === "refund" ? -x.fee : x.fee);
 export const SALE_COLUMNS = ["kind", "ref", "of", "stream", "date", "quantity", "gross", "discount", "tax", "fee", "currency"];
+/** May be missing. One type is enough by its name, more need their amounts: "EARLY 80 + STD 40". */
+export const TYPE_COLUMN = "types";
+export function readTypes(text: string, gross: number): TypePart[] | string {
+  const parts = text.split(/\s\+\s/).map((x) => x.trim()).filter(Boolean);
+  const read = parts.map((x) => { const m = x.match(/^(.+?)\s+(\d+(?:\.\d+)?)$/); return m ? { type: m[1], gross: Number(m[2]) } : { type: x, gross: NaN }; });
+  if (parts.length === 1) return [{ type: read[0].gross === gross ? read[0].type : parts[0], gross }];
+  if (read.some((x) => Number.isNaN(x.gross))) return "write each ticket type with its amount, like EARLY 80 + STD 40.";
+  if (cents(sum(read.map((x) => x.gross))) !== cents(gross)) return "the ticket types do not add up to gross.";
+  return [...new Set(read.map((x) => x.type.toLowerCase()))].map((t) => { const all = read.filter((x) => same(x.type, t)); return { type: all[0].type, gross: cents(sum(all.map((x) => x.gross))) }; });
+}
 export const splitRow = (line: string) => [...line.matchAll(/(?:^|[,;\t])(?:"((?:[^"]|"")*)"|([^,;\t]*))/g)].map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? "").trim());
-export type Import = { fresh: Sale[]; known: number; errors: string[] };
+/** `typed` are rows that were here without ticket types and get them now. */
+export type Import = { fresh: Sale[]; typed: Sale[]; known: number; errors: string[] };
 /** Reads a provider's list. A row that is already here is skipped, and one bad row stops the whole list. */
 export function readSales(s: Finance, scope: Scope, provider: string, text: string): Import {
   const errors: string[] = [];
-  if (!provider.trim()) return { fresh: [], known: 0, errors: ["Enter the provider."] };
+  if (!provider.trim()) return { fresh: [], typed: [], known: 0, errors: ["Enter the provider."] };
   const rows = text.replace(/^\ufeff/, "").split(/\r?\n/).filter((l) => l.trim());
   const head = splitRow(rows[0] ?? "").map((h) => h.toLowerCase());
   const missing = SALE_COLUMNS.filter((c) => !head.includes(c));
-  if (missing.length) return { fresh: [], known: 0, errors: [`Missing columns: ${missing.join(", ")}.`] };
+  if (missing.length) return { fresh: [], typed: [], known: 0, errors: [`Missing columns: ${missing.join(", ")}.`] };
   const mine = s.sales.filter((x) => same(x.provider, provider));
   const fresh: Sale[] = [];
+  const typed: Sale[] = [];
+  const here = () => [...mine.map((x) => typed.find((y) => y.ref === x.ref) ?? x), ...fresh];
   let count = 0;
   rows.slice(1).forEach((line, i) => {
     const cells = splitRow(line);
@@ -188,26 +203,37 @@ export function readSales(s: Finance, scope: Scope, provider: string, text: stri
     if (Object.values(n).some((v) => !(v >= 0))) return bad("amounts have to be numbers, not below zero.");
     if (x.discount + x.tax > x.gross) return bad("discount and tax are more than gross.");
     if (!known(x.currency)) return bad(`the currency ${x.currency || "is missing"}${x.currency ? " is not supported" : ""}.`);
-    const old = [...mine, ...fresh].find((y) => y.ref === x.ref);
-    if (old) { if (JSON.stringify(old) !== JSON.stringify({ ...x, provider: old.provider })) return bad(`${x.ref} is already here with other figures. Record the change as a refund with its own ref.`); count++; return; }
+    const types = x.stream === "tickets" && at(TYPE_COLUMN) ? readTypes(at(TYPE_COLUMN), x.gross) : undefined;
+    if (typeof types === "string") return bad(types);
+    const origin = kind === "refund" ? here().find((y) => y.ref === x.of && y.kind === "sale") : undefined;
+    const extra = origin?.types && types?.find((t) => t.gross > (origin.types!.find((y) => same(y.type, t.type))?.gross ?? 0));
+    if (extra) return bad(`the refund has more ${extra.type} than ${x.of}.`);
+    const old = here().find((y) => y.ref === x.ref);
+    if (old) {
+      const { types: before, ...plain } = old;
+      if (JSON.stringify(plain) !== JSON.stringify({ ...x, provider: old.provider })) return bad(`${x.ref} is already here with other figures. Record the change as a refund with its own ref.`);
+      if (types && before && JSON.stringify(types) !== JSON.stringify(before)) return bad(`${x.ref} is already here with other ticket types.`);
+      if (types && !before) typed.push({ ...old, types }); else count++;
+      return;
+    }
     if (kind === "refund") {
-      const all = [...mine, ...fresh];
+      const all = here();
       const sale = all.find((y) => y.ref === x.of && y.kind === "sale");
       if (!sale) return bad(`the sale ${x.of || "it belongs to"} is not here.`);
       if (sale.scope !== scope || sale.currency !== x.currency || sale.stream !== x.stream) return bad(`${x.of} belongs to another episode, currency or stream.`);
       const back = all.filter((y) => y.of === x.of && y.kind === "refund");
       if (cents(sum(back.map((y) => y.gross)) + x.gross) > sale.gross) return bad(`the refunds are more than ${x.of}.`);
     }
-    fresh.push(x);
+    fresh.push(types ? { ...x, types } : x);
   });
-  return { fresh, known: count, errors };
+  return { fresh, typed, known: count, errors };
 }
 export function importSales(s: Finance, scope: Scope, provider: string, text: string, act: Act): R {
   if (isClosed(s, scope)) return CLOSED;
   const r = readSales(s, scope, provider, text);
   if (r.errors.length) return `Nothing was added. ${r.errors[0]}`;
-  if (!r.fresh.length) return r.known ? "All of these are already here. Nothing was added twice." : "There is nothing in this list.";
-  return log({ ...s, sales: [...s.sales, ...r.fresh] }, scope, act, `Added ${r.fresh.length} sales entries from ${provider.trim()}`);
+  if (!r.fresh.length && !r.typed.length) return r.known ? "All of these are already here. Nothing was added twice." : "There is nothing in this list.";
+  return log({ ...s, sales: [...s.sales.map((x) => r.typed.find((y) => y.ref === x.ref && y.provider === x.provider) ?? x), ...r.fresh] }, scope, act, `Added ${r.fresh.length} sales entries from ${provider.trim()}${r.typed.length ? `, and ticket types for ${r.typed.length}` : ""}`);
 }
 export type PayoutInput = { provider: string; ref: string; date: string | null; amount: number | null; currency: string };
 export function addPayout(s: Finance, scope: Scope, input: PayoutInput, today: string, act: Act): R {

@@ -2,7 +2,7 @@
 import { SAMPLE_ARTISTS } from "./artists";
 import { SAMPLE_CASES, type Act } from "./cases";
 import { SAMPLE_COMMERCIAL } from "./commercial-sample";
-import { acceptBudget, addPayout, approveExpense, approveSettlement, calculate, emptyExpense, EMPTY_FINANCE, importSales, linkTo, partsFromTerms, recordPayment, SALE_COLUMNS, saveExpense, saveSettlement, setRate, type ExpenseInput, type Finance, type R } from "./finance";
+import { acceptBudget, addPayout, approveExpense, approveSettlement, calculate, emptyExpense, EMPTY_FINANCE, importSales, linkTo, partsFromTerms, recordPayment, SALE_COLUMNS, TYPE_COLUMN, saveExpense, saveSettlement, setRate, type ExpenseInput, type Finance, type R } from "./finance";
 import { SAMPLE_HIRING } from "./hiring";
 import { SAMPLE_MARKETING } from "./marketing-sample";
 import { obligations, type Sources } from "./obligations";
@@ -39,13 +39,13 @@ function sample(): Finance {
   const order = find(scope, "order:o1");
   ok(linkTo(s, order, { lines: [], due: "2027-01-20" }, plan, day(21)));
   ok(recordPayment(s, find(scope, "sponsor:o1:m1"), { amount: 2000, date: "2026-12-21", ref: "SD-55120", failed: "" }, today, day(21)));
-  const list = (rows: string[]) => [SALE_COLUMNS.join(","), ...rows].join("\n");
-  ok(importSales(s, scope, "Sample Tickets", list(["sale,T-1001,,tickets,2026-12-18,40,1476,0,276,60,EUR", "sale,T-1002,,tickets,2026-12-19,25,922.5,0,172.5,37.5,EUR", "sale,T-1003,,tickets,2026-12-20,2,73.8,0,13.8,3,EUR"]), day(20)));
+  const list = (rows: string[]) => [[...SALE_COLUMNS, TYPE_COLUMN].join(","), ...rows].join("\n");
+  ok(importSales(s, scope, "Sample Tickets", list(["sale,T-1001,,tickets,2026-12-18,40,1476,0,276,60,EUR,EARLY", "sale,T-1002,,tickets,2026-12-19,25,922.5,0,172.5,37.5,EUR,EARLY", "sale,T-1003,,tickets,2026-12-20,2,73.8,0,13.8,3,EUR,EARLY"]), day(20)));
   ok(addPayout(s, scope, { provider: "Sample Tickets", ref: "ST-PO-1", date: "2026-12-21", amount: 1416, currency: "EUR" }, today, day(21)));
   ok(saveSettlement(s, SAMPLE_COMMERCIAL, scope, null, { caseId: "c1", party: "Harbour Arts Collective", currency: "EUR", streams: ["tickets"], feesOff: true, deductions: [], share: 5 }, day(21)));
   const x = s.settlements[0];
   ok(approveSettlement(s, SAMPLE_COMMERCIAL, x.id, calculate(s, x).due, day(21)));
-  ok(importSales(s, scope, "Sample Tickets", list(["refund,T-1003-R,T-1003,tickets,2026-12-22,2,73.8,0,13.8,0,EUR"]), day(22)));
+  ok(importSales(s, scope, "Sample Tickets", list(["refund,T-1003-R,T-1003,tickets,2026-12-22,2,73.8,0,13.8,0,EUR,EARLY"]), day(22)));
   return s;
 }
 export const SAMPLE_FINANCE: Finance = sample();
