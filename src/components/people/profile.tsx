@@ -7,12 +7,13 @@ import { useSettings } from "@/data/settings-store";
 import { CURRENT_PERSON_ID } from "@/data/work";
 import { TextField } from "../work/fields";
 import { PeoplePage, TeamCard } from "./parts";
+import { PhotoField } from "./photo";
 
 export function ProfileScreen() {
   const me = usePeople().find((p) => p.id === CURRENT_PERSON_ID);
   return (
     <PeoplePage title="My profile" note="What colleagues see about you. Sign-in and permissions are separate.">
-      {me ? <Editor key={JSON.stringify(me)} me={me} /> : <p className="empty">Your record is missing. Reset people below to bring it back.</p>}
+      {me ? <Editor key={JSON.stringify({ ...me, photo: "" })} me={me} /> : <p className="empty">Your record is missing. Reset people below to bring it back.</p>}
     </PeoplePage>
   );
 }
@@ -22,11 +23,14 @@ function Editor({ me }: { me: Person }) {
   const [draft, setDraft] = useState(me);
   const [problem, setProblem] = useState("");
   const set = (change: Partial<Person>) => setDraft({ ...draft, ...change });
-  const changed = JSON.stringify(draft) !== JSON.stringify(me);
+  // The photo is saved by itself, so it is never part of the unsaved details.
+  const shown = { ...draft, photo: me.photo };
+  const changed = JSON.stringify({ ...shown, photo: "" }) !== JSON.stringify({ ...me, photo: "" });
   return (
     <div className="profile">
       <form className="panel" noValidate onSubmit={(e) => { e.preventDefault(); const { name, zone, email, whatsapp, shareEmail, shareWhatsapp, away } = draft; setProblem(changePeople((all) => changePerson(all, me.id, { name, zone, email, whatsapp, shareEmail, shareWhatsapp, away }))); }}>
         <h2>Your details</h2>
+        <PhotoField me={me} />
         <div className="record-fields two">
           <TextField label="Name colleagues see" value={draft.name} onChange={(name) => set({ name })} />
           <TextField label="Time zone" placeholder="Europe/Lisbon" value={draft.zone} onChange={(zone) => set({ zone })} />
@@ -41,7 +45,7 @@ function Editor({ me }: { me: Person }) {
       </form>
       <section className="panel" aria-label="Your card">
         <p className="quiet">{changed ? "Your card after you save" : "Your card"}</p>
-        <TeamCard person={draft} team={teams.find((t) => t.id === me.teamId)?.name ?? ""} />
+        <TeamCard person={shown} team={teams.find((t) => t.id === me.teamId)?.name ?? ""} />
       </section>
     </div>
   );

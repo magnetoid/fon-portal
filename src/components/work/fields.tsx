@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { AvatarOf } from "../people/photo";
 import { PEOPLE, personName, PRIORITIES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
 
 type Option = { id: string; label: string };
@@ -112,7 +113,7 @@ export function Person({ id }: { id: string | null }) {
   const name = personName(id);
   return (
     <span className="person">
-      <i aria-hidden="true">{id ? name.split(" ").map((w) => w[0]).join("").toUpperCase() : "–"}</i>
+      <AvatarOf id={id} name={name} />
       {name}
     </span>
   );

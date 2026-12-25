@@ -1,5 +1,6 @@
 "use client";
 
+import { Avatar } from "./photo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { stageLabel, type Stage } from "@/data/hiring";
@@ -21,14 +22,13 @@ const COLOURS: Partial<Record<Stage, string>> = { received: "review", interview:
 export const StageBadge = ({ stage }: { stage: Stage }) => <span className={`badge badge-${COLOURS[stage] ?? ""}`}>{stageLabel(stage)}</span>;
 export const Done = ({ done, label, waiting = "Open" }: { done: boolean; label: string; waiting?: string }) => <span className={`badge badge-${done ? "done" : ""}`} aria-label={`${label}: ${done ? "done" : waiting}`}>{done ? "Done" : waiting}</span>;
 
-export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 /** Exactly what colleagues see. */
 export function TeamCard({ person, team }: { person: Person; team: string }) {
   const card = teamCard(person);
   return (
     <div className="team-card">
-      <div className="team-card-top"><i aria-hidden="true">{initials(card.name)}</i><div><h2>{card.name || "No name"}</h2><p className="quiet">{card.title || "No title"} · {team || "No team"}</p></div></div>
+      <div className="team-card-top"><Avatar person={person} /><div><h2>{card.name || "No name"}</h2><p className="quiet">{card.title || "No title"} · {team || "No team"}</p></div></div>
       {person.vacant ? <span className="badge">Open position</span> : null}
       <dl className="summary">
         <div><dt>Time zone</dt><dd>{card.zone || "–"}</dd></div>

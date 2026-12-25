@@ -19,7 +19,7 @@
 .priority-urgent { color: #b3261e; }
 .due-late { color: #b3261e; font-weight: 600; }
 .person { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.person i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #e7e3f5; font: 700 8.5px/1 var(--font-brand); }
+.person .avatar { width: 20px; height: 20px; background: #e7e3f5; color: inherit; font-size: 8.5px; }
 .empty { padding: 22px 14px; color: var(--ink-soft); }
 .sample-note { margin-top: 26px; color: var(--ink-soft); font-size: 12px; }
 .field { display: grid; gap: 5px; min-width: 0; }
@@ -552,7 +552,19 @@
 .node-name small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; }
 .node .inline-text input { width: 100%; }
 .node-more { margin-top: 8px; font-size: 11.5px; }
-.node i, .team-card i { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--brand-tint); color: #7f1a45; font: 700 11px/1 var(--font-brand); }
+.avatar { display: grid; flex: none; place-items: center; width: 30px; height: 30px; overflow: hidden; border-radius: 50%; background: var(--brand-tint); color: #7f1a45; font: 700 11px/1 var(--font-brand); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-large { width: 72px; height: 72px; font-size: 24px; }
+.photo-field { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.photo-field .quiet { margin-top: 8px; font-size: 12px; line-height: 1.4; }
+.photo-crop { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.crop-frame { position: relative; width: min(320px, 100%); aspect-ratio: 1; overflow: hidden; border-radius: 10px; background: #111; cursor: grab; touch-action: none; user-select: none; }
+.crop-frame:active { cursor: grabbing; }
+.crop-frame img { position: absolute; max-width: none; pointer-events: none; }
+.crop-frame::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgb(0 0 0 / .5); pointer-events: none; }
+.modal .crop-zoom { width: min(320px, 100%); text-align: left; }
+.modal .crop-zoom input { padding: 0; border: 0; accent-color: var(--brand); }
+.photo-crop .form-actions { width: min(320px, 100%); }
 .team-card-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .team-card i { width: 46px; height: 46px; font-size: 14px; }
 .team-card .team-card-top p { margin: 4px 0 0; }

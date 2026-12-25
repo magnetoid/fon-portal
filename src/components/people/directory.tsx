@@ -11,7 +11,8 @@ import { scopeLabel } from "@/data/work";
 import { FormModal } from "../settings/form-modal";
 import { InlineText, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
-import { initials, PeoplePage, TeamCard } from "./parts";
+import { PeoplePage, TeamCard } from "./parts";
+import { Avatar } from "./photo";
 
 const DRAG = "application/x-fon-person";
 const ZOOM = [50, 65, 80, 100, 120];
@@ -73,7 +74,7 @@ function Chart({ people, scope, selected, canEdit }: { people: People; scope: st
         <div className="node" data-selected={p.id === selected || undefined} draggable={canEdit} onDragStart={(e) => e.dataTransfer.setData(DRAG, p.id)}
           onDragOver={canEdit ? (e) => e.dataTransfer.types.includes(DRAG) && e.preventDefault() : undefined} onDrop={canEdit ? (e) => drop(e, p.id) : undefined}>
           {p.id === selected && canEdit ? <InlineText label="Name in the chart" value={p.name} required onSave={(next) => setProblem(changePeople((all) => changePerson(all, p.id, { name: next })))} />
-            : <Link href={`/directory?person=${encodeURIComponent(p.id)}`} replace scroll={false} draggable={false} className="node-name"><i aria-hidden="true">{initials(p.name)}</i><span><b>{p.name}</b><small>{assistant ? "Assistant" : p.vacant ? "Open position" : p.title}</small></span></Link>}
+            : <Link href={`/directory?person=${encodeURIComponent(p.id)}`} replace scroll={false} draggable={false} className="node-name"><Avatar person={p} /><span><b>{p.name}</b><small>{assistant ? "Assistant" : p.vacant ? "Open position" : p.title}</small></span></Link>}
           {reports.length ? <button type="button" className="text-button node-more" aria-expanded={!hidden} onClick={() => setClosed(hidden ? closed.filter((x) => x !== p.id) : [...closed, p.id])}>{hidden ? `Show ${reports.length}` : "Hide"}<span className="sr-only"> people under {p.name}</span></button> : null}
         </div>
         {reports.length && !hidden ? <ul>{reports.map(node)}</ul> : null}

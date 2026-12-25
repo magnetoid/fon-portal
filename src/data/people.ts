@@ -11,6 +11,8 @@ export type Place = { scope: Scope; managerId: string | null; assistant: boolean
 export type Person = {
   id: string; name: string; title: string; teamId: string; vacant: boolean; places: Place[];
   zone: string; email: string; whatsapp: string; shareEmail: boolean; shareWhatsapp: boolean; away: string;
+  /** A small square JPEG as a data address. Missing means initials. */
+  photo?: string;
 };
 export type People = Person[];
 export type PeopleResult = People | string;
