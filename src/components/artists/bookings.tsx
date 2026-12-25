@@ -11,6 +11,7 @@ import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { formatDate, inEpisode, personName, scopeLabel } from "@/data/work";
 import { caseHref, StateBadge, When } from "../cases/parts";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
@@ -153,6 +154,7 @@ function ShowDay({ b, c, canEdit }: { b: Booking; c?: Case; canEdit: boolean }) 
       {wait ? <p className="quiet stacked">“{wait.title}” has to be accepted first.</p> : null}
       {problem ? <p role="alert" className="field-error">{problem}</p> : null}
       <pre className="revision day-sheet">{daySheet(b, c)}</pre>
+      <p><PrintButton about={b.artist} /></p>
       {editing ? (
         <FormModal title="Show day" initial={b.day} onClose={() => setEditing(false)} onSave={(day) => changeArtists((s, act) => setDay(s, b.id, day, act))}>
           {(r, set) => (

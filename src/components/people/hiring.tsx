@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { PARTY } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
-import { addSlot, answerOffer, appById, apply, book, candidateOf, candidateView, CONTRACTS, currentOffer, endEngagement, feeText, isOpen, makeOffer, moveTo, newVacancy, offerText, PER, placesHeld, publicJob, removeSlot, review, saveVacancy, slotOf, STAGES, vacancyOf, type Application, type Hiring, type Per, type Stage, type Vacancy } from "@/data/hiring";
+import { addSlot, answerOffer, appById, apply, book, candidateOf, candidateView, CONTRACTS, currentOffer, endEngagement, feeText, isOpen, jobSlug, makeOffer, moveTo, newVacancy, offerText, PER, placesHeld, publicJob, removeSlot, review, saveVacancy, slotOf, STAGES, vacancyOf, type Application, type Hiring, type Per, type Stage, type Vacancy } from "@/data/hiring";
 import { changeBoth, changeHiring, useHiring, usePeopleAccess } from "@/data/people-store";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -19,7 +19,7 @@ import { StageBadge } from "./parts";
 
 const roleHref = (id: string) => `/crew?view=hiring&role=${id}`;
 const appHref = (a: Application) => `${roleHref(a.vacancyId)}&application=${a.id}`;
-const dates = (start: string | null, end: string | null) => (start && end ? `${formatDate(start)} to ${formatDate(end)} ${end.slice(0, 4)}` : "Dates to confirm");
+export const dates = (start: string | null, end: string | null) => (start && end ? `${formatDate(start)} to ${formatDate(end)} ${end.slice(0, 4)}` : "Dates to confirm");
 const Area = ({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) => <label className="field stacked"><span>{label}</span><textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
 
 export function NewRoleButton() {
@@ -76,6 +76,7 @@ function RoleForm({ vacancy, isNew = false, onSaved, onClose }: { vacancy: Vacan
             </div>
             <Area label="Description" value={v.description} onChange={(description) => set({ description })} />
             <Area label="Requirements" rows={2} value={v.requirements} onChange={(requirements) => set({ requirements })} />
+            <TextField label="Contact on the job page" value={v.contact ?? ""} onChange={(contact) => set({ contact })} />
             <Area label="Questions for applicants, one on each line" rows={2} value={v.asked} onChange={(asked) => set({ asked })} />
           </>
         );
@@ -147,6 +148,7 @@ function Role({ h, v, canEdit, money }: { h: Hiring; v: Vacancy; canEdit: boolea
             {v.state === "open" ? <button type="button" className="button button-small" onClick={() => setState("closed")}>Close applications</button> : <button type="button" className="button button-small button-primary" onClick={() => setState("open")}>Open for applications</button>}
             <button type="button" className="button button-small" onClick={() => setForm("edit")}>Edit role</button>
             <button type="button" className="button button-small" onClick={() => setForm("page")}>Preview job page</button>
+            {open ? <Link className="button button-small" href={`/website/jobs/${jobSlug(v)}`}>View on the website</Link> : null}
             {open ? <button type="button" className="button button-small" onClick={() => setForm("apply")}>Add application</button> : null}
           </div>
         ) : null}
@@ -193,11 +195,12 @@ function JobPage({ v, onClose }: { v: Vacancy; onClose: () => void }) {
     <FormModal title={job.title} initial={{}} saveLabel="Close" onClose={onClose} onSave={() => undefined}>
       {() => (
         <>
-          <p className="quiet">Preview. This page is not on the website yet.</p>
+          <p className="quiet">Preview. Visitors see this page while the role is open.</p>
           <p className="stacked">{dates(job.start, job.end)}{job.location ? ` · ${job.location}` : ""} · {job.contract}{job.fee === null ? "" : ` · ${feeText(job.fee, job.per)}`}</p>
           <p className="stacked">{job.description || "No description yet."}</p>
           {job.requirements ? <><h2 className="stacked">What you need</h2><p>{job.requirements}</p></> : null}
           {job.closes ? <p className="stacked"><b>Apply by {formatDate(job.closes)} {job.closes.slice(0, 4)}</b></p> : null}
+          {job.contact ? <p className="stacked">Questions: {job.contact}</p> : null}
         </>
       )}
     </FormModal>

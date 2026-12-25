@@ -12,6 +12,8 @@ export const CONTRACTS = ["Freelance", "Fixed term", "Employee", "Volunteer"].ma
 export type Vacancy = {
   id: string; code: string; scope: Scope; teamId: string; title: string; description: string; requirements: string; location: string; contract: string;
   start: string | null; end: string | null; closes: string | null; places: number; fee: number | null; per: Per; ownerId: string; questions: string[]; state: "draft" | "open" | "closed";
+  /** Shown on the job page: who answers questions about the role. */
+  contact?: string;
 };
 export type Candidate = { id: string; name: string; email: string; phone: string };
 export type Stage = "received" | "shortlist" | "interview" | "selected" | "hired" | "reserve" | "declined" | "withdrawn";
@@ -72,7 +74,10 @@ export function saveVacancy(h: Hiring, input: Vacancy): R {
 }
 
 /** What a job page may show. */
-export const publicJob = (v: Vacancy) => ({ code: v.code, title: v.title, description: v.description, requirements: v.requirements, location: v.location, contract: v.contract, start: v.start, end: v.end, closes: v.closes, fee: v.fee, per: v.per, questions: v.questions });
+export const publicJob = (v: Vacancy) => ({ code: v.code, title: v.title, description: v.description, requirements: v.requirements, location: v.location, contract: v.contract, start: v.start, end: v.end, closes: v.closes, fee: v.fee, per: v.per, questions: v.questions, contact: v.contact?.trim() ?? "" });
+export const jobSlug = (v: Pick<Vacancy, "code">) => v.code.toLowerCase();
+/** The public list, the first to close on top. Drafts and closed roles are not on it. */
+export const openJobs = (h: Hiring, today: string) => h.vacancies.filter((v) => isOpen(v, today)).toSorted((a, b) => (a.closes ?? "9").localeCompare(b.closes ?? "9") || a.code.localeCompare(b.code));
 
 /* ---------- Applications ---------- */
 
@@ -96,6 +101,14 @@ export function apply(h: Hiring, input: NewApplication, today: string, act: Act)
   const n = nextNumber(h.applications.map((a) => a.code));
   const made: Application = { id: `a${n}`, code: code("A", n), vacancyId: v.id, candidateId: candidate.id, at: act.at, stage: "received", availability: input.availability.trim(), experience: input.experience.trim(), portfolio, answers: input.answers.map((a) => a.trim()), reviews: [], offers: [], caseId: null, history: [] };
   return withApp({ ...h, candidates: known ? h.candidates : [...h.candidates, candidate] }, log(made, act, `Applied for ${v.title}`, "fon"));
+}
+
+/** Sent from the public job page. A visitor never learns the name or the number of an earlier application. */
+export function applyInPublic(h: Hiring, input: NewApplication, today: string, act: Act): R {
+  const email = input.email.trim().toLowerCase();
+  const known = h.candidates.find((c) => c.email === email);
+  if (known && h.applications.some((a) => a.candidateId === known.id && a.vacancyId === input.vacancyId && !over(a))) return "We already have an application for this role from this email address.";
+  return apply(h, input, today, act);
 }
 
 /** Moves an application. "Hired" comes only from an accepted offer. */
@@ -328,7 +341,7 @@ function sample(): Hiring {
   let h: Hiring = { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] };
   const ok = (r: R) => { if (typeof r === "string") throw new Error(r); h = r; };
   const day = (d: number, by: string): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
-  const job = (ownerId: string, change: Partial<Vacancy>) => ok(saveVacancy(h, { ...newVacancy(h, "s2-e03", ownerId), location: "Lisbon, Portugal", ...change }));
+  const job = (ownerId: string, change: Partial<Vacancy>) => ok(saveVacancy(h, { ...newVacancy(h, "s2-e03", ownerId), location: "Lisbon, Portugal", contact: "Crew desk, crew@example.com", ...change }));
   const person = (vacancyId: string, name: string, d: number, availability: string, experience: string, answers: string[] = []) =>
     ok(apply(h, { vacancyId, name, email: `${name.toLowerCase().replace(" ", ".")}@example.com`, phone: "", availability, experience, portfolio: "", answers }, "2026-12-12", day(d, PARTY)));
   job("creative-lead", { title: "Illustrator", teamId: "creative", state: "open", places: 1, fee: 1200, per: "fixed", start: "2027-01-18", end: "2027-02-12", closes: "2027-01-10", description: "Draw the characters and the poster for the episode.", requirements: "A portfolio with character work.", questions: ["Which tools do you use?"] });

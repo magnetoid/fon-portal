@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { outsideView, PARTY, say, submit, type Case, type OutsideView } from "@/data/cases";
+import { flagBlock, outsideView, PARTY, say, submit, type Case, type OutsideView } from "@/data/cases";
 import { openItems } from "@/data/portal";
 import { changeCase } from "@/data/cases-store";
 import { SelectField } from "../work/fields";
@@ -17,13 +17,13 @@ export function OutsidePreview({ c }: { c: Case }) {
       <p className="quiet">Preview for staff. Anything you send here is recorded as sent by {c.party}.</p>
       <h2>{view.party}</h2>
       <p>{view.code} · {view.stage} · Your FoN contact: {view.contact}</p>
-      <Outside view={view} onSend={send} onSay={(text) => changeCase(c.id, (x, a) => say(x, "messages", text, a), PARTY)} />
+      <Outside view={view} onSend={send} onSay={(text) => changeCase(c.id, (x, a) => say(x, "messages", text, a), PARTY)} onStuck={(itemId, text) => changeCase(c.id, (x, a) => flagBlock(x, itemId, text, a), PARTY)} />
     </section>
   );
 }
 
 /** Used here and in the external portal. `talks` is false for a person who may not read the messages. */
-export function Outside({ view, talks = true, onSend, onSay }: { view: OutsideView; talks?: boolean; onSend: (itemId: string) => Parameters<typeof SendForm>[0]["onSend"]; onSay: (text: string) => string }) {
+export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: OutsideView; talks?: boolean; onSend: (itemId: string) => Parameters<typeof SendForm>[0]["onSend"]; onSay: (text: string) => string; onStuck: (itemId: string, text: string) => string }) {
   const [text, setText] = useState("");
   const [about, setAbout] = useState("");
   const todo = openItems(view);
@@ -37,6 +37,7 @@ export function Outside({ view, talks = true, onSend, onSay }: { view: OutsideVi
           <p>{i.criteria}</p>
           {i.state === "returned" ? <p className="returned">{i.revisions.at(-1)?.note}</p> : null}
           <SendForm label={i.revisions.length ? "Send the corrected version" : "Your answer"} seen={i.revisions.length} onSend={onSend(i.id)} />
+          <Stuck title={i.title} text={i.stuck} onSave={(text) => onStuck(i.id, text)} />
         </article>
       )) : <p className="quiet">Nothing right now.</p>}
       <h3>Everything else</h3>
@@ -63,5 +64,21 @@ export function Outside({ view, talks = true, onSend, onSay }: { view: OutsideVi
       </form>}
       </> : null}
     </>
+  );
+}
+
+function Stuck({ title, text, onSave }: { title: string; text: string; onSave: (text: string) => string }) {
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState("");
+  if (text) return <p className="returned">You told FoN what stops you: {text} <button type="button" className="text-button" onClick={() => onSave("")}>It is solved</button></p>;
+  return (
+    <details className="stacked">
+      <summary>Something stops me</summary>
+      <form className="send-form" onSubmit={(e) => { e.preventDefault(); const no = reason.trim() ? onSave(reason) : "Say what stops you."; setProblem(no); if (!no) setReason(""); }}>
+        <textarea rows={2} aria-label={`What stops you: ${title}`} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {problem ? <p role="alert" className="field-error">{problem}</p> : null}
+        <button className="button button-small">Tell FoN</button>
+      </form>
+    </details>
   );
 }

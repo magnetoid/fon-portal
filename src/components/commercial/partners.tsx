@@ -11,6 +11,7 @@ import { inEpisode, personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
 import { caseHref, DueText, Progress, When } from "../cases/parts";
 import { dateText } from "../purchases/parts";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, TextField } from "../work/fields";
 import { CommercialPage, useCommercialData } from "./parts";
@@ -56,7 +57,7 @@ function PartnerPanel({ s, c, place, canEdit, money, staff }: { s: Commercial; c
       <header><div><h2><Link href={caseHref(c.id)}>{c.party}</Link></h2><p>{caseType(c.typeId).label} · {place} · FoN contact: {personName(c.ownerId)}</p></div><Progress of={c} /></header>
       {c.outcome ? <p className="returned">{c.outcome.kind === "completed" ? "This work is finished." : `Stopped: ${c.outcome.reason}`}</p> : steps.length ? <ul className="next-steps" aria-label="Next steps">{steps.slice(0, 3).map((x) => <li key={x.text}><b>{x.text}</b><span>{x.side === "them" ? c.party : personName(x.personId)}</span><DueText due={x.due} /></li>)}</ul> : null}
       <h3>Agreed scope{last ? `, version ${last.n}` : ""}</h3>
-      {last ? <Terms v={last} money={money} /> : <p className="quiet">Not written down yet.</p>}
+      {last ? <div data-print=""><h2 className="print-only">{c.party}: agreed scope, version {last.n}</h2><Terms v={last} money={money} /><PrintButton about={`${place}, ${c.code}`} /></div> : <p className="quiet">Not written down yet.</p>}
       {staff && (moved.added.length || moved.removed.length) ? <p className="returned stacked">Setup changed after this version.{moved.added.length ? ` Now theirs: ${moved.added.join(", ")}.` : ""}{moved.removed.length ? ` No longer theirs: ${moved.removed.join(", ")}.` : ""} The agreement stays as it is until you save a new version.</p> : null}
       {canEdit ? <div className="inline-actions wrap"><button type="button" className="button button-small" onClick={() => setEditing(true)}>{last ? "Change the scope" : "Write the scope"}</button></div> : null}
       {versions.length > 1 ? <details className="stacked"><summary>Earlier versions</summary>{versions.toReversed().slice(1).map((v) => <div key={v.n} className="revision"><p><b>Version {v.n}</b> <span className="quiet">{personName(v.by)}, <When at={v.at} /></span></p><Terms v={v} money={money} /><p className="quiet">Then changed: {scopeChanges(v, versions[v.n]).join("; ")}</p></div>)}</details> : null}

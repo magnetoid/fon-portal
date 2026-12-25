@@ -9,6 +9,7 @@ import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { dateText, Problem } from "../purchases/parts";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { FinancePage, GroupsTable, ReportView, useFinanceData, type FinanceData } from "./parts";
@@ -66,7 +67,7 @@ function ReportPanel({ c, before, name, onReopen }: { c: Closing; before?: Closi
       {before ? <><h3>Different from report {before.n}</h3>{changes.length ? <ul className="plain-list">{changes.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="quiet">No totals changed.</p>}</> : null}
       {c.exceptions.length ? <><h3>Accepted open points</h3><ul className="rows">{c.exceptions.map((x) => <li key={x.key}><div><b>{x.text}</b><small>{x.reason} · {personName(x.ownerId)}</small></div></li>)}</ul></> : null}
       <details className="finance-more"><summary>Figures</summary><ReportView r={c.report} /><h3>In the original currencies</h3><GroupsTable r={c.report} /></details>
-      <div className="inline-actions wrap"><button type="button" className="text-button" onClick={() => downloadCsv(`${name} report ${c.n}`, reportCsv(c.report))}>Download as a spreadsheet (CSV)</button>{onReopen ? <button type="button" className="text-button" onClick={onReopen}>Reopen</button> : null}</div>
+      <div className="inline-actions wrap"><button type="button" className="text-button" onClick={() => downloadCsv(`${name} report ${c.n}`, reportCsv(c.report))}>Download as a spreadsheet (CSV)</button><PrintButton about={`${name}, report ${c.n}`} />{onReopen ? <button type="button" className="text-button" onClick={onReopen}>Reopen</button> : null}</div>
     </section>
   );
 }

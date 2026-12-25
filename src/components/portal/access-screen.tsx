@@ -163,7 +163,7 @@ function ArrivalPanel({ d, scope, label }: { d: Data; scope: Scope; label: strin
       {may("Readiness & documents", scope, "edit") ? <div className="inline-actions wrap"><button type="button" className="button button-small" onClick={() => setWriting(true)}>{last ? "Change the instructions" : "Write the instructions"}</button></div> : null}
       {writing ? (
         <FormModal title={`How to arrive at ${label}`} saveLabel={`Issue version ${(last?.n ?? 0) + 1}`} initial={{ text: last?.text ?? "" }} onClose={() => setWriting(false)} onSave={(r) => changePortal(d, (x, act) => writeArrival(x, scope, last?.n ?? 0, r.text, act))}>
-          {(r, set) => <><Area label="Entrance, desk, vehicles and who to call" rows={5} value={r.text} onChange={(text) => set({ text })} /><p className="quiet stacked">Crew, suppliers and artists confirm every new version. The accepted venue plan is added by itself.</p></>}
+          {(r, set) => <><Area label="Entrance, desk, vehicles and who to call" rows={5} value={r.text} onChange={(text) => set({ text })} /><p className="quiet stacked">Crew, suppliers, artists and the Local Hero confirm every new version. The accepted venue plan is added by itself.</p></>}
         </FormModal>
       ) : null}
     </section>

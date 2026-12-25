@@ -127,6 +127,13 @@ describe("arrival", () => {
     expect(see("Ana Vale", 0, done).arrival!.confirmed).toBe(now);
     expect(confirmRead(done, ana.id, v.arrival!.key, them)).toMatch(/already confirmed/);
   });
+  it("asks the Local Hero to confirm the arrival times too", () => {
+    const [hero] = access("Local lead");
+    expect(arrivalList(base, "s2-e03").map((x) => x.access.id)).toContain(hero.id);
+    const v = see("Local lead");
+    expect(v.todo.map((t) => t.id)).toContain("arrival");
+    expect(typeof confirmRead(base, hero.id, v.arrival!.key, them)).toBe("object");
+  });
   it("does not overwrite a version somebody else issued", () => {
     const d = ok(writeArrival(base, "s2-e03", 1, "Use the north gate.", staff));
     expect(writeArrival(d, "s2-e03", 1, "Use the south gate.", staff)).toMatch(/Version 2/);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, isPrivate, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
+import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, flagBlock, isPrivate, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
 import { changeCase } from "@/data/cases-store";
 import type { Booking } from "@/data/artists";
 import { useArtists } from "@/data/artists-store";
@@ -146,11 +146,12 @@ function Item({ c, item, run, hidden }: { c: Case; item: CaseItem; run: Run; hid
   const isOpen = !c.outcome && !item.waived;
   return (
     // The reader may open an item before the page has finished loading.
-    <details className="case-item" open={state === "submitted" || undefined} suppressHydrationWarning>
+    <details className="case-item" open={state === "submitted" || !!item.stuck || undefined} suppressHydrationWarning>
       <summary><b>{item.title}</b><span className="quiet">{item.side === "them" ? `From ${c.party}` : "From FoN"}</span>{state === "accepted" || state === "waived" ? null : <DueText due={item.due} />}<StateBadge state={state} /></summary>
       <div>
         {item.criteria ? <p>Accepted when: {item.criteria}</p> : null}
         {item.waived ? <p>Not needed: {item.waived}</p> : null}
+        {item.stuck ? <p className="returned">{c.party} cannot go on, <When at={item.stuck.at} />: {hidden ? "your role cannot read why." : item.stuck.text} {!c.outcome ? <button type="button" className="text-button" onClick={() => act((x, a) => flagBlock(x, item.id, "", a))}>Mark as solved</button> : null}</p> : null}
         {wait ? <p className="quiet">Waits for “{wait.title}”.</p> : null}
         {inForce && last !== inForce ? <p className="quiet">Version {inForce.n} stays in force until version {last?.n} is accepted.</p> : null}
         {hidden && last ? <p className="quiet">Something was sent, but your role cannot read it. It holds private details.</p> : null}

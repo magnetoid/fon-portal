@@ -31,7 +31,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <Link className="site-button" href="/website/events">Explore events</Link>
       </header>
       <main id="content" tabIndex={-1}>{children}</main>
-      <footer className="site-foot"><Logo large /><p>{site?.text}</p><nav aria-label="Footer">{links}</nav></footer>
+      <footer className="site-foot"><Logo large /><p>{site?.text}</p><nav aria-label="Footer">{links}<Link href="/website/jobs" aria-current={path.startsWith("/website/jobs") ? "page" : undefined}>Jobs</Link></nav></footer>
       <SiteChat />
     </div>
   );

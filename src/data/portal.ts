@@ -203,14 +203,14 @@ export function confirmRead(d: Sources, id: string, key: string, act: Act): R {
   if (d.portal.confirmed.some((c) => c.accessId === id && c.key === key)) return "You already confirmed this.";
   return { ...d.portal, confirmed: [...d.portal.confirmed, { accessId: id, key, at: act.at }] };
 }
-/** People who come to the site: hired crew, suppliers with an order and agreed artists. The Local Hero wrote the plan and only reads this. */
+/** People who come to the site: hired crew, suppliers with an order, agreed artists, and the Local Hero who opens the site at those times. */
 function needsArrival(d: Sources, a: Access): boolean {
   const r = recordOf(d, a);
   if (!r || r.closed) return false;
   if (a.role === "candidate") return !!r.c;
   if (a.role === "vendor") return !!r.c || d.purchasing.orders.some((o) => o.vendorId === a.ref && o.scope === a.scope && !o.cancelled);
   if (a.role === "artist") return !!deal(bookingById(d.artists, a.ref)) && (has(a, "travel") || has(a, "show"));
-  return false;
+  return a.role === "local-hero" && !!r.c;
 }
 /** Everybody with access who has to read the instructions, and since when they have. */
 export function arrivalList(d: Sources, scope: Scope) {
@@ -261,14 +261,14 @@ export function portalView(d: Sources, accessId: string, contactId: string, toda
   const work = r.c && { ...limited(outsideView(r.c), a), id: r.c.id };
   const x = arrivalOf(d.portal, a.scope);
   const plan = planOf(d.cases, a.scope);
-  const reads = !r.closed && (needsArrival(d, a) || a.role === "local-hero");
+  const reads = needsArrival(d, a);
   const key = x ? arrivalKey(x, plan) : "";
-  const arrival = x && reads ? { key, text: x.text, at: x.at, plan: plan && { n: plan.n, text: plan.text, link: plan.link }, asks: a.role !== "local-hero", confirmed: d.portal.confirmed.find((c) => c.accessId === a.id && c.key === key)?.at ?? "" } : null;
+  const arrival = x && reads ? { key, text: x.text, at: x.at, plan: plan && { n: plan.n, text: plan.text, link: plan.link }, confirmed: d.portal.confirmed.find((c) => c.accessId === a.id && c.key === key)?.at ?? "" } : null;
   const role = roleView(d, a, r, today, now);
   const todo: Todo[] = [
     ...role.todo,
     ...(work ? openItems(work).map((i): Todo => ({ id: i.id, text: `${i.state === "returned" ? "Correct" : "Send"}: ${i.title}`, due: i.due, place: "work" })) : []),
-    ...(arrival?.asks && !arrival.confirmed ? [{ id: "arrival", text: "Confirm the arrival instructions", due: null, place: "arrival" }] : []),
+    ...(arrival && !arrival.confirmed ? [{ id: "arrival", text: "Confirm the arrival instructions", due: null, place: "arrival" }] : []),
   ].toSorted((p, q) => (p.due ?? "9999").localeCompare(q.due ?? "9999"));
   return {
     id: a.id, role: a.role, title: r.title, closed: r.closed, contact: personName(r.contactId), parts: a.sections.length ? SECTIONS.filter((s) => has(a, s.id)).map((s) => s.label) : [],

@@ -11,6 +11,7 @@ import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
 import { When } from "../cases/parts";
 import { Problem } from "../purchases/parts";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, SelectField, TextField } from "../work/fields";
 import { FinancePage, LedgerBadge, MoneyTable, useFinanceData, type FinanceData } from "./parts";
@@ -77,6 +78,7 @@ function SettlementPanel({ d, x, onEdit }: { d: FinanceData; x: Settlement; onEd
         {d.canApprove && (!last || moved) ? <button type="button" className="button button-small button-primary" onClick={() => setProblem(changeFinance((s, act) => approveSettlement(s, d.src.commercial, x.id, now.due, act)))}>Approve {text(now.due)}</button> : null}
         {d.canEdit ? <button type="button" className="text-button" onClick={onEdit}>Edit</button> : null}
         {o ? <Link href={entryHref(d.scope, o.key)}>Payments</Link> : null}
+        <PrintButton about={`${d.episode!.name}, settlement`} />
       </div>
       <Problem text={problem} />
       {x.versions.length ? <><h3>Approved</h3><ul className="rows">{x.versions.toReversed().map((v) => { const before = x.versions.find((y) => y.n === v.n - 1); const step = before ? Math.round((v.due - before.due) * 100) / 100 : 0; return <li key={v.n}><div><b>Version {v.n}: {text(v.due)}</b><small>{v.share}% of {text(v.base)}, {v.sales} sales entries · {personName(v.by)}, <When at={v.at} />{step ? ` · changed by ${step > 0 ? "+" : ""}${text(step)}` : ""}</small></div></li>; })}</ul></> : null}

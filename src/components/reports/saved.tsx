@@ -7,6 +7,7 @@ import { changesBetween, EVERY, makeReport, mayLook, partNames, readable, report
 import { changeReports } from "@/data/reports-store";
 import { personName } from "@/data/work";
 import { When } from "../cases/parts";
+import { PrintButton } from "../print-button";
 import { Badge } from "../production/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
@@ -90,7 +91,7 @@ function Saving({ x, r, all, open, onReplace }: { x: Screen; r: Report; all: Rep
       </details>
       {before ? <details className="finance-more"><summary>Different from report {before.n} ({changes.length})</summary>{changes.length ? changes.map((c) => <div key={c.id}><h3>{c.name}</h3><ChangeText c={c} /></div>) : <p className="quiet">No figures changed.</p>}</details> : null}
       {looks.length ? <details className="finance-more"><summary>Differences on that day ({looks.length})</summary><ul className="rows">{looks.map((l) => <li key={l.key}><div><b>{l.title}</b><small>{l.evidence}</small><small>{l.state}</small></div></li>)}</ul></details> : null}
-      <div className="inline-actions wrap"><button type="button" className="text-button" onClick={() => downloadCsv(`${x.episode!.name} figures ${r.n}`, reportCsv(r, values, x.episode!.name))}>Download as a spreadsheet (CSV)</button>{onReplace ? <button type="button" className="text-button" onClick={onReplace}>Correct it with a new report</button> : null}</div>
+      <div className="inline-actions wrap"><button type="button" className="text-button" onClick={() => downloadCsv(`${x.episode!.name} figures ${r.n}`, reportCsv(r, values, x.episode!.name))}>Download as a spreadsheet (CSV)</button><PrintButton about={`${x.episode!.name}, report ${r.n}`} />{onReplace ? <button type="button" className="text-button" onClick={onReplace}>Correct it with a new report</button> : null}</div>
     </section>
   );
 }

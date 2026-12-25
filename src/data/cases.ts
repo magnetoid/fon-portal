@@ -77,6 +77,8 @@ export type Revision = { n: number; at: string; by: string; text: string; link: 
 export type CaseItem = {
   id: string; title: string; criteria: string; stage: number; side: Side; ownerId: string; due: string | null;
   afterId: string | null; waived: string; revisions: Revision[];
+  /** Why the outside party cannot go on. It ends when somebody solves it or the item is sent. */
+  stuck?: Entry | null;
 };
 export type Entry = { id: string; at: string; by: string; text: string };
 /** `notify` is a message somebody should get. It stays listed until an email service sends it. */
@@ -125,6 +127,7 @@ export function nextSteps(c: Case): NextStep[] {
     const step = { caseId: c.id, itemId: item.id, due: item.due };
     if (state === "submitted") return [{ ...step, side: "fon", personId: item.ownerId, text: `Review: ${item.title}` }];
     if (isDone(item) || item.stage > c.stage || waitsFor(c, item)) return [];
+    if (item.stuck) return [{ ...step, side: "fon", personId: item.ownerId, text: `Help with: ${item.title}` }];
     const text = state === "returned" ? `Correct: ${item.title}` : `Send: ${item.title}`;
     return [{ ...step, side: item.side, personId: item.side === "fon" ? item.ownerId : null, text }];
   });
@@ -172,7 +175,18 @@ export function submit(c: Case, itemId: string, seen: number, input: { text: str
   const n = seen + 1;
   // What FoN sends needs no review by FoN. The party answers in its own item.
   const decisions: Decision[] = item.side === "fon" ? [{ kind: "accepted", ...act, note: "" }] : [];
-  return log(withItem(c, itemId, { revisions: [...item.revisions, { n, ...act, text, link, decisions }] }), act, `Sent “${item.title}”, version ${n}. Receipt ${receiptOf(c, item, n)}`, item.side === "fon" ? "them" : "fon");
+  return log(withItem(c, itemId, { stuck: null, revisions: [...item.revisions, { n, ...act, text, link, decisions }] }), act, `Sent “${item.title}”, version ${n}. Receipt ${receiptOf(c, item, n)}`, item.side === "fon" ? "them" : "fon");
+}
+
+/** The party says what stops them, and FoN gets it as a step. An empty text means it is solved. */
+export function flagBlock(c: Case, itemId: string, reason: string, act: Act): Result {
+  if (c.outcome) return CLOSED;
+  const item = c.items.find((i) => i.id === itemId)!;
+  const text = reason.trim();
+  const other = act.by === PARTY ? "fon" : "them";
+  if (!text) return item.stuck ? log(withItem(c, itemId, { stuck: null }), act, `Solved the problem with “${item.title}”`, other) : "There is no problem to solve.";
+  if (item.side !== "them" || isDone(item) || itemState(item) === "submitted") return "Nothing is waiting for this item.";
+  return log(withItem(c, itemId, { stuck: { id: `${itemId} stuck`, ...act, text } }), act, `Cannot go on with “${item.title}”`, other);
 }
 
 /** Accepts or returns one exact version. Returning an accepted one reopens the item. */
@@ -254,7 +268,7 @@ export function outsideView(c: Case) {
     /** The same numbers on both sides. */
     progress: progress(c) as ReturnType<typeof progress> | null,
     items: c.items.filter((i) => i.side === "them" || i.revisions.length > 0).map((i) => ({
-      id: i.id, title: i.title, criteria: i.criteria, side: i.side, due: i.due, state: itemState(i), waitsFor: waitsFor(c, i)?.title ?? "", later: i.stage > c.stage,
+      id: i.id, title: i.title, criteria: i.criteria, side: i.side, due: i.due, state: itemState(i), waitsFor: waitsFor(c, i)?.title ?? "", later: i.stage > c.stage, stuck: i.stuck?.text ?? "",
       revisions: i.revisions.map((r) => ({ n: r.n, at: r.at, text: r.text, link: r.link, receipt: receiptOf(c, i, r.n), answer: r.decisions.at(-1)?.kind ?? "", note: r.decisions.at(-1)?.note ?? "" })),
     })),
     messages: c.messages.map((m) => ({ id: m.id, at: m.at, from: authorName(c, m.by), text: m.text })),

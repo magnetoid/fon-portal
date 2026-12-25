@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { money } from "@/data/artists";
-import { PARTY, say, submit } from "@/data/cases";
+import { flagBlock, PARTY, say, submit } from "@/data/cases";
 import { changeCase } from "@/data/cases-store";
 import { isStaff } from "@/data/dashboard";
 import { PER } from "@/data/hiring";
@@ -25,6 +25,7 @@ import { CandidateSide } from "../people/hiring";
 import { HoursForm } from "../people/hours-form";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { SupplierSide } from "../purchases/supplier-preview";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { DateField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
@@ -112,8 +113,9 @@ function PortalPage({ d, view, contactId, today }: { d: Data; view: PortalView; 
         {arrival ? (
           <Panel id="arrival" title="How to arrive">
             <p className="day-sheet">{arrival.text}</p>
+            <p className="stacked"><PrintButton about={event.name} /></p>
             {arrival.plan ? <p className="stacked"><b>Venue plan, version {arrival.plan.n}.</b> {arrival.plan.text} <FileLink link={arrival.plan.link}>Open the plan</FileLink></p> : null}
-            {arrival.asks ? <ReadIt what="the arrival instructions" at={arrival.confirmed} onConfirm={() => confirm(arrival.key)} /> : null}
+            <ReadIt what="the arrival instructions" at={arrival.confirmed} onConfirm={() => confirm(arrival.key)} />
           </Panel>
         ) : null}
         {candidate ? (
@@ -133,7 +135,7 @@ function PortalPage({ d, view, contactId, today }: { d: Data; view: PortalView; 
         {artist ? (
           <>
             {artist.money ? <Panel id="offer" title="Offer"><p>{artist.code}{artist.set ? ` · ${artist.set}` : ""}</p><fieldset className="plain" disabled={view.closed}>{artist.offer ? <OfferAnswer key={artist.offer.n} id={artist.id} offer={artist.offer} /> : <p className="quiet">Nothing yet.</p>}</fieldset></Panel> : null}
-            {artist.sheet ? <Panel id="sheet" title={`Day sheet, version ${artist.sheet.n}`}><p className="day-sheet">{artist.sheet.text}</p>{view.closed ? null : <ReadIt what="this day sheet" at={artist.sheet.confirmed} onConfirm={() => confirm(artist.sheet!.key)} />}</Panel> : null}
+            {artist.sheet ? <Panel id="sheet" title={`Day sheet, version ${artist.sheet.n}`}><p className="day-sheet">{artist.sheet.text}</p><p className="stacked"><PrintButton about={view.event.name} /></p>{view.closed ? null : <ReadIt what="this day sheet" at={artist.sheet.confirmed} onConfirm={() => confirm(artist.sheet!.key)} />}</Panel> : null}
             {artist.press ? <Panel id="approvals" title="For your approval"><fieldset className="plain" disabled={view.closed}>{artist.approvals.length ? artist.approvals.map((a) => <ApprovalAnswer key={`${a.id} ${a.n}`} a={a} />) : <p className="quiet">Nothing right now.</p>}</fieldset></Panel> : null}
             <Payments list={artist.paid} />
           </>
@@ -150,7 +152,7 @@ function PortalPage({ d, view, contactId, today }: { d: Data; view: PortalView; 
 
 function WorkSide({ view }: { view: NonNullable<PortalView["work"]> }) {
   const id = view.id;
-  return <Outside view={view} talks={view.talks} onSend={(itemId) => (seen, input) => changeCase(id, (c, act) => submit(c, itemId, seen, input, act), PARTY)} onSay={(text) => changeCase(id, (c, act) => say(c, "messages", text, act), PARTY)} />;
+  return <Outside view={view} talks={view.talks} onSend={(itemId) => (seen, input) => changeCase(id, (c, act) => submit(c, itemId, seen, input, act), PARTY)} onSay={(text) => changeCase(id, (c, act) => say(c, "messages", text, act), PARTY)} onStuck={(itemId, text) => changeCase(id, (c, act) => flagBlock(c, itemId, text, act), PARTY)} />;
 }
 
 function ReadIt({ what, at, onConfirm }: { what: string; at: string; onConfirm: () => string }) {

@@ -9,6 +9,8 @@ import { useHiring } from "@/data/people-store";
 import { CURRENT_PERSON_ID, formatDate, personName } from "@/data/work";
 import { bookingHref } from "../artists/parts";
 import { When } from "../cases/parts";
+import { PrintButton } from "../print-button";
+import { dateText } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { Badge, ProductionPage, useProductionData, type ProductionData } from "./parts";
@@ -54,7 +56,7 @@ export function ScheduleScreen() {
       <div className="setup">
         {shown === "versions" ? <Versions d={d} /> : <>
           {shown === "released" && last ? <p className="quiet">Released <When at={last.at} /> by {personName(last.by)}. <SaveRelease r={last} episode={d.episode!.name} /></p> : null}
-          {items.length ? <Grid items={items} onOpen={shown === "working" ? open : undefined} /> : <p className="empty">{shown === "released" && !last ? "No timetable has been released yet." : "Nothing here for this day and person."}</p>}
+          {items.length ? <><Grid items={items} onOpen={shown === "working" ? open : undefined} /><p><PrintButton target="call-sheet" label="Print this day" about={d.episode?.name ?? ""} /></p><CallSheet items={items} title={person ? `Call sheet for ${personName(person)}` : "Timetable"} note={`${dateText(today)}, ${d.zone}. ${shown === "working" ? "Working timetable, not released." : `Released version ${last?.n}.`}`} /></> : <p className="empty">{shown === "released" && !last ? "No timetable has been released yet." : "Nothing here for this day and person."}</p>}
           {shown === "working" ? <Checks d={d} changes={changes} onRelease={() => setReleasing(true)} /> : null}
           <Crew d={d} day={today} />
         </>}
@@ -72,6 +74,17 @@ export function ScheduleScreen() {
 
 const minutes = (local: string, day: string) => (Date.parse(`${local}:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 60_000;
 const HOUR = 120;
+
+/** The timetable is wider than paper, so the paper gets a list. */
+function CallSheet({ items, title, note }: { items: Item[]; title: string; note: string }) {
+  return (
+    <div id="call-sheet" className="print-only">
+      <h1>{title}</h1><p>{note}</p>
+      <table><thead><tr><th>Time</th><th>What</th><th>Where</th><th>Who</th></tr></thead>
+        <tbody>{items.toSorted((a, b) => a.start.localeCompare(b.start)).map((x) => <tr key={x.id}><td>{x.start.slice(11)}{x.start === x.end ? "" : `–${x.end.slice(11)}`}</td><td>{x.title.toLowerCase().startsWith(kindLabel(x.kind).toLowerCase()) ? "" : `${kindLabel(x.kind)}: `}{x.title}{x.tentative ? " (on hold)" : ""}</td><td>{x.stage || "Whole site"}</td><td>{personName(x.ownerId)}</td></tr>)}</tbody></table>
+    </div>
+  );
+}
 
 /** One row for each stage. Things that overlap get their own line, so nothing hides behind another. */
 function Grid({ items, onOpen }: { items: Item[]; onOpen?: (x: Item) => void }) {

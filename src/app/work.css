@@ -423,7 +423,20 @@
   .messages { max-height: 55vh; }
 }
 
+.print-only { display: none; }
 @media print {
+  /* One part of the page, chosen with a print button. */
+  body:has([data-printing]) *:not(:has([data-printing]), [data-printing], [data-printing] *) { display: none !important; }
+  :is(html, body, body *):has([data-printing]) { display: block; position: static; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; background: none; box-shadow: none; }
+  [data-printing] { display: block; margin: 0; padding: 0; border: 0; box-shadow: none; font-size: 11pt; }
+  [data-printing]::after { content: attr(data-printing); display: block; margin-top: 18pt; color: #555; font-size: 9pt; }
+  [data-printing] :is(button, form, select, summary, .inline-actions) { display: none !important; }
+  [data-printing] .print-only { display: block; }
+  [data-printing] .table-scroll { max-height: none; overflow: visible; border: 0; }
+  [data-printing] table { width: 100%; min-width: 0; border-collapse: collapse; }
+  [data-printing] :is(th, td) { min-width: 0; padding: 4pt 6pt; border-bottom: 1px solid #999; text-align: left; white-space: normal; overflow-wrap: break-word; }
+  [data-printing] :is(tr, li) { break-inside: avoid; }
+  [data-printing] :is(h1, h2, h3) { break-after: avoid; }
   body:has(.print-copy) :is(.side-menu, .top-bar, .assistant, .assistant-panel, .page-heading, .sample-note, .notebook > aside, .paper > :not(.print-copy)) { display: none; }
   body:has(.print-copy) :is(.main, .page, .paper) { margin: 0; padding: 0; border: 0; }
   .notebook { display: block; }

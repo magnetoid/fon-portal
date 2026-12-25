@@ -46,7 +46,7 @@ export function AboutView({ c }: { c: PageContent }) {
   return (
     <div className="site-body">
       <Heading kicker={c.kicker} title={c.title} />
-      <div className="site-split"><div className="site-text"><Paragraphs text={c.text} /><div className="site-actions"><Link className="site-button" href="/website/events">Explore events</Link></div></div><SitePicture r={c.picture} alt={c.alt} look={1} /></div>
+      <div className="site-split"><div className="site-text"><Paragraphs text={c.text} /><div className="site-actions"><Link className="site-button" href="/website/events">Explore events</Link><Link className="site-button yellow" href="/website/jobs">Work with us</Link></div></div><SitePicture r={c.picture} alt={c.alt} look={1} /></div>
     </div>
   );
 }

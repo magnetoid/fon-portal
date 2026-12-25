@@ -5,16 +5,17 @@ import { fieldLabel, fieldsIn, FIGMA_TEMPLATES, type DraftDocument, type Station
 import { saveSetup, updateSetup, useSetup } from "@/data/setup-store";
 import { fillIn } from "@/data/settings";
 import { safeLink } from "@/data/work";
+import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { SelectField, TextField } from "../work/fields";
 import { useEpisode } from "./episode-parts";
 
 const PAGES = [{ id: "of", label: "Page 1 of 2" }, { id: "number", label: "Page 1" }, { id: "none", label: "No page number" }];
 
-export function Sheet({ stationery: s, body, values = {} }: { stationery: Stationery; body: string; values?: Record<string, string> }) {
+export function Sheet({ id, stationery: s, body, values = {} }: { id?: string; stationery: Stationery; body: string; values?: Record<string, string> }) {
   const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
   return (
-    <article className="sheet" aria-label="Preview">
+    <article id={id} className="sheet" aria-label="Preview">
       <header><b>{s.company}</b><small>{[s.identity, s.header].filter(Boolean).join(" · ")}</small></header>
       <p>{fillIn(body, filled)}</p>
       <footer><span>{s.footer}</span><span>{s.pages === "none" ? "" : PAGES.find((p) => p.id === s.pages)?.label}</span></footer>
@@ -121,7 +122,8 @@ export function DocumentsView() {
                   {fieldsIn(d.body).map((f) => <TextField key={f} label={fieldLabel(f)} value={d.values[f] ?? ""} onChange={(v) => set({ values: { ...d.values, [f]: v } })} />)}
                 </div>
                 {open.length ? <p className="quiet stacked" role="status">Still blank: {open.map(fieldLabel).join(", ")}.</p> : null}
-                <Sheet stationery={d.stationery} body={d.body} values={d.values} />
+                <Sheet id="draft-on-paper" stationery={d.stationery} body={d.body} values={d.values} />
+                <p className="stacked"><PrintButton target="draft-on-paper" about="Draft, not signed" /></p>
               </>
             );
           }}
