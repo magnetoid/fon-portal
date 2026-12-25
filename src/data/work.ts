@@ -126,7 +126,10 @@ export const SAMPLE_WORK: WorkItem[] = [
 ];
 
 export const statusLabel = (status: Status) => STATUSES.find((s) => s.id === status)!.label;
-export const scopeLabel = (scopes: ScopeOption[], id: Scope) => scopes.find((s) => s.id === id)?.label ?? "Unknown episode";
+/** Names of archived episodes, kept beside the list so that nobody can choose one for new work. */
+const PAST = new WeakMap<ScopeOption[], ScopeOption[]>();
+export const withPast = (scopes: ScopeOption[], past: ScopeOption[]) => { PAST.set(scopes, past); return scopes; };
+export const scopeLabel = (scopes: ScopeOption[], id: Scope) => [...scopes, ...(PAST.get(scopes) ?? [])].find((s) => s.id === id)?.label ?? "Unknown episode";
 export const personName = (id: string | null) => PEOPLE.find((p) => p.id === id)?.name ?? "No owner";
 
 export const inEpisode = (item: { scope: Scope }, episodeId: string) =>

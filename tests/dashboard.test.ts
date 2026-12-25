@@ -25,7 +25,7 @@ describe("tiles", () => {
 
   it("only links to addresses that exist", () => {
     const links = [...menuFor("full"), ...workspaceTiles(E, "s2-e03"), ...directoryTiles(E, "all"), ...searchItems("full", E, "all", "")];
-    for (const { href } of links) expect(BUILT_SCREENS).toContain(href.slice(1));
+    for (const { href } of links) expect(BUILT_SCREENS).toContain(href.slice(1).split("?")[0]);
   });
 });
 

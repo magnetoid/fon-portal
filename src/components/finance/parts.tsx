@@ -27,15 +27,17 @@ export function useFinanceData() {
   const asked = useSearchParams().get("episode");
   const [chosen, setChosen] = useState("");
   // Every figure here is a financial detail, so reading alone is not enough.
-  const open = src.episodes.filter((e) => e.status === "active" && may(FINANCE, e.id, "read") && may(FINANCE, e.id, "finance"));
+  const open = src.episodes.filter((e) => (e.status === "active" || (e.status === "archived" && e.id === asked)) && may(FINANCE, e.id, "read") && may(FINANCE, e.id, "finance"));
   const inBar = open.find((e) => e.id === episodeId);
   const episode = open.find((e) => e.id === chosen) ?? open.find((e) => e.id === asked) ?? inBar ?? open.find((e) => !e.illustrative) ?? open[0];
   const scope = episode?.id ?? "";
   const list = useMemo(() => (scope ? obligations(f, src, scope, today) : []), [f, src, scope, today]);
+  // An archived episode opens only from its own link, and only to be read.
+  const past = episode?.status === "archived";
   const closed = isClosed(f, scope);
   return {
-    f, src, today, episode, scope, list, closed, may, roleId,
-    canEdit: may(FINANCE, scope, "edit") && !closed, canApprove: may(FINANCE, scope, "approve") && !closed, mayApprove: may(FINANCE, scope, "approve"),
+    f, src, today, episode, scope, list, closed, past, may, roleId,
+    canEdit: may(FINANCE, scope, "edit") && !closed && !past, canApprove: may(FINANCE, scope, "approve") && !closed && !past, mayApprove: may(FINANCE, scope, "approve") && !past,
     picker: open.length > 1 && (!inBar || inBar.id !== scope) ? <SelectField label="Episode" value={scope} options={open.map((e) => ({ id: e.id, label: `${e.code} ${e.name}` }))} onChange={setChosen} /> : null,
   };
 }
@@ -50,7 +52,7 @@ export function FinancePage({ d, children, ...props }: { d: FinanceData; title: 
       {d.episode ? (
         <>
           {d.picker ? <div className="view-options">{d.picker}</div> : null}
-          {d.closed ? <p className="returned">{d.episode.name} is closed with report {report!.n}. Nothing changes here until it is <Link href={`/closing?episode=${d.scope}`}>reopened</Link>.</p> : null}
+          {d.past ? <p className="returned">{d.episode.name} is in the <Link href={`/archive?episode=${d.scope}`}>archive</Link>. Its figures can only be read.</p> : d.closed ? <p className="returned">{d.episode.name} is closed with report {report!.n}. Nothing changes here until it is <Link href={`/closing?episode=${d.scope}`}>reopened</Link>.</p> : null}
           {children}
         </>
       ) : <p className="empty">Your role cannot see amounts here.</p>}

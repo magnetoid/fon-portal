@@ -86,7 +86,7 @@ export function MonthView({ items, showCases = false, showSets = false, onEdit }
   const month = addMonths(today, offset);
   const grid = monthGrid(month);
   const entries: Entry[] = [
-    ...episodes.filter((e) => e.status === "active" && e.date && inEpisode({ scope: e.id }, episodeId)).map((e): Entry => ({ id: e.id, date: e.date!, title: e.name, kind: "event", scope: e.id })),
+    ...episodes.filter((e) => (e.status === "active" || e.archived?.kind === "held") && e.date && inEpisode({ scope: e.id }, episodeId)).map((e): Entry => ({ id: e.id, date: e.date!, title: e.name, kind: "event", scope: e.id })),
     ...dates.filter((d) => inEpisode(d, episodeId)).map((d): Entry => ({ id: d.id, date: d.date, title: d.title, kind: d.kind, own: d, scope: d.scope })),
     ...items.filter((i) => i.due).map((i): Entry => ({ id: i.id, date: i.due!, title: i.title, kind: "work", item: i, scope: i.scope })),
     // Accepted and waived items have no deadline left.

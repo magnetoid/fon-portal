@@ -13,6 +13,8 @@ const store = createSavedState<Case[]>("fon-cases-v1", SAMPLE_CASES, isCases);
 export const resetCases = store.reset;
 /** For an accepted offer, which opens a case and closes an application in one step. */
 export const getCases = store.get;
+/** Whatever the role may read: for checks before an episode is archived. */
+export const useAllCases = store.use;
 export const saveCases = store.set;
 
 const now = (by: string): Act => ({ by, at: new Date().toISOString() });

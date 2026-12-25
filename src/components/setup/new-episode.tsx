@@ -53,6 +53,7 @@ export function NewEpisode() {
           <button type="button" className="button button-small" disabled={!saved} onClick={startBlank}>New blank draft</button>
         </div>
       </header>
+      {draft.copiedFrom ? <p className="stacked">This draft follows the setup of {draft.copiedFrom}. Nothing in it is agreed yet.</p> : null}
       <ol className="steps">
         {STEPS.map((label, i) => <li key={label}><button type="button" aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}><i>{i + 1}</i> {label}</button></li>)}
       </ol>

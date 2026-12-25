@@ -50,7 +50,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees", "command-center", "reports"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "archive", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "responsibilities", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees", "command-center", "reports"];
 
 const selectedName = (episodes: Episode[], id: string) => episodes.find((e) => e.id === id && e.status === "active")?.name;
 const currentName = (episodes: Episode[]) => episodes.find((e) => e.status === "active" && !e.illustrative)?.name ?? "No episode yet";
@@ -94,6 +94,8 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...directoryTiles(episodes, episodeId),
     ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
+    { title: "Archive", note: "Past events and ideas that never opened", href: "/archive" },
+    ...episodes.filter((e) => e.status === "archived").map((e) => ({ title: e.name, note: `${e.archived!.kind === "held" ? "Past event" : "Never opened"} · ${e.code}`, href: `/archive?episode=${e.id}` })),
     { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
     { title: "Outside access", note: "Invitations, portals and arrival instructions", href: "/outside-access" },
     { title: "Contracts & onboarding", note: "From the accepted offer to the first shift", href: "/onboarding" },
@@ -113,6 +115,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Sponsorship proposals", note: "Versions, reviews and who received them", href: "/proposals" },
     { title: "Sponsorship fulfilment", note: "Places to sell, won deals and proof", href: "/fulfilment" },
     { title: "Partners & Local Heroes", note: "Agreed scope and next steps", href: "/partners" },
+    { title: "Responsibilities & drives", note: "Who does what, line by line, and annexes", href: "/responsibilities" },
     { title: "Forms, consent & access", note: "Partner form, permissions and guest needs", href: "/forms" },
     { title: "Finance ledger", note: "Everything to pay and to receive", href: "/finance" },
     { title: "Budget & cash", note: "Plan, agreed amounts and cash by day", href: "/budget" },

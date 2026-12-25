@@ -15,6 +15,8 @@ import { useWorkspace } from "../workspace";
 import { StatusBadge } from "../work/fields";
 import { Due } from "../work/views";
 import { TabRow } from "../tab-row";
+import { EpisodeTabs } from "../archive/archive-screen";
+import { CopySetup } from "../setup/copy-setup";
 
 const moduleHref = (module: string) => ({ pathname: "/workspaces", query: { module } });
 const FILTERS = ["All", "Festivals", "Other episodes"];
@@ -37,7 +39,8 @@ function Directory({ modules }: { modules: string[] }) {
   const shown = episodes.filter((e) => e.status === "active" && (filter === "All" || (e.formatId === "festival") === (filter === "Festivals")));
   const full = mayOpen(roleId, "/setup");
   return (
-    <div className="work">
+    <div className="work setup">
+      <EpisodeTabs here="open" />
       <div className="page-heading">
         <h1>Workspaces</h1>
         {full ? <Link href="/setup?view=new" className="button button-primary">New episode</Link> : null}
@@ -69,7 +72,7 @@ function EpisodeCard({ episode: e, full }: { episode: Episode; full: boolean }) 
       <p className="quiet">{FORMATS.find((f) => f.id === e.formatId)?.label ?? "Format to confirm"}{e.illustrative ? " · sample" : ""}</p>
       <h2>{e.name}</h2>
       <p>{e.date ? formatDate(e.date, today) : "Date to confirm"} · {e.city || "City to confirm"} · {open} open {open === 1 ? "task" : "tasks"}</p>
-      <div className="inline-actions">{link("/projects-tasks", "Projects & Tasks", true)}{link("/calendar", "Calendar")}{link("/pages", "Pages")}{full ? link("/setup?view=scope", "Setup") : null}</div>
+      <div className="inline-actions">{link("/projects-tasks", "Projects & Tasks", true)}{link("/calendar", "Calendar")}{link("/pages", "Pages")}{full ? link("/setup?view=scope", "Setup") : null}{full ? <CopySetup from={e} /> : null}</div>
     </article>
   );
 }

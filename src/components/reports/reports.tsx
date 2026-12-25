@@ -95,7 +95,7 @@ const SIDE_BY_SIDE = ["valid", "ad-spend", "documents", "artists", "crew-places"
 /** The same figures of every event the role may open. Nothing is added up, because the events are at different points. */
 function AllEvents({ x }: { x: Screen }) {
   const { episodes } = useSetup();
-  const rows = useMemo(() => episodes.filter((e) => e.status === "active" && x.may(REPORTING, e.id, "read")).map((e) => ({ e, values: valuesOf(x.s, x.d, { scope: e.id, from: null, to: null, channel: "" }, x.may) })), [episodes, x.s, x.d, x.may]);
+  const rows = useMemo(() => episodes.filter((e) => (e.status === "active" || (e.archived?.kind === "held" && e.archived.from === "portal")) && x.may(REPORTING, e.id, "read")).map((e) => ({ e, values: valuesOf(x.s, x.d, { scope: e.id, from: null, to: null, channel: "" }, x.may) })), [episodes, x.s, x.d, x.may]);
   const shown = SIDE_BY_SIDE.map((id) => metric(id)!);
   return (
     <section className="panel" aria-label="All events">

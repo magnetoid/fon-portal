@@ -70,7 +70,7 @@ function StaffMenu() {
   }, [pathname]);
   const items = menuFor(roleId);
   const links = (group: MenuItem["group"]) =>
-    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href} badge={badges[i.href] ?? 0} badgeNote={i.href === "/chat" ? "unread" : "waiting"} />);
+    items.filter((i) => i.group === group).map((i) => <MenuLink key={i.href} item={i} current={pathname === i.href || (pathname === "/archive" && i.href === "/workspaces")} badge={badges[i.href] ?? 0} badgeNote={i.href === "/chat" ? "unread" : "waiting"} />);
 
   return (
     <aside ref={menu} className="side-menu">

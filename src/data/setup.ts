@@ -1,7 +1,9 @@
 /** Setup: episodes, the work they need and documents. Nothing here signs, sends or runs anything. */
+import type { Archived } from "./archive";
+import type { Act } from "./cases";
 import { CATALOGUE_VERSION, deliverable, forScale, type Deliverable } from "./catalogue";
 import { emptyPlan, EXAMPLE_PLAN, STREAMS, type Holder, type Plan } from "./plan";
-import { addDays, createItem, type Department, type Scope, type ScopeOption, type WorkItem } from "./work";
+import { addDays, createItem, withPast, type Department, type Scope, type ScopeOption, type WorkItem } from "./work";
 
 /* ---------- Episodes ---------- */
 
@@ -24,7 +26,8 @@ export function holdersFor(dealId: string): Record<string, Holder> {
 export const FORMATS = [{ id: "club", label: "Club takeover" }, { id: "venue", label: "Venue show" }, { id: "festival", label: "Festival" }, { id: "other", label: "Other" }];
 export const RACI = [{ id: "R", label: "R" }, { id: "C", label: "C" }, { id: "I", label: "I" }] as const;
 export type Episode = {
-  id: Scope; status: "draft" | "active"; illustrative?: boolean;
+  id: Scope; status: "draft" | "active" | "archived"; illustrative?: boolean;
+  archived?: Archived; /** Why it moved in and out of the archive. */ log?: (Act & { text: string })[]; /** The episode this draft took its way of working from. */ copiedFrom?: string;
   code: string; name: string; dealId: string; formatId: string; ownerId: string; timeZone: string;
   venue: string; venueContact: string; handover: string; city: string;
   /** Null until confirmed. */
@@ -44,7 +47,7 @@ export function checkEpisode(e: Episode, all: Episode[]): string {
   if (!e.name.trim()) return "Enter a working name.";
   if (e.status === "active") return ""; // The ID never changes after creation.
   if (!/^S\d{1,2}\/E\d{2}$/.test(e.code)) return "Enter a permanent ID such as S2/E04.";
-  if (all.some((other) => other.id !== e.id && other.status === "active" && other.code === e.code)) return `${e.code} already belongs to another episode.`;
+  if (all.some((other) => other.id !== e.id && other.status !== "draft" && other.code === e.code)) return `${e.code} already belongs to another episode.`;
   return "";
 }
 export function stillOpen(e: Episode): string[] {
@@ -64,9 +67,17 @@ export const SAMPLE_EPISODES: Episode[] = [
     plan: { ...EXAMPLE_PLAN, id: "s2-demo", streams: { ...EXAMPLE_PLAN.streams, bar: { holder: "Venue", value: 12, share: 25, payDay: 14 } } },
   }),
   sampleEpisode("s2-e03", "S2/E03", "Lis Be Freaks", { formatId: "festival", ownerId: "creative-lead", city: "Lisbon, Portugal" }),
+  { ...sampleEpisode("s1-sample", "S1/E90", "Sample Warehouse Night", { illustrative: true, formatId: "venue", venue: "Sample warehouse", city: "Sample city", date: "2026-06-20" }), status: "archived",
+    archived: { kind: "held", note: "Doors opened 40 minutes late, because the bar was not ready. Check the bar two hours before doors.", link: "", openTasks: 0, from: "records", by: "production-lead", at: "2026-12-10T10:00:00.000Z" } },
+  { ...sampleEpisode("s2-sample", "S2/E90", "Sample Boat Party", { illustrative: true, formatId: "club", city: "Sample city" }), status: "archived",
+    archived: { kind: "never", note: "The boat could not take our sound system. The budget never reached breakeven.", link: "", openTasks: 0, from: "records", by: "commercial-lead", at: "2026-12-11T10:00:00.000Z" } },
 ];
 export const COMPANY_SCOPE: ScopeOption = { id: "company", label: "Company" };
-export const scopesOf = (episodes: Episode[]): ScopeOption[] => [COMPANY_SCOPE, ...episodes.filter((e) => e.status === "active").map((e) => ({ id: e.id, label: e.name }))];
+/** The places new work can belong to. Records of an archived episode still show its name. */
+export function scopesOf(episodes: Episode[]): ScopeOption[] {
+  const option = (e: Episode) => ({ id: e.id, label: e.name });
+  return withPast([COMPANY_SCOPE, ...episodes.filter((e) => e.status === "active").map(option)], episodes.filter((e) => e.status === "archived").map(option));
+}
 
 /* ---------- Task generator ---------- */
 
