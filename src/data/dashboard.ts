@@ -50,11 +50,10 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings"];
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees"];
 
 /** Every address the dashboard links to that has no screen yet. */
 export const UNBUILT_SCREENS: Record<string, string> = {
-  "ai-employees": "AI employees",
   "command-center": "Episode Command Center",
 };
 

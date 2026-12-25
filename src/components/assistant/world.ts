@@ -13,6 +13,7 @@ import { useAccess, useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
 import { inEpisode, isOverdue, type Scope } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
+import { useAiSteps } from "../ai/my-steps";
 import { useArtistSteps } from "../artists/my-steps";
 import { bookingHref, useArtistData } from "../artists/parts";
 import { useCommercialSteps } from "../commercial/my-steps";
@@ -49,7 +50,7 @@ export function useWorld(roleId: string, episodeId: string): World & { named: Na
   const portal = usePortalSteps(roleId, episodeId, "");
   const others: [string, Step[]][] = [
     ["Commercial partner sponsor", useCommercialSteps(roleId, episodeId, "")], ["Creative media file", useCreativeSteps(roleId, episodeId, "")], ["Finance money payment", useFinanceSteps(roleId, episodeId, "")],
-    ["Marketing post press guest", useMarketingSteps(roleId, episodeId, "")], ["Merchandise shop stock", useMerchSteps(roleId, episodeId, "")], ["Production show", useProductionSteps(roleId, episodeId, "")], ["Website page", useWebsiteSteps(roleId, episodeId, "")],
+    ["Marketing post press guest", useMarketingSteps(roleId, episodeId, "")], ["Merchandise shop stock", useMerchSteps(roleId, episodeId, "")], ["Production show", useProductionSteps(roleId, episodeId, "")], ["Website page", useWebsiteSteps(roleId, episodeId, "")], ["AI employee draft", useAiSteps(roleId, episodeId, "")],
   ];
   const wait = (area: string, x: Step, more: Partial<Waiting> = {}): Waiting => ({ id: x.id, text: x.text, title: x.title, name: "", area, scope: x.scope, ownerId: x.ownerId ?? null, who: "", due: null, href: x.href ?? "", records: Object.values(Object.fromEntries(new URLSearchParams((x.href ?? "").split("?")[1]))), ...more });
 

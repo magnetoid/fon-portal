@@ -90,7 +90,7 @@ it("keeps a draft's wording when its template changes", async () => {
 
 it("does not call an AI employee ready while anything is missing", async () => {
   open("ai");
-  await userEvent.click(screen.getByText("Review", { selector: "button" }));
-  expect((screen.getByText("Mark as ready for approval") as HTMLButtonElement).disabled).toBe(true);
+  await userEvent.click(screen.getByText("Review and release", { selector: "button" }));
+  expect((screen.getByText("Release in preview") as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText("Name the person responsible")).toBeTruthy();
 });

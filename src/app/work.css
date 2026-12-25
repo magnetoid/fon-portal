@@ -303,8 +303,28 @@
 .viewer video { width: 100%; border-radius: 6px; background: #000; }
 .viewer .thumb { object-fit: contain; }
 .notebook .panel + .panel { margin-top: 16px; }
-.notebook .steps { display: grid; gap: 2px; margin: 0; }
-.notebook .steps button { display: block; width: 100%; padding: 9px 10px; border-color: transparent; text-align: left; }
+.notebook > aside .steps { display: grid; gap: 2px; margin: 0; }
+.notebook > aside .steps button { display: block; width: 100%; padding: 9px 10px; border-color: transparent; text-align: left; }
+.notebook > aside .steps a { display: block; padding: 9px 10px; border-radius: 8px; color: inherit; font-size: 13px; text-decoration: none; }
+.notebook > aside .steps a[aria-current] { background: var(--brand-tint); }
+.notebook > aside .steps a small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 11.5px; }
+.ai-body > .panel > h2:first-child, .ai-body .two-columns h2 { margin-bottom: 10px; }
+.ai-body { margin-top: 16px; }
+.notebook .ai-body .two-columns .panel + .panel { margin-top: 0; }
+@media (max-width: 900px) { .notebook > .ai-list { display: none; } .ai-body .two-columns { row-gap: 16px; } }
+.ai-tests td { vertical-align: top; }
+.ai-tests td small { display: block; margin-top: 4px; color: var(--ink-soft); line-height: 1.4; }
+.ai-tests td .text-button { margin-top: 6px; font-size: 12px; }
+.ai-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ai-run > div { width: 100%; }
+.ai-run :is(p, small) { margin-top: 6px; line-height: 1.45; }
+.ai-run div > .inline-actions + small, .ai-run small + :is(.inline-actions, .button) { margin-top: 10px; }
+.ai-test { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.ai-test .field:first-child { flex: 0 1 170px; }
+.ai-test .field { flex-basis: 190px; }
+.ai-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ai-fields h3 { margin: 20px 0 6px; font-size: 14px; }
+:is(.ai-fields, .ai-body) .plain-list { line-height: 1.6; }
 .panel > :is(.inline-actions, .revision) + .finance-more { margin-top: 14px; }
 .panel > .inline-actions + .revision { margin-top: 14px; }
 

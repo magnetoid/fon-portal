@@ -24,7 +24,7 @@ export function ModulePage({ module, links, title, note, needs, action, sample, 
   const readable = useReadable();
   return (
     <div className="work">
-      <nav className="setup-nav people-nav" aria-label={module}>{links.filter(([, , fn]) => !fn || readable(fn)).map(([label, href]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}</nav>
+      {links.length ? <nav className="setup-nav people-nav" aria-label={module}>{links.filter(([, , fn]) => !fn || readable(fn)).map(([label, href]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}</nav> : null}
       {needs && !readable(needs) ? <div className="notice"><h1>{title}</h1><p>Your role cannot open this here.</p><Link href="/" className="button">Company Home</Link></div> : (
         <>
           <div className="page-heading"><div><h1>{title}</h1>{note ? <p>{note}</p> : null}</div>{action}</div>

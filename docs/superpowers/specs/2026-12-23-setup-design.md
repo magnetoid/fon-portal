@@ -11,6 +11,6 @@ Decisions
 - Work held by the venue or a partner is not selected by default.
 - Unclear payment terms are never guessed: "after the event" stays without a day until someone sets it.
 - A document keeps the wording and letterhead it started with.
-- An AI employee can be marked ready for approval, never active.
+- Training of an AI employee is described in `2026-12-25-ai-employees-design.md`.
 
-Not here yet: PDF, signatures, a custom logo on the letterhead, partner access, running AI tests.
+Not here yet: PDF, signatures, a custom logo on the letterhead, partner access.

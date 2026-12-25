@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+// Loaded ahead, so the first click does not wait for the file.
+import "@/components/assistant/panel";
 import { DnaScreen } from "@/components/creative/dna";
 import { Frame } from "@/components/frame";
 import { KnowledgeView } from "@/components/settings/knowledge-view";
@@ -31,7 +33,8 @@ const show = (element: React.ReactNode, query = "", at = "/bookings") => { clean
 const saved = <T,>(key: string) => JSON.parse(localStorage.getItem(`fon-${key}-v1`)!) as T;
 const panel = async () => within(await screen.findByRole("complementary", { name: "Assistant" }));
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
-const open = async () => { await click("Assistant"); return panel(); };
+// The panel loads later and takes the focus once it is connected to the saved state.
+const open = async () => { await click("Assistant"); const p = await panel(); await waitFor(() => expect(document.activeElement).toBe(p.getByLabelText("Ask about this workspace…"))); return p; };
 const say = async (text: string) => { const box = screen.getByLabelText("Ask about this workspace…"); fireEvent.change(box, { target: { value: text } }); fireEvent.keyDown(box, { key: "Enter" }); return panel(); };
 
 it("renders on the server, and stays away from people outside", async () => {

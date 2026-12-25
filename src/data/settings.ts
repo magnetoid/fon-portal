@@ -33,7 +33,7 @@ const MODULES: Record<string, Partial<Record<Area, string[]>>> = {
   Finance: { Operations: ["Budgets, cash & settlements"] },
   Merchandise: { Operations: ["Catalog, stock & orders"] },
   People: { Overview: ["People & organisation"], Planning: ["Crew & freelancers"], Operations: ["My profile", "Contracts & onboarding"] },
-  Intelligence: { Operations: ["Integrations"], Reporting: ["Dashboards & reporting"] },
+  Intelligence: { Operations: ["AI employees", "Integrations"], Reporting: ["Dashboards & reporting"] },
   Procurement: { Operations: ["Purchases"] },
   "Asset Library": { Overview: ["Asset Library"] },
   "Media Library": { Overview: ["Media Library"] },
@@ -48,7 +48,7 @@ const CREATIVE_READS = ["Marketing & CRM", "Artists", "Production"];
 const LOCAL_HERO_READS = ["Partners & Local Heroes", "Stage scheduling", "Readiness & documents"];
 function presetAllows(presetId: string, fn: PortalFunction, right: Right) {
   if (presetId === "full") return true;
-  if (presetId === "creative") return CREATIVE_EDITS.includes(fn.module) ? right === "read" || right === "edit" : CREATIVE_READS.includes(fn.module) && right === "read";
+  if (presetId === "creative") return CREATIVE_EDITS.includes(fn.module) ? right === "read" || right === "edit" : right === "read" && (CREATIVE_READS.includes(fn.module) || fn.name === "AI employees");
   return right === "read" && LOCAL_HERO_READS.includes(fn.name);
 }
 
@@ -209,7 +209,7 @@ export const SAMPLE_SETTINGS: Settings = {
   ],
   grants: {}, rules: DEFAULT_RULES, messages: [], connections: {},
   knowledge: [
-    { id: "k-tone", scope: "company", access: "staff", rights: "internal", owner: "Marketing lead", source: "Sample", reviewBy: null, title: "Tone of voice", text: "Write short, warm sentences. Say what a guest can do next.", version: 1, released: { title: "Tone of voice", text: "Write short, warm sentences. Say what a guest can do next.", version: 1 } },
+    { id: "k-tone", kind: "Tone example", scope: "company", access: "staff", rights: "internal", owner: "Marketing lead", source: "Sample", reviewBy: null, title: "Tone of voice", text: "Write short, warm sentences. Say what a guest can do next.", version: 1, released: { title: "Tone of voice", text: "Write short, warm sentences. Say what a guest can do next.", version: 1 } },
     { id: "k-entry", scope: "s2-e03", access: "public", rights: "cleared", owner: "Production lead", source: "Sample", reviewBy: null, title: "Step-free entrance", text: "The venue and entrance details are not confirmed yet.", version: 1, released: null },
   ],
 };

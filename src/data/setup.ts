@@ -1,4 +1,4 @@
-/** Setup: episodes, the work they need, documents and AI employees. Nothing here signs, sends or runs anything. */
+/** Setup: episodes, the work they need and documents. Nothing here signs, sends or runs anything. */
 import { CATALOGUE_VERSION, deliverable, forScale, type Deliverable } from "./catalogue";
 import { emptyPlan, EXAMPLE_PLAN, STREAMS, type Holder, type Plan } from "./plan";
 import { addDays, createItem, type Department, type Scope, type ScopeOption, type WorkItem } from "./work";
@@ -147,37 +147,8 @@ export const FIGMA_TEMPLATES = [
   { id: "story", name: "Story sequence", use: "Vertical frames for stories" },
 ];
 
-/* ---------- AI employees ---------- */
-
-export const AI_ROLES: { id: string; does: string; never: string }[] = [
-  ["FoN Coordinator", "Finds blocked work and drafts the next step", "Reassign work when two teams own it"],
-  ["Partnerships & Research", "Prepares partner profiles with sources", "Create a contact it is not sure about"],
-  ["Creative & Brand", "Drafts event identity and creative briefs", "Approve its own work"],
-  ["Commercial & Finance", "Models costs and payment terms", "Post to the accounts"],
-  ["Production & Experience", "Compares riders, stage times and readiness", "Publish a schedule"],
-  ["Growth & Community", "Drafts sends and posts for agreed audiences", "Send or publish"],
-  ["Intelligence & Analytics", "Explains changes in the numbers", "Treat missing data as zero"],
-  ["AI Customer Service", "Answers visitors from published facts", "Answer sensitive requests alone"],
-  ["Artist Liaison", "Sums up riders, arrivals and missing details", "Change a fee or agreed terms"],
-  ["Procurement Assistant", "Compares quotes and deliveries", "Mark a supplier as paid"],
-  ["Crew & Onboarding", "Finds missing papers and suggests the next step", "Show identity documents"],
-  ["Media Librarian", "Suggests tags and finds cleared files", "Offer a file whose rights have ended"],
-  ["PR Researcher & Writer", "Tracks coverage and drafts press releases", "Contact the press"],
-].map(([id, does, never]) => ({ id, does, never }));
-export const AI_RIGHTS = [{ id: "read", label: "Read records its owner may read" }, { id: "draft", label: "Write drafts" }, { id: "suggest", label: "Suggest changes for a person to accept" }];
-export type AiProfile = { id: string; roleId: string; scope: Scope; owner: string; rights: string[]; knowledge: string[]; instructions: string; tests: { question: string; expected: string }[]; ready: boolean };
-export const aiKey = (roleId: string, scope: Scope) => `${roleId}|${scope}`;
-export const newAiProfile = (roleId: string, scope: Scope): AiProfile => ({ id: aiKey(roleId, scope), roleId, scope, owner: "", rights: ["read"], knowledge: [], instructions: "", tests: [], ready: false });
-export function aiMissing(p: AiProfile): string[] {
-  const tests = p.tests.filter((t) => t.question.trim() && t.expected.trim()).length;
-  return [
-    !p.owner.trim() && "Name the person responsible", !p.rights.length && "Choose at least one permission", !p.knowledge.length && "Choose what it may know",
-    !p.instructions.trim() && "Write its instructions", tests < 3 && `Add ${3 - tests} more test ${tests === 2 ? "question" : "questions"}`,
-  ].filter((x): x is string => !!x);
-}
-
-export type Setup = { episodes: Episode[]; ideas: Plan[]; stationery: Stationery; templates: Template[]; documents: DraftDocument[]; figma: Record<string, string>; ai: AiProfile[] };
+export type Setup = { episodes: Episode[]; ideas: Plan[]; stationery: Stationery; templates: Template[]; documents: DraftDocument[]; figma: Record<string, string> };
 export const SAMPLE_SETUP: Setup = {
-  episodes: SAMPLE_EPISODES, ideas: [EXAMPLE_PLAN], templates: SAMPLE_TEMPLATES, documents: [], figma: {}, ai: [],
+  episodes: SAMPLE_EPISODES, ideas: [EXAMPLE_PLAN], templates: SAMPLE_TEMPLATES, documents: [], figma: {},
   stationery: { company: "Freaks of Nature", identity: "Part of Disrupt", header: "", footer: "Draft document", pages: "of" },
 };

@@ -7,7 +7,7 @@ import { SAMPLE_SETUP, scopesOf, type Episode, type Setup } from "./setup";
 
 const isSetup = (saved: unknown) => {
   const s = saved as Setup | null;
-  return !!s?.stationery && !!s.figma && [s.episodes, s.ideas, s.templates, s.documents, s.ai].every(Array.isArray);
+  return !!s?.stationery && !!s.figma && [s.episodes, s.ideas, s.templates, s.documents].every(Array.isArray);
 };
 const store = createSavedState<Setup>("fon-setup-v1", SAMPLE_SETUP, isSetup);
 
@@ -15,7 +15,7 @@ export const useSetup = store.use;
 export const resetSetup = store.reset;
 export const updateSetup = (change: Partial<Setup>) => store.set({ ...store.get(), ...change });
 
-type Lists = "episodes" | "ideas" | "templates" | "documents" | "ai";
+type Lists = "episodes" | "ideas" | "templates" | "documents";
 /** Replaces the record with the same id, or adds it. */
 export function saveSetup<K extends Lists>(list: K, record: Setup[K][number]) {
   const all = store.get()[list] as { id: string }[];

@@ -7,6 +7,7 @@ import { updateWork, useToday, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { useCases } from "@/data/cases-store";
 import { CaseSteps, stepsFor } from "../cases/my-steps";
+import { AiSteps, useAiSteps } from "../ai/my-steps";
 import { ArtistSteps, useArtistSteps } from "../artists/my-steps";
 import { CommercialSteps, useCommercialSteps } from "../commercial/my-steps";
 import { FinanceSteps, useFinanceSteps } from "../finance/my-steps";
@@ -51,6 +52,7 @@ export function MyWork() {
   const marketing = useMarketingSteps(roleId, episodeId, ownerId);
   const merch = useMerchSteps(roleId, episodeId, ownerId);
   const portal = usePortalSteps(roleId, episodeId, ownerId);
+  const ai = useAiSteps(roleId, episodeId, ownerId);
   const website = useWebsiteSteps(roleId, episodeId, ownerId);
   const production = useProductionSteps(roleId, episodeId, ownerId);
   const [query, setQuery] = useState("");
@@ -92,6 +94,7 @@ export function MyWork() {
       <PortalSteps steps={portal.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <WebsiteSteps steps={website.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <CommercialSteps steps={commercial.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
+      <AiSteps steps={ai.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
       <div className="queue">
         <div>
           {groups.map((group) => (
