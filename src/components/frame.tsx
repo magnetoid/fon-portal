@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Assistant } from "./assistant/launcher";
 import { SideMenu } from "./side-menu";
 import { StaffOnly } from "./staff-only";
+import { Toasts } from "./toast";
 import { TopBar } from "./top-bar";
 import { SiteShell } from "./website/site-shell";
 
@@ -20,6 +21,7 @@ export function Frame({ children }: { children: ReactNode }) {
         <main id="content" tabIndex={-1} className="page"><StaffOnly>{children}</StaffOnly></main>
       </div>
       <Assistant />
+      <Toasts />
     </>
   );
 }

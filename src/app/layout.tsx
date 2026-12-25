@@ -6,6 +6,7 @@ import { WorkspaceProvider } from "@/components/workspace";
 import "./globals.css";
 import "./work.css";
 import "./website.css";
+import "./motion.css";
 
 // Stand-in for Stolzl until Disrupt supplies the font files and licence.
 const font = Sora({ subsets: ["latin"], variable: "--font-brand" });

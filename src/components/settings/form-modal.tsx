@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "../toast";
 import { Modal } from "../work/modal";
 
 /** Edits a copy of a record. `onSave` returns a message to show, or nothing when it saved. */
@@ -15,7 +16,7 @@ export function FormModal<T extends object>({ title, initial, saveLabel = "Save"
     event.preventDefault();
     const problem = onSave(record);
     if (problem) setError(problem);
-    else event.currentTarget.closest("dialog")?.close();
+    else { event.currentTarget.closest("dialog")?.close(); toast("Saved"); }
   }
   return (
     <Modal label={title} onClose={onClose} mayClose={() => !changed || window.confirm("Discard your changes?")}>

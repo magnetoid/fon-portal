@@ -1,0 +1,101 @@
+/* Small polish and movement for the portal and the public website. Nothing here carries meaning:
+   with movement switched off every screen says the same. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --quick: .14s; --calm: .22s; }
+html { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }
+::selection { background: #f6cfe0; color: #111; }
+h1, h2, h3 { text-wrap: balance; }
+p, li, small { text-wrap: pretty; }
+.button:hover:enabled, a.button:hover { background: #f7f6f8; }
+.button-primary:hover:enabled, a.button-primary:hover { background: #333; }
+.icon-button:hover { background: #f4f3f6; border-color: #b9b5bd; }
+.work :is(input, textarea, select):hover:enabled, .modal :is(input, textarea, select):hover:enabled { border-color: #b9b5bd; }
+.work :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible, .modal :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { border-color: var(--brand); outline-offset: 0; }
+.tile:hover, .modules a:hover, .card:hover { box-shadow: 0 4px 14px rgb(17 17 17 / .07); }
+.modules a > :last-child { color: var(--ink-soft); }
+.modules a:hover > :last-child { color: var(--brand); }
+.empty { border: 1px dashed var(--line); border-radius: 8px; text-align: center; }
+td > .empty, .work-table .empty { border: 0; }
+
+/* Confirmations */
+.toasts { position: fixed; bottom: 22px; left: 50%; z-index: 5; display: grid; justify-items: center; gap: 8px; translate: -50% 0; pointer-events: none; }
+.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
+.toasts p::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.4 8.3l2.3 2.3 4.9-5' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px; }
+@media (max-width: 640px) { .toasts { bottom: calc(78px + env(safe-area-inset-bottom)); } }
+@media print { .toasts { display: none; } }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* Things you press answer at once. */
+  .button, .icon-button, .help-button, .search-button, .menu-item, .tile, .episode, .card, .modules a, .setup-cards a, .view-tabs button, .settings > nav a, .chat > nav a, .notebook > aside nav a, .search-results a, .month .day, .cell, .tile-file, .deals label, .add-button, .assistant, .site-button, .site-cards a, .site-top nav a, .site-chat-box header button, .site-quick button, .site-relive li button, .site-film {
+    transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--calm) var(--ease), transform var(--quick) var(--ease), translate var(--calm) var(--ease), opacity var(--quick);
+  }
+  .work :is(input, textarea, select), .modal :is(input, textarea, select), .site :is(input, textarea, select) { transition: border-color var(--quick), box-shadow var(--quick); }
+  :is(.button, .icon-button, .help-button, .search-button, .assistant, .view-tabs button, .add-button):active:not(:disabled) { transform: scale(.96); }
+  .tile:hover, .modules a:hover { translate: 0 -1px; }
+  .tile:active, .modules a:active, .episode:active { translate: 0; transform: scale(.99); }
+  .assistant:hover { translate: 0 -2px; box-shadow: 0 8px 22px rgb(0 0 0 / .22); }
+  .modules a > :last-child, .tile > :last-child:not(div), .site-list a span { transition: translate var(--calm) var(--ease), color var(--quick); }
+  .modules a:hover > :last-child, .site-list a:hover span { translate: 4px 0; }
+  .tile:hover > :last-child:not(div) { translate: 3px 0; }
+  .text-button, .record-link, .site a { transition: color var(--quick), text-decoration-color var(--quick); }
+  .block-tools, .message-tools > * { transition: opacity var(--quick); }
+
+  /* Side menu */
+  .menu-icon svg { transition: translate var(--calm) var(--ease); }
+  .menu-item:hover .menu-icon svg { translate: 0 -2px; }
+  .menu-item[aria-current]::before { animation: grow var(--calm) var(--ease); }
+  .menu-icon small { animation: pop .3s var(--ease); }
+  .badge::before, .status::before { transition: background-color var(--calm); }
+
+  /* A new screen arrives from just below, one part after another. */
+  .page > *, .site > main > .site-body > * { animation: rise .3s var(--ease) backwards; }
+  .page > :nth-child(2), .site-body > :nth-child(2) { animation-delay: .04s; }
+  .page > :nth-child(3), .site-body > :nth-child(3) { animation-delay: .08s; }
+  .page > :nth-child(n + 4), .site-body > :nth-child(n + 4) { animation-delay: .12s; }
+  .site-hero > :not(.site-backdrop, .site-film) { animation: rise .5s var(--ease) backwards; }
+  .site-hero > :nth-child(3) { animation-delay: .06s; }
+  .site-hero > :nth-child(4) { animation-delay: .12s; }
+  .site-hero > :nth-child(n + 5) { animation-delay: .18s; }
+  .site-digits i { animation: pop .45s var(--ease) backwards .25s; }
+  .site-digits i + i { animation-delay: .32s; }
+
+  /* Things that open */
+  dialog[open] { animation: dialog-in var(--calm) var(--ease); }
+  dialog[open]::backdrop { animation: fade var(--calm); }
+  .modal { transition: width var(--calm) var(--ease), height var(--calm) var(--ease); }
+  .assistant-panel, .site-chat-box { animation: corner-in var(--calm) var(--ease); transform-origin: bottom right; }
+  .site-cookies { animation: rise .35s var(--ease) backwards .4s; }
+  details[open] > :not(summary) { animation: unfold var(--calm) var(--ease); }
+  .site-top nav[data-open="true"] { animation: unfold var(--calm) var(--ease); }
+  .view-tabs button { transition: color var(--quick), border-color var(--calm); }
+
+  /* Answers of the portal */
+  [role="alert"], .field-error, [role="status"]:not(:empty, .sr-only) { animation: unfold var(--calm) var(--ease); }
+  .assistant-lines > li, .messages > li:last-child, .site-chat-box li { animation: rise var(--calm) var(--ease); }
+  .toasts p { animation: toast 3.2s var(--ease) forwards; }
+  .search-results a { animation: fade var(--quick); }
+
+  /* Public website */
+  .site-cards a:hover { translate: -2px -2px; box-shadow: 9px 9px 0 #000; }
+  .site-cards .site-picture, .site-cards .site-face { transition: scale .4s var(--ease); }
+  .site-cards a:hover :is(img.site-picture, .site-face) { scale: 1.04; }
+  .site-squad .site-face { transition: rotate .3s var(--ease), translate .3s var(--ease); }
+  .site-squad .site-face:hover { rotate: -3deg; translate: 0 -4px; }
+  .site-squad .site-face:nth-child(even):hover { rotate: 3deg; }
+  .site-lineup li { transition: color var(--quick), translate var(--calm) var(--ease); }
+  .site-lineup li:hover { translate: 0 -2px; }
+
+  /* The top bar gets a shadow once the page moves under it. */
+  @supports (animation-timeline: scroll()) {
+    .top-bar { animation: lift linear both; animation-timeline: scroll(root); animation-range: 0 60px; }
+  }
+}
+
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes unfold { from { opacity: 0; translate: 0 -4px; } }
+@keyframes grow { from { scale: 0; } }
+@keyframes pop { 0% { scale: .6; opacity: 0; } 70% { scale: 1.08; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes corner-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes lift { to { box-shadow: 0 6px 18px rgb(17 17 17 / .07); border-bottom-color: transparent; } }
+@keyframes toast { 0% { opacity: 0; translate: 0 12px; scale: .96; } 7%, 90% { opacity: 1; translate: 0; scale: 1; } 100% { opacity: 0; translate: 0 6px; } }
