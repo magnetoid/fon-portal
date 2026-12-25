@@ -224,7 +224,7 @@ export function dueLabel(due: string | null, today: string) {
   return formatDate(due, today);
 }
 
-export const isOverdue = (item: WorkItem, today: string) => !!today && !!item.due && item.due < today && item.status !== "done";
+export const isOverdue = (item: Pick<WorkItem, "due" | "status">, today: string) => !!today && !!item.due && item.due < today && item.status !== "done";
 
 /** Accepts only complete https addresses. */
 export function safeLink(text: string): string | null {

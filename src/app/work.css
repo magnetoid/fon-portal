@@ -684,6 +684,20 @@ button.run-item:hover { border-color: currentColor; }
 .rows.compare .thumb { width: 100%; }
 @media (min-width: 1500px) { body:has(.assistant-panel) .page { margin-right: 400px; } }
 
+/* Reports */
+.report-nav { margin-bottom: 16px; }
+.report-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.report-body > .panel + .panel { margin-top: 0; }
+.report-body > .view-options { margin-bottom: 0; }
+.figures th .text-button { font-size: 13px; text-align: left; }
+.figures td small { max-width: 240px; }
+.figure-records li { padding: 9px 2px; font-size: 13px; }
+.figure-value { display: flex; align-items: center; gap: 12px; margin: 14px 0; font-size: 26px; }
+.figure-detail h2 { margin: 24px 0 8px; font-size: 16px; }
+.definitions p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }
+.command-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.command-counts small { color: var(--ink-soft); font-size: 11.5px; }
+
 /* Phone. The menu becomes a bar at the bottom. Keep this block last. */
 @media (max-width: 640px) {
   .side-menu { inset: auto 0 0 0; width: auto; padding: 0 4px env(safe-area-inset-bottom); flex-direction: row; overflow: auto hidden; border-top: 1px solid var(--line-soft); }

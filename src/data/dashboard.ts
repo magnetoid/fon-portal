@@ -50,12 +50,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees"];
-
-/** Every address the dashboard links to that has no screen yet. */
-export const UNBUILT_SCREENS: Record<string, string> = {
-  "command-center": "Episode Command Center",
-};
+export const BUILT_SCREENS = ["", "my-work", "workspaces", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees", "command-center", "reports"];
 
 const selectedName = (episodes: Episode[], id: string) => episodes.find((e) => e.id === id && e.status === "active")?.name;
 const currentName = (episodes: Episode[]) => episodes.find((e) => e.status === "active" && !e.illustrative)?.name ?? "No episode yet";
@@ -143,6 +138,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     { title: "Website", note: "What visitors see", href: "/website" },
     { title: "Website content", note: "Pages, events, articles and the archive of the public site", href: "/website-cms" },
     { title: "PR workspace", note: "Releases, journalists and coverage", href: "/press" },
+    { title: "Dashboards & reporting", note: "Figures, what they mean, differences and saved reports", href: "/reports" },
     { title: "Calendar", note: "Events, holds, milestones and deadlines", href: "/calendar" },
     { title: "My profile", note: "", href: "/profile" },
   ];

@@ -11,7 +11,7 @@ import { recordHref } from "./work-record";
 
 type ViewProps = { items: WorkItem[]; all: WorkItem[]; type: WorkType; today: string; onAdd: (status: Status) => void };
 
-export function Due({ item, today }: { item: WorkItem; today: string }) {
+export function Due({ item, today }: { item: Pick<WorkItem, "due" | "status">; today: string }) {
   const late = isOverdue(item, today);
   return <span className={late ? "due due-late" : "due"}>{dueLabel(item.due, today)}{late ? " · overdue" : ""}</span>;
 }

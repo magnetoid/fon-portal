@@ -20,6 +20,7 @@ import { useMarketingSteps } from "./marketing/my-steps";
 import { usePortalSteps } from "./portal/my-steps";
 import { useHiringSteps } from "./people/my-steps";
 import { useWebsiteSteps } from "./website/my-steps";
+import { useReportSteps } from "./reports/my-steps";
 import { useProductionSteps } from "./production/my-steps";
 import { usePurchaseSteps } from "./purchases/my-steps";
 import { Icon } from "./icon";
@@ -56,7 +57,7 @@ function GuestMenu() {
 function StaffMenu() {
   const { roleId, episodeId } = useWorkspace();
   const today = useToday();
-  const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length + stepsFor(useCases(roleId), episodeId, CURRENT_PERSON_ID).length + useAiSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useHiringSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useArtistSteps(roleId, episodeId, CURRENT_PERSON_ID).length + usePurchaseSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useProductionSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useCommercialSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useFinanceSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useMerchSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useCreativeSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useMarketingSteps(roleId, episodeId, CURRENT_PERSON_ID).length + usePortalSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useWebsiteSteps(roleId, episodeId, CURRENT_PERSON_ID).length;
+  const waiting = workQueue(useWork(), { episodeId, scopes: [], today, ownerId: CURRENT_PERSON_ID }).waiting.length + stepsFor(useCases(roleId), episodeId, CURRENT_PERSON_ID).length + useAiSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useReportSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useHiringSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useArtistSteps(roleId, episodeId, CURRENT_PERSON_ID).length + usePurchaseSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useProductionSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useCommercialSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useFinanceSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useMerchSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useCreativeSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useMarketingSteps(roleId, episodeId, CURRENT_PERSON_ID).length + usePortalSteps(roleId, episodeId, CURRENT_PERSON_ID).length + useWebsiteSteps(roleId, episodeId, CURRENT_PERSON_ID).length;
   const { rooms, messages, read } = useShared();
   const unread = rooms.reduce((sum, r) => sum + unreadIn(messages, read, r.id), 0);
   const badges: Record<string, number> = { "/my-work": waiting, "/chat": unread };

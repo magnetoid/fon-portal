@@ -159,7 +159,7 @@ export const earned = (x: Sale) => cents((x.gross - x.discount - x.tax) * (x.kin
 export const owedBy = (x: Sale) => cents((x.gross - x.discount - x.fee) * (x.kind === "refund" ? -1 : 1));
 const feeOf = (x: Sale) => (x.kind === "refund" ? -x.fee : x.fee);
 export const SALE_COLUMNS = ["kind", "ref", "of", "stream", "date", "quantity", "gross", "discount", "tax", "fee", "currency"];
-const splitRow = (line: string) => [...line.matchAll(/(?:^|[,;\t])(?:"((?:[^"]|"")*)"|([^,;\t]*))/g)].map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? "").trim());
+export const splitRow = (line: string) => [...line.matchAll(/(?:^|[,;\t])(?:"((?:[^"]|"")*)"|([^,;\t]*))/g)].map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? "").trim());
 export type Import = { fresh: Sale[]; known: number; errors: string[] };
 /** Reads a provider's list. A row that is already here is skipped, and one bad row stops the whole list. */
 export function readSales(s: Finance, scope: Scope, provider: string, text: string): Import {
