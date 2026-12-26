@@ -3,6 +3,7 @@ import { SAMPLE_ARTISTS } from "./artists";
 import { SAMPLE_CASES, type Act } from "./cases";
 import { handOver, openIncident, release, saveBlock, savePlan, timetable, type Block, type Production, type R } from "./production";
 import { addUsual, reviewEvidence, sendEvidence, waive } from "./readiness";
+import { place, register, reshape } from "./sitemap";
 import { decidePass, emptyDeal, emptyPlot, emptyZone, exportBatch, holdPlot, nominate, recordAnswer, saveCategory, saveDeal, saveOrganisation, savePlot, saveZone } from "./site";
 
 export const EMPTY_PRODUCTION: Production = { blocks: [], plans: [], releases: [], incidents: [], handovers: [], requirements: [], decisions: [], plots: [], deals: [], zones: [], categories: [], organisations: [], nominations: [], batches: [] };
@@ -51,6 +52,13 @@ function sample(): Production {
   ok(exportBatch(s, scope, day(20)));
   ok(recordAnswer(s, "b1", ["n1-z1", "n3-z1"], "accepted", ""));
   ok(recordAnswer(s, "b1", ["n1-z2"], "rejected", "The surname does not match the ID list."));
+
+  for (const [key, x, y, w, h] of [["zone:z1", 58, 4, 38, 24], ["zone:z2", 30, 30, 40, 26], ["zone:z3", 78, 32, 18, 14], ["plot:p1", 4, 6, 10, 8], ["plot:p2", 16, 6, 10, 8], ["plot:p3", 4, 40, 12, 6]] as const) {
+    ok(place(s, scope, key.split(":")[0] as "plot" | "zone", key.slice(5)));
+    ok(reshape(s, scope, key, { x, y, w, h }));
+  }
+  ok(register(s, scope, "First plan from the venue walk.", day(17)));
+  ok(reshape(s, scope, "plot:p2", { x: 16, y: 16, w: 10, h: 8 }));
 
   ok(handOver(s, scope, "production-lead", "", day(18)));
   ok(openIncident(s, { scope, title: "The loading bay is shared on 12 March", stage: "", ownerId: "production-lead", seen: "2026-12-21T15:00", zone: "Europe/Lisbon" }, day(21, "production-lead", "16")));

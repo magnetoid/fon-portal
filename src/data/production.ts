@@ -30,7 +30,7 @@ export type Incident = { id: string; code: string; scope: Scope; title: string; 
 export type Handover = { id: string; scope: Scope; from: string | null; to: string; at: string; note: string; open: string[]; taken: string | null };
 export type Production = {
   /** Changes written down while there was no network. Missing in older saves. */
-  offline?: import("./offline").OfflineNote[];
+  offline?: import("./offline").OfflineNote[]; maps?: import("./sitemap").SiteMap[];
   blocks: Block[]; plans: SetPlan[]; releases: Release[]; incidents: Incident[]; handovers: Handover[];
   requirements: Requirement[]; decisions: Decision[];
   plots: Plot[]; deals: SiteDeal[]; zones: Zone[]; categories: Category[]; organisations: Organisation[]; nominations: Nomination[]; batches: Batch[];

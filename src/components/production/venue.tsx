@@ -15,6 +15,7 @@ import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 import { Badge, ProductionPage, useProductionData } from "./parts";
+import { SiteMapPanel } from "./site-map";
 
 const FN = "Vendors & venue";
 type Form = { plot: Plot } | { deal: SiteDeal } | { hold: SiteDeal } | { end: SiteDeal };
@@ -49,6 +50,7 @@ export function VenueScreen() {
             <div key={p.id} className="tile plot"><div><b>{p.label}</b><small>{[p.location, p.size, p.needs].filter(Boolean).join(" · ")}</small>{by.map((x) => <small key={x.id}><b>{nameOf(x.vendorId)}</b>, {days(x.hold!)}</small>)}{canEdit ? <button type="button" className="text-button" aria-label={`Edit plot ${p.label}`} onClick={() => setForm({ plot: p })}>Edit</button> : null}</div><Badge colour={by.length ? "done" : ""}>{by.length ? "Held" : "Free"}</Badge></div>
           ); })}</div> : <p className="empty">No plots yet.</p>}
         </section>
+        <SiteMapPanel d={d} traderOf={nameOf} />
         <section className="panel" aria-label="Traders">
           <header><div><h2>Traders</h2><p>A plot can be held after the terms are agreed.</p></div></header>
           {deals.length ? (
