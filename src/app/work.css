@@ -403,6 +403,25 @@
 .pick-list div:is(:hover, [aria-selected="true"]) { background: var(--brand-tint); }
 .pick-list small { color: var(--ink-soft); }
 .print-copy { display: none; }
+.page-sharing { max-width: 740px; margin: 28px auto 0; padding-top: 20px; border-top: 1px solid var(--line); }
+.page-sharing > header { justify-content: space-between; margin-bottom: 10px; }
+.rows > .page-link { flex-wrap: wrap; }
+.rows > .page-link > div { flex: 1 1 260px; }
+.page-link p { margin: 6px 0 0; font-size: 13px; }
+.page-link .badge { margin-left: 6px; }
+.reader { max-width: 740px; margin: 0 auto; padding: 32px 20px 60px; }
+.reader > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 36px; font: 800 14px/1 var(--font-brand); }
+.reader h1 { margin-bottom: 20px; font-size: clamp(28px, 6vw, 42px); overflow-wrap: anywhere; }
+.reader h2 { margin: 28px 0 8px; font-size: 21px; }
+.reader article :is(p, li) { font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reader article p { margin: 0 0 10px; }
+.reader article ul { margin: 0 0 12px; padding-left: 22px; }
+.reader figure { margin: 20px 0; }
+.reader figure .thumb { width: 100%; height: auto; min-height: 160px; max-height: 480px; object-fit: contain; border-radius: 8px; }
+.reader figcaption { margin-top: 8px; font-size: 13px; }
+.reader figcaption :is(small, a) { display: block; margin-top: 4px; }
+.reader > footer, .reader-note { margin-top: 36px; color: var(--ink-soft); font-size: 12px; }
+.reader-note { margin-top: 10px; }
 
 /* Chat */
 .chat-tabs { margin-bottom: 16px; }
@@ -468,6 +487,9 @@
   [data-printing] :is(h1, h2, h3) { break-after: avoid; }
   body:has(.print-copy) :is(.side-menu, .top-bar, .assistant, .assistant-panel, .page-heading, .sample-note, .notebook > aside, .paper > :not(.print-copy)) { display: none; }
   body:has(.print-copy) :is(.main, .page, .paper) { margin: 0; padding: 0; border: 0; }
+  .reader { max-width: none; padding: 0; }
+  .reader :is(button, .reader-note), .reader-note { display: none; }
+  .reader figure { break-inside: avoid; }
   .notebook { display: block; }
   .print-copy { display: block; font-size: 11pt; line-height: 1.5; }
   .print-copy :is(h1, h2) { margin: 14pt 0 6pt; break-after: avoid; }

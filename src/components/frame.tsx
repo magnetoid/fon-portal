@@ -15,6 +15,8 @@ export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   useKeeper();
   if (path === "/website" || path.startsWith("/website/")) return <SiteShell>{children}</SiteShell>;
+  // A reader outside gets the page alone, without menus or search.
+  if (path === "/shared-page") return children;
   return (
     <>
       <SideMenu />

@@ -15,6 +15,7 @@ import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
 import { InlineText, SelectField, TextField } from "../work/fields";
 import { PageComments, type About } from "./page-comments";
+import { PageSharing } from "./page-share";
 import { usePickList } from "./pick-list";
 import { SharedNote } from "./sample-shared";
 
@@ -115,7 +116,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
         <SelectField label="Module" value={page.module} empty="None" options={modules} onChange={(module) => save({ module })} />
         <span className="inline-actions">
           <button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button>
-          <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments?`)) { removePage(page.id); onDeleted(); } }}>Delete page</button>
+          <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments? Links to it stop working.`)) { removePage(page.id); onDeleted(); } }}>Delete page</button>
         </span>
       </header>
       <h1 className="sr-only">{page.title}</h1>
@@ -137,6 +138,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
       {removed ? <p role="status" className="save-bar"><b>Block deleted.</b><button type="button" className="button button-small" onClick={() => { setBlocks(page.blocks.toSpliced(removed.index, 0, removed.block)); setRemoved(null); }}>Undo</button></p> : null}
       <p className="quiet paper-foot">Last changed {today ? formatDate(page.updatedAt.slice(0, 10), today) : ""}. Type / at the start of an empty line for more.</p>
       <PageComments page={page} threads={threads} about={about} onAbout={(blockId) => setAbout({ blockId, ask: 0 })} />
+      <PageSharing page={page} />
       <PrintCopy page={page} place={scopeLabel(scopes, page.scope)} />
     </article>
   );

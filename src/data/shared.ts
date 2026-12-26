@@ -1,4 +1,5 @@
 /** The shared workspace: calendar dates, pages and staff chat. Sample records and rules. */
+import { makeLink } from "./page-share";
 import { CURRENT_PERSON_ID, PEOPLE, type Scope } from "./work";
 
 /* ---------- Calendar ---------- */
@@ -139,8 +140,8 @@ export function openMention(text: string) {
 
 const message = (id: string, roomId: string, authorId: string, at: string, text: string, parentId: string | null = null): ChatMessage => ({ id, roomId, authorId, at, text, parentId, reactions: {} });
 const block = (id: string, type: BlockType, text: string, done = false): Block => ({ id, type, text, ...(type === "todo" ? { done } : {}) });
-export type Shared = { dates: CalendarDate[]; pages: Page[]; rooms: Room[]; messages: ChatMessage[]; read: Record<string, string>; drafts: Record<string, string>; /** Missing in what a browser saved before comments existed. */ comments?: PageComment[] };
-export const SAMPLE_SHARED: Shared = {
+export type Shared = { dates: CalendarDate[]; pages: Page[]; rooms: Room[]; messages: ChatMessage[]; read: Record<string, string>; drafts: Record<string, string>; /** Missing in what a browser saved before comments existed. */ comments?: PageComment[]; links?: import("./page-share").PageLink[] };
+const SAMPLE: Shared = {
   dates: [{ id: "d1", kind: "milestone", title: "Announcement goes live", scope: "s2-demo", date: "2026-12-29" }],
   pages: [
     { id: "p-handover", title: "Show day handover", scope: "s2-demo", module: "Production", updatedAt: "2026-12-22T15:00:00.000Z", blocks: [
@@ -172,3 +173,5 @@ export const SAMPLE_SHARED: Shared = {
     { id: "pc2", pageId: "p-guide", blockId: "b2", quote: "Bring something small that no longer works. We will find a use for it.", authorId: "marketing-lead", text: "Can we say how small? People will ask.", at: "2026-12-22T11:30:00.000Z", parentId: null, resolved: null },
   ],
 };
+const printed = makeLink([], SAMPLE.pages.find((p) => p.id === "p-guide")!, { audience: "Lisbon print shop", channel: "Print", download: false, until: "2027-03-12" }, "2026-12-22", { by: "marketing-lead", at: "2026-12-22T12:00:00.000Z" });
+export const SAMPLE_SHARED: Shared = { ...SAMPLE, links: typeof printed === "string" ? [] : printed };

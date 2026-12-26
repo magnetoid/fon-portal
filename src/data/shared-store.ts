@@ -1,13 +1,15 @@
 "use client";
 
 /** Keeps the calendar, pages and chat in this browser only. The database will replace this file. */
+import type { Act } from "./cases";
+import type { PageLink } from "./page-share";
 import { createSavedState } from "./saved-state";
 import { addPageComment, resolvePageComment, SAMPLE_SHARED, toggleReaction, type Page, type Shared } from "./shared";
 import { CURRENT_PERSON_ID } from "./work";
 
 const isShared = (saved: unknown) => {
   const s = saved as Shared | null;
-  return !!s?.read && !!s.drafts && (!s.comments || Array.isArray(s.comments)) && [s.dates, s.pages, s.rooms, s.messages].every(Array.isArray);
+  return !!s?.read && !!s.drafts && (!s.comments || Array.isArray(s.comments)) && (!s.links || Array.isArray(s.links)) && [s.dates, s.pages, s.rooms, s.messages].every(Array.isArray);
 };
 const store = createSavedState<Shared>("fon-shared-v1", SAMPLE_SHARED, isShared);
 const update = (change: Partial<Shared>) => store.set({ ...store.get(), ...change });
@@ -23,10 +25,17 @@ export function saveShared<K extends Lists>(list: K, record: Shared[K][number]) 
 }
 export const removeShared = (list: Lists, id: string) => update({ [list]: (store.get()[list] as { id: string }[]).filter((r) => r.id !== id) } as Partial<Shared>);
 
-/** Deletes a page together with its comments. */
+/** Deletes a page together with its comments and links. */
 export function removePage(id: string) {
   removeShared("pages", id);
-  update({ comments: (store.get().comments ?? []).filter((c) => c.pageId !== id) });
+  update({ comments: (store.get().comments ?? []).filter((c) => c.pageId !== id), links: (store.get().links ?? []).filter((x) => x.pageId !== id) });
+}
+/** Returns the reason when nothing changed. */
+export function changeLinks(change: (all: PageLink[], act: Act) => PageLink[] | string): string {
+  const next = change(store.get().links ?? [], { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
+  if (typeof next === "string") return next;
+  update({ links: next });
+  return "";
 }
 /** Returns the reason when nothing was posted. */
 export function postPageComment(page: Page, input: Parameters<typeof addPageComment>[2], draftKey: string): string {

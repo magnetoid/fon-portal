@@ -11,4 +11,16 @@ Decisions
 - A comment belongs to the whole page or to one block, and follows the block when it moves. If the block is deleted, the comment stays with the words it was about. A reply opens a resolved comment again. Comments are not printed. Activity shows those that name you or answer you.
 - Search lists screens first, then work, pages, documents and people. It hides what the previewed role cannot open. This is display only, not access control.
 
-Not here yet: other people's messages, email, notifications, file uploads, Figma previews inside pages, sharing a page.
+Not here yet: other people's messages, email, notifications, file uploads, Figma previews inside pages.
+
+## Sharing a page outside
+
+- **A reader gets a published copy, never the page being written.** Making a link publishes version 1. Later changes stay inside until somebody publishes them behind the same link, and the page says when the link is behind.
+- **The terms of the link hold for every file on the page.** One use is chosen for the files, and each file is checked by the Media Library's own rule (`problemWith`): approved, permitted for that use, in its dates, not withdrawn, from this episode or the company. This runs at every opening, so a permission that ends closes the file too.
+- **What is held back is named to staff only.** The reader sees neither the file nor its name. A picture from a plain address is held back as well, because no permission is on record. Written links are passed on as written; the other site decides who may open them.
+- **Originals are given only when the link allows downloads.** Comments, episode and module are never shared.
+- **A link has an audience, a last day and a history.** A switched-off link cannot be opened again. Deleting the page ends its links.
+- **Who may share:** the Share right on a function of the page's module, in the page's episode. A page without a module follows any function the role may share.
+- The reader's page is `/shared-page?link=PG-001`, without menus or search, and prints with its version and date. Rules are in `src/data/page-share.ts`.
+
+With the server: an address with a secret in place of the readable code, the same checks on the server, and a copy button. Until then the address works only in this browser, so the screen offers "What they see" and no copying.
