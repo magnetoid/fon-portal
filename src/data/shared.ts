@@ -1,4 +1,5 @@
 /** The shared workspace: calendar dates, pages and staff chat. Sample records and rules. */
+import type { PreviewSize } from "./embed";
 import { makeLink } from "./page-share";
 import { CURRENT_PERSON_ID, PEOPLE, type Scope } from "./work";
 
@@ -15,12 +16,12 @@ export const BLOCKS = [
   { id: "todo", label: "Checklist", hint: "Item to tick off" },
   { id: "table", label: "Table", hint: "Rows and columns" },
   { id: "image", label: "Image", hint: "Picture from an https address" },
-  { id: "link", label: "Link or design", hint: "Figma, PDF or web page" },
+  { id: "link", label: "Link or design", hint: "Figma, Drive, PDF or web page" },
   { id: "divider", label: "Divider", hint: "Line between sections" },
 ] as const;
 export type BlockType = (typeof BLOCKS)[number]["id"];
 /** Every block keeps its id when it moves. `text` is the caption of an image or link. */
-export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][]; /** A file from the library. Without a pin the newest approved version shows. */ assetId?: string; pin?: number | null };
+export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][]; /** A file from the library. Without a pin the newest approved version shows. */ assetId?: string; pin?: number | null; /** How a linked design is shown. Missing means medium. */ preview?: PreviewSize };
 export type Page = { id: string; title: string; scope: Scope; module: string; blocks: Block[]; updatedAt: string };
 
 export const newBlock = (type: BlockType = "text", text = ""): Block => ({
@@ -38,11 +39,6 @@ export function moveBlock(blocks: Block[], id: string, step: -1 | 1): Block[] {
   const to = from + step;
   return from < 0 || to < 0 || to >= blocks.length ? blocks : blocks.with(from, blocks[to]).with(to, blocks[from]);
 }
-export function linkKind(url: string) {
-  const { hostname, pathname } = new URL(url);
-  if (/(^|\.)figma\.com$/.test(hostname)) return "Figma";
-  return pathname.toLowerCase().endsWith(".pdf") ? "PDF" : "Web page";
-}
 export const pageText = (p: Page) => [p.title, ...p.blocks.map((b) => [b.text, ...(b.rows ?? []).flat()].join(" "))].join(" ");
 export const findPages = (pages: Page[], f: { episodeId: string; module: string; query: string }) => {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -55,6 +51,7 @@ export const PAGE_TEMPLATES: { id: string; name: string; blocks: [BlockType, str
   { id: "blank", name: "Blank page", blocks: [["text", ""]] },
   { id: "handover", name: "Handover", blocks: [["heading", "Where we are"], ["text", ""], ["heading", "Still to do"], ["todo", ""], ["heading", "Who to ask"], ["bullet", ""]] },
   { id: "meeting", name: "Meeting notes", blocks: [["heading", "Decisions"], ["bullet", ""], ["heading", "Next steps"], ["todo", ""]] },
+  { id: "design", name: "Design notes", blocks: [["heading", "The design"], ["link", ""], ["heading", "What it must say"], ["bullet", ""], ["heading", "Still open"], ["todo", ""]] },
 ];
 
 /* ---------- Comments on pages ---------- */

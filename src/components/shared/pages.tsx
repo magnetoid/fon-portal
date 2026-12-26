@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { embedOf, linkCaption, PREVIEW_SIZES, type PreviewSize } from "@/data/embed";
 import { MODULE_NAMES } from "@/data/settings";
-import { blockMenu, findPages, isWritten, linkKind, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
+import { blockMenu, findPages, isWritten, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
 import { removePage, saveShared, useShared } from "@/data/shared-store";
 import { useScopes } from "@/data/setup-store";
 import { formatDate, safeLink, scopeLabel } from "@/data/work";
@@ -14,6 +15,7 @@ import { useMedia } from "@/data/media-store";
 import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
 import { InlineText, SelectField, TextField } from "../work/fields";
+import { Embed } from "./embed";
 import { PageComments, type About } from "./page-comments";
 import { PageSharing } from "./page-share";
 import { usePickList } from "./pick-list";
@@ -194,10 +196,12 @@ function LinkedBlock({ scope, block: b, onChange }: { scope: string; block: Bloc
   return (
     <div className="linked-block">
       {url && b.type === "image" && failed !== url ? <img src={url} alt={b.text} referrerPolicy="no-referrer" onError={() => setFailed(url)} /> : null}
-      {url && (b.type === "link" || failed === url) ? <a href={url} target="_blank" rel="noreferrer"><small>{b.type === "link" ? linkKind(url) : "The image could not be shown"}</small> {b.text || url}</a> : null}
+      {url && b.type === "image" && failed === url ? <a href={url} target="_blank" rel="noreferrer"><small>The image could not be shown</small> {b.text || url}</a> : null}
+      {url && b.type === "link" ? <Embed url={url} name={b.text} size={b.preview} /> : null}
       <div className="entry-row">
         <TextField label={b.type === "image" ? "Image address" : "Address"} type="url" placeholder="https://" value={b.url ?? ""} onChange={(v) => onChange({ url: v })} />
         <TextField label={b.type === "image" ? "What the image shows" : "Name"} value={b.text} onChange={(text) => onChange({ text })} />
+        {b.type === "link" && embedOf(b.url ?? "") ? <SelectField label="Preview" value={b.preview ?? ""} options={PREVIEW_SIZES} onChange={(v) => onChange({ preview: (v || undefined) as PreviewSize | undefined })} /> : null}
       </div>
       <PickForPage scope={scope} image={b.type === "image"} onChange={onChange} />
       {b.url && !url ? <p className="field-error">Enter a full https:// address.</p> : null}
@@ -217,7 +221,8 @@ function PrintCopy({ page, place }: { page: Page; place: string }) {
         if (b.type === "divider") return <hr key={b.id} />;
         if (b.type === "table") return <table key={b.id}><tbody>{b.rows?.map((r, i) => <tr key={i}>{r.map((c, n) => <td key={n}>{c}</td>)}</tr>)}</tbody></table>;
         if (b.assetId) return <p key={b.id}>{b.text} ({assetById(m, b.assetId)?.name ?? "File"}, version {versionOf(m, { assetId: b.assetId, pin: b.pin ?? null })?.n ?? "none"})</p>;
-        if (b.type === "link" || b.type === "image") return <p key={b.id}>{b.text} {url ? `(${url})` : ""}</p>;
+        if (b.type === "link") return <p key={b.id}>{linkCaption(b.url ?? "", b.text)}</p>;
+        if (b.type === "image") return <p key={b.id}>{b.text} {url ? `(${url})` : ""}</p>;
         return <p key={b.id}>{b.type === "bullet" ? "• " : b.type === "todo" ? (b.done ? "☑ " : "☐ ") : ""}{b.text}</p>;
       })}
       <footer>{place} · Last changed {page.updatedAt.slice(0, 16).replace("T", " ")} UTC</footer>

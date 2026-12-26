@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { embedOf, isFigma } from "@/data/embed";
 import { fieldLabel, fieldsIn, FIGMA_TEMPLATES, type DraftDocument, type Stationery, type Template } from "@/data/setup";
 import { saveSetup, updateSetup, useSetup } from "@/data/setup-store";
 import { fillIn } from "@/data/settings";
 import { safeLink } from "@/data/work";
 import { PrintButton } from "../print-button";
+import { Embed } from "../shared/embed";
 import { FormModal } from "../settings/form-modal";
 import { SelectField, TextField } from "../work/fields";
 import { useEpisode } from "./episode-parts";
@@ -141,17 +143,18 @@ export function FigmaView() {
       <p>Links to the design files. The portal does not change anything in Figma.</p>
       <ul className="rows">
         {FIGMA_TEMPLATES.map((t) => (
-          <li key={t.id}>
+          <li key={t.id} className="figma-template">
             <div><b>{t.name}</b><small>{t.use}</small></div>
-            {figma[t.id] ? <a href={figma[t.id]} target="_blank" rel="noreferrer">Open in Figma</a> : <span className="badge">No link yet</span>}
+            {figma[t.id] ? null : <span className="badge">No link yet</span>}
             <button type="button" className="button button-small" aria-label={`Edit the link for ${t.name}`} onClick={() => setEditing(t.id)}>Edit link</button>
+            {figma[t.id] ? <Embed url={figma[t.id]} name={embedOf(figma[t.id])?.name || t.name} size="small" /> : null}
           </li>
         ))}
       </ul>
       {editing ? (
         <FormModal title={FIGMA_TEMPLATES.find((t) => t.id === editing)!.name} initial={{ url: figma[editing] ?? "" }} saveLabel="Save link" onClose={() => setEditing(null)} onSave={({ url }) => {
           const link = safeLink(url);
-          if (url.trim() && (!link || !/(^|\.)figma\.com$/.test(new URL(link).hostname))) return "Enter a full https://www.figma.com address.";
+          if (url.trim() && (!link || !isFigma(link))) return "Enter a full https://www.figma.com address.";
           updateSetup({ figma: { ...figma, [editing]: link ?? "" } });
         }}>
           {({ url }, set) => <TextField label="Figma address" type="url" placeholder="https://www.figma.com/…" value={url} onChange={(v) => set({ url: v })} />}

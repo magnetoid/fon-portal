@@ -24,4 +24,4 @@ Front end on sample data, after pages 27, 28, 47 to 50, 61, 64 and 72 of the gui
 
 ## Later, with services
 
-Uploads and Google Drive, video processing, Figma previews, AI suggestions, real addresses for links and contributors, packages as ZIP or PDF.
+Uploads and Google Drive, video processing, AI suggestions, real addresses for links and contributors, packages as ZIP or PDF.

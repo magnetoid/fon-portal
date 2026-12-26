@@ -6,6 +6,7 @@ import { useState } from "react";
 import { handIn, notReady, outdated, outputOf, saveOutput, savePiece, stepTitle, STEPS, stillFine, templateName, type Output, type Piece, type StepId } from "@/data/creative";
 import { changeCreative, makeWork } from "@/data/creative-store";
 import { assetById, latest } from "@/data/media";
+import { embedOf } from "@/data/embed";
 import { FIGMA_TEMPLATES } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
 import { STATUSES, type Status, type WorkItem } from "@/data/work";
@@ -15,6 +16,7 @@ import { DueText } from "../cases/parts";
 import { assetHref, CHANNEL_OPTIONS, Checks, PickFile, Thumb } from "../media/parts";
 import { FileLink } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
+import { Embed } from "../shared/embed";
 import { DateField, InlineText, OPTIONS, Person, SelectField, StatusBadge, NumberField, TextField } from "../work/fields";
 import { CreativePage, useCreativeData, type CreativeData } from "./parts";
 
@@ -99,7 +101,8 @@ function PieceRecord({ d, p, w }: { d: CreativeData; p: Piece; w: WorkItem }) {
           <h3>Goal</h3><p>{p.objective || "Not written yet."}</p>
           <h3>For whom</h3><p>{p.audience || "Not written yet."}</p>
           <h3>Words on it</h3><p>{p.copy || "Not written yet."}</p>
-          <p className="inline-actions wrap"><FileLink link={p.design}>Open the working design</FileLink><FileLink link={figma[o.templateId] ?? ""}>Open the company template</FileLink></p>
+          {p.design ? <><h3>Working design</h3><Embed url={p.design} name={embedOf(p.design)?.name || w.title} size="small" /></> : null}
+          <p className="inline-actions wrap"><FileLink link={figma[o.templateId] ?? ""}>Open the company template</FileLink></p>
         </section>
         <section className="panel" aria-label="Result">
           <h2>Result</h2>

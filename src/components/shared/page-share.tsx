@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { embedOf } from "@/data/embed";
 import { useMedia } from "@/data/media-store";
 import { editLink, hasFiles, heldParts, isBehind, linkState, makeLink, publishAgain, readLink, switchOff, type LinkInput, type PageLink, type SeenPart } from "@/data/page-share";
 import { FUNCTIONS } from "@/data/settings";
@@ -71,7 +72,7 @@ export function PageSharing({ page }: { page: Page }) {
         <FormModal title={old ? `Edit the link for ${old.audience}` : `Share “${page.title}”`} saveLabel={old ? "Save" : "Share"} initial={start} onClose={() => setEditing(null)} onSave={(r) => changeLinks((all, act) => (old ? editLink(all, old.id, r, today, act) : makeLink(all, page, r, today, act)))}>
           {(r, set) => (
             <>
-              <p>They read a copy of the page as it is now. Later changes stay inside until you publish them. Comments are never shared.</p>
+              <p>They read a copy of the page as it is now. Later changes stay inside until you publish them. Comments are never shared.{(old ? old.copy.blocks : page.blocks).some((b) => b.type === "link" && embedOf(b.url ?? "")) ? " A linked design goes out as a link, without the preview. Its own site decides who can open it, and shows it as it is then." : ""}</p>
               <div className="record-fields two stacked">
                 <TextField label="For whom" value={r.audience} onChange={(audience) => set({ audience })} />
                 <DateField label="Last day" value={r.until} onSave={(until) => set({ until })} />

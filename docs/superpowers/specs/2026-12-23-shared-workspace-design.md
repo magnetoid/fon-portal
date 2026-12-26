@@ -11,7 +11,7 @@ Decisions
 - A comment belongs to the whole page or to one block, and follows the block when it moves. If the block is deleted, the comment stays with the words it was about. A reply opens a resolved comment again. Comments are not printed. Activity shows those that name you or answer you.
 - Search lists screens first, then work, pages, documents and people. It hides what the previewed role cannot open. This is display only, not access control.
 
-Not here yet: other people's messages, email, notifications, file uploads, Figma previews inside pages.
+Not here yet: other people's messages, email, notifications, file uploads.
 
 ## Sharing a page outside
 
@@ -24,3 +24,15 @@ Not here yet: other people's messages, email, notifications, file uploads, Figma
 - The reader's page is `/shared-page?link=PG-001`, without menus or search, and prints with its version and date. Rules are in `src/data/page-share.ts`.
 
 With the server: an address with a secret in place of the readable code, the same checks on the server, and a copy button. Until then the address works only in this browser, so the screen offers "What they see" and no copying.
+
+## Designs shown in place
+
+- **A linked design, Google Drive file or PDF is shown inside the page.** The same preview is on the cards in Setup > Figma templates and in the brief of a creative task. Any other web page stays a link.
+- **Everything is read from the pasted address:** the file, the frame, the version and the name. Nothing is stored twice, so the preview and the link cannot disagree. A block stores only its address, name and preview size (small, medium, large, link only).
+- **Live or fixed is written above the preview.** Figma documents a fixed version in a frame for prototypes only. For other files with a version in the address, the portal says the preview may be newer.
+- **The name and the way to open the file are always there.** Figma and Google do not tell the portal when they refuse somebody, so the screen does not claim to know. It says what an empty frame may mean, and after 15 seconds without an answer it says that nothing arrived.
+- **A PDF from any site loads only after a click.** The browser's PDF reader does not start in a sandboxed frame, so that frame has none. Figma and Google frames are sandboxed.
+- **On paper** a design is a caption: name, kind, live or fixed, and address.
+- **Readers outside get the link, not the preview,** because no permission is on record for the picture in it.
+
+Rules are in `src/data/embed.ts`. With the server: the real file name, a check of access, and a saved picture of the version for print.

@@ -14,7 +14,7 @@ import { SAMPLE_PURCHASING } from "@/data/purchases";
 import { searchRecords } from "@/data/search";
 import { FUNCTIONS, MODULE_NAMES, SAMPLE_SETTINGS } from "@/data/settings";
 import { COMPANY_SCOPE, SAMPLE_EPISODES, scopesOf } from "@/data/setup";
-import { blockMenu, channelName, findPages, linkKind, mentions, moveBlock, newBlock, openMention, roomsFor, SAMPLE_SHARED as S, toggleReaction, unreadIn, withMentions } from "@/data/shared";
+import { blockMenu, channelName, findPages, mentions, moveBlock, newBlock, openMention, roomsFor, SAMPLE_SHARED as S, toggleReaction, unreadIn, withMentions } from "@/data/shared";
 import { addMonths, monthGrid, SAMPLE_WORK } from "@/data/work";
 
 describe("calendar", () => {
@@ -44,9 +44,6 @@ describe("pages", () => {
     expect(find("all", "RADIOS spare")).toEqual(["p-handover"]);
     expect([find("s2-e03", "radios"), find("s2-e03", "")]).toEqual([[], ["p-guide"]]);
     expect(find("global", "")).toEqual(["p-start"]);
-  });
-  it("recognises Figma by its address, not by its name in a path", () => {
-    expect([linkKind("https://www.figma.com/file/x"), linkKind("https://example.com/figma.com"), linkKind("https://notfigma.com/a.PDF")]).toEqual(["Figma", "Web page", "PDF"]);
   });
 });
 

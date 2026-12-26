@@ -17,7 +17,9 @@ export type R = PageLink[] | string;
 
 const swap = (all: PageLink[], next: PageLink) => all.map((x) => (x.id === next.id ? next : x));
 const withLog = (x: PageLink, text: string, act: Act): PageLink => ({ ...x, log: [...x.log, { text, ...act }] });
-const copyOf = (page: Page, n: number, act: Act): PageCopy => ({ n, title: page.title, blocks: structuredClone(page.blocks), ...act });
+/** The size of a preview is only for staff. Readers outside get the link, never the frame: no permission is on record for the picture in it. */
+const published = (blocks: Block[]): Block[] => blocks.map(({ preview: _own, ...b }) => structuredClone(b));
+const copyOf = (page: Page, n: number, act: Act): PageCopy => ({ n, title: page.title, blocks: published(page.blocks), ...act });
 export const hasFiles = (blocks: Block[]) => blocks.some((b) => b.assetId);
 const isEmpty = (page: Page) => !page.blocks.some((b) => b.text.trim() || b.url || b.assetId || b.rows?.flat().some((c) => c.trim()));
 
@@ -39,7 +41,7 @@ export function editLink(all: PageLink[], id: string, input: LinkInput, today: s
   const no = problemOf(input, old.copy.blocks, today);
   return no || swap(all, withLog({ ...old, ...input, audience: input.audience.trim() }, "Terms changed", act));
 }
-export const isBehind = (x: PageLink, page: Page) => JSON.stringify([x.copy.title, x.copy.blocks]) !== JSON.stringify([page.title, page.blocks]);
+export const isBehind = (x: PageLink, page: Page) => JSON.stringify([x.copy.title, x.copy.blocks]) !== JSON.stringify([page.title, published(page.blocks)]);
 /** Puts the page as it is now behind the same link. */
 export function publishAgain(all: PageLink[], id: string, page: Page, act: Act): R {
   const old = all.find((x) => x.id === id);
