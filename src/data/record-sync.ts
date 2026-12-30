@@ -21,6 +21,8 @@ type Options<T extends { id: string }, S extends Saved> = {
   fromSaved: (saved: S, here?: T) => T;
   /** True when something changed that does not raise the version. */
   differs?: (saved: S, here: T) => boolean;
+  /** True for what was deleted here, until the database knows. */
+  hidden?: (saved: S) => boolean;
   /** The record that has to be saved before this one. */
   parent?: (record: T) => string | null;
   /** Records that belong to this one. */
@@ -39,7 +41,7 @@ export const useSaveNotice = notice.use;
 export const closeSaveNotice = () => notice.set("");
 export const saySaveProblem = (text: string) => notice.set(text);
 export const TRYING = " is saved only in this browser for now. The portal keeps trying.";
-const worked = () => { if (notice.get().endsWith(TRYING)) closeSaveNotice(); };
+export const closeWorkedNotice = () => { if (notice.get().endsWith(TRYING)) closeSaveNotice(); };
 
 /** The same content, in whatever order the database wrote it. */
 const plain = (x: unknown) => JSON.stringify(x, (_key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
@@ -88,7 +90,7 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     const here = new Map(o.all().map((x) => [x.id, x]));
     const fresh = saved.filter((s) => {
       const seen = versions[s.id] ?? 0, mine = here.get(s.id);
-      return !busy(s.id) && (s.version > seen || (s.version === seen && (!mine || !!o.differs?.(s, mine))));
+      return !busy(s.id) && !o.hidden?.(s) && (s.version > seen || (s.version === seen && (!mine || !!o.differs?.(s, mine))));
     });
     const ids = new Set(saved.map((s) => s.id));
     const gone = new Set(Object.keys(versions).filter((id) => !busy(id) && !ids.has(id)));
@@ -127,7 +129,7 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
       asked++;
       if (r.ok && answer.version) {
         change({ versions: { ...state.get().versions, [id]: answer.version } });
-        worked();
+        closeWorkedNotice();
         // Something was typed while this was on its way.
         if (find(id) === record) done(id); else later(id, run);
       } else if (r.status === 409) {
@@ -135,6 +137,11 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
         const loaded = await load(run).catch(() => false), theirs = find(id);
         // The same content means that it was saved before, and only the answer got lost.
         if (!loaded || !theirs || plain(o.toInput(theirs, 0)) !== plain(o.toInput(record, 0))) notice.set(`Somebody else changed ${name}. You now see their version, and your last change was not saved.`);
+      } else if (r.status === 410) {
+        const gone = new Set([id, ...(o.within?.(id) ?? [])]), { versions, waiting } = state.get();
+        change({ versions: Object.fromEntries(Object.entries(versions).filter(([x]) => !gone.has(x))), waiting: waiting.filter((x) => !gone.has(x)) });
+        o.setAll(o.all().filter((x) => !gone.has(x.id)));
+        notice.set(`Somebody deleted ${name}, so your last change was not saved.`);
       } else if (r.status === 424) {
         // What it belongs to is not saved yet. It waits.
       } else if (r.status >= 400 && r.status < 500 && r.status !== 401) {

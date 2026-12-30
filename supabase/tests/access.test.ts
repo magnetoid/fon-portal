@@ -329,6 +329,136 @@ describe("feedback", () => {
   });
 });
 
+describe("pages and dates", () => {
+  const page = (who: string, page_id: string, more: object = {}) => rest("rpc/save_page", key[who], "POST", { page_id, page_scope: "club", page_title: "Handover", page_module: "", new_blocks: [], seen_version: 0, ...more });
+  const say = (who: string, on_page: string, more: object = {}) => rest("rpc/save_page_comment", key[who], "POST", { comment_id: randomUUID(), on_page, on_block: null, quoted: "", reply_to: null, comment_text: "When?", is_resolved: false, seen_version: 0, ...more });
+  const date = (who: string, date_id: string, more: object = {}) => rest("rpc/save_date", key[who], "POST", { date_id, date_scope: "club", date_kind: "hold", date_title: "Load-in", on_day: "2027-02-01", seen_version: 0, ...more });
+  const ids = async (who: string, table: string) => (await must(`${table}?select=id&order=id`, key[who], "GET") as { id: string }[]).map((x) => x.id);
+
+  it("shares them with the staff of the event, and with nobody else", async () => {
+    // Ana is staff in Lisbon and a Local Hero in the club.
+    expect([(await page("ben", "pg-club")).data, (await page("ana", "pg-lis", { page_scope: "lisbon" })).data, (await page("ana", "pg-co", { page_scope: "company" })).data]).toEqual([1, 1, 1]);
+    expect([(await date("ben", "d-club")).data, (await date("ana", "d-lis", { date_scope: "lisbon" })).data]).toEqual([1, 1]);
+    expect([await ids("ana", "pages"), await ids("ben", "pages"), await ids("boss", "pages"), await ids("stranger", "pages")]).toEqual([["pg-co", "pg-lis"], ["pg-club", "pg-co"], ["pg-club", "pg-co", "pg-lis"], []]);
+    expect([await ids("ana", "calendar_dates"), await ids("ben", "calendar_dates")]).toEqual([["d-lis"], ["d-club"]]);
+    expect([(await page("ana", "pg-club", { seen_version: 1 })).status, (await page("ana", "x")).status, (await page("ben", "pg-lis", { seen_version: 1 })).status, (await date("ben", "d-lis", { seen_version: 1 })).status, (await say("ana", "pg-club")).status]).toEqual([403, 403, 403, 403, 403]);
+    // Nobody moves a page into an event that is not theirs.
+    expect((await page("ben", "pg-club", { page_scope: "lisbon", seen_version: 1 })).status).toBe(403);
+    expect([(await page("stranger", "x")).status, (await page("ben", "x", { page_scope: "nowhere" })).status]).toEqual([401, 424]);
+    for (const table of ["pages", "page_comments", "calendar_dates", "chat_rooms", "chat_messages", "chat_seen"]) {
+      expect((await rest(table, token({ role: "anon" }))).status, table).toBeGreaterThanOrEqual(400);
+      // Not even an administrator writes past the functions.
+      const column = table === "chat_seen" ? "room_id" : "id", none = randomUUID();
+      for (const method of ["POST", "PATCH", "DELETE"]) expect((await rest(method === "POST" ? table : `${table}?${column}=eq.${none}`, key.boss, method, method === "DELETE" ? undefined : { [column]: none })).status, `${method} ${table}`).toBe(403);
+    }
+  });
+
+  it("stops a change on an old version, and does not write the history once a second", async () => {
+    expect((await page("ben", "pg-co", { page_scope: "company" })).status).toBe(409);
+    for (const n of [1, 2, 3]) expect((await page("ana", "pg-co", { page_scope: "company", page_title: `Text ${n}`, seen_version: n })).data).toBe(n + 1);
+    expect((await page("ben", "pg-co", { page_scope: "company", page_title: "Ben's", seen_version: 4 })).data).toBe(5);
+    const lines = await must("record_changes?kind=eq.page&record_id=eq.pg-co&order=id", key.boss, "GET") as { person_id: string; before: { title: string } | null }[];
+    expect(lines.map((x) => [x.person_id, x.before?.title ?? null])).toEqual([[id.ana, null], [id.ben, "Text 3"]]);
+  });
+
+  it("keeps who commented, lets staff resolve, and opens a thread again with an answer", async () => {
+    const root = randomUUID(), answer = randomUUID();
+    const one = async () => (await must(`page_comments?id=eq.${root}`, SERVICE, "GET"))[0];
+    expect((await say("ana", "pg-co", { comment_id: root, on_block: "b1", quoted: "Doors" })).data).toBe(1);
+    expect((await say("ana", "pg-co", { comment_id: root })).status).toBe(409);
+    // The words stay, whatever is sent with the decision.
+    expect((await say("ben", "pg-co", { comment_id: root, comment_text: "Other", is_resolved: true, seen_version: 1 })).data).toBe(2);
+    expect(await one()).toMatchObject({ author_id: id.ana, text: "When?", resolved_by: id.ben, version: 2 });
+    expect((await say("ana", "pg-co", { comment_id: answer, reply_to: root })).data).toBe(1);
+    expect(await one()).toMatchObject({ resolved_by: null, resolved_at: null, version: 3 });
+    expect([(await say("ana", "pg-co", { reply_to: answer })).status, (await say("ana", "pg-lis", { reply_to: root })).status, (await say("ana", "never")).status, (await say("ana", "never", { seen_version: 1 })).status]).toEqual([424, 424, 424, 410]);
+    expect(await must("page_comments?select=id", key.stranger, "GET")).toEqual([]);
+  });
+
+  it("is deleted by its maker or by those who run the event, and says so to whoever still writes", async () => {
+    const remove = (who: string, what: string, body: object) => rest(`rpc/remove_${what}`, key[who], "POST", body);
+    expect((await remove("ben", "page", { page_id: "pg-co" })).status).toBe(403);
+    // A page of another event looks the same as one that never was.
+    expect([(await remove("ben", "page", { page_id: "pg-lis" })).status, (await remove("ben", "page", { page_id: "never" })).status]).toEqual([204, 204]);
+    expect(await ids("ana", "pages")).toEqual(["pg-co", "pg-lis"]);
+    expect((await remove("ana", "page", { page_id: "pg-co" })).status).toBe(204);
+    expect([await ids("boss", "pages"), await ids("boss", "page_comments")]).toEqual([["pg-club", "pg-lis"], []]);
+    expect((await must("record_changes?kind=eq.page&record_id=eq.pg-co&order=id.desc&limit=1", key.boss, "GET"))[0].before.comments).toHaveLength(2);
+    expect((await page("ben", "pg-co", { page_scope: "company", seen_version: 5 })).status).toBe(410);
+    expect((await date("ben", "d-club", { date_title: "Load-out", seen_version: 1 })).data).toBe(2);
+    expect((await remove("boss", "date", { date_id: "d-club" })).status).toBe(204);
+    expect((await date("ben", "d-club", { seen_version: 2 })).status).toBe(410);
+  });
+});
+
+describe("chat", () => {
+  const channel = (who: string, channel_id: string, channel_name: string, channel_scope = "club") => rest("rpc/open_channel", key[who], "POST", { channel_id, channel_name, channel_scope });
+  const send = (who: string, to_room: string, more: object = {}) => rest("rpc/send_message", key[who], "POST", { message_id: randomUUID(), to_room, message_text: "Hello", reply_to: null, about_work: null, assets: [], ...more });
+  const react = (who: string, message_id: string, is_on = true, emoji = "👍") => rest("rpc/react_to_message", key[who], "POST", { message_id, emoji, is_on });
+  const rooms = async (who: string) => (await must("chat_rooms?select=id&order=id", key[who], "GET") as { id: string }[]).map((r) => r.id);
+  const texts = async (who: string) => (await must("chat_messages?select=text&order=step", key[who], "GET") as { text: string }[]).map((m) => m.text);
+  const direct = (a: string, b: string) => `dm:${[id[a], id[b]].sort().join(":")}`;
+
+  it("lets the staff of an event use its channels, and nobody else", async () => {
+    expect([(await channel("ben", "c-club", "bar")).status, (await channel("ana", "c-lis", "bar", "lisbon")).status, (await channel("ana", "c-co", "all", "company")).status]).toEqual([204, 204, 204]);
+    expect((await channel("ben", "c-club", "bar")).status).toBe(204);
+    expect([(await channel("boss", "c-club", "bar")).status, (await channel("boss", "c-2", "bar")).status, (await channel("ana", "c-3", "door")).status, (await channel("stranger", "c-4", "x")).status]).toEqual([422, 422, 403, 401]);
+    expect([await rooms("ana"), await rooms("ben"), await rooms("stranger")]).toEqual([["c-co", "c-lis"], ["c-club", "c-co"], []]);
+    await send("ben", "c-club", { message_text: "Club only" }); await send("ana", "c-co", { message_text: "Everybody" });
+    expect([await texts("ana"), await texts("ben"), await texts("stranger")]).toEqual([["Everybody"], ["Club only", "Everybody"], []]);
+    expect([(await send("ana", "c-club")).status, (await send("stranger", "c-co")).status, (await send("ana", "c-none")).status, (await send("ana", "c-co", { message_text: " " })).status]).toEqual([403, 401, 424, 400]);
+  });
+
+  it("keeps a direct conversation between its two people, also from administrators", async () => {
+    const room = direct("ana", "ben"), message_id = randomUUID();
+    expect((await send("boss", room)).status).toBe(403);
+    expect((await send("ana", room, { message_id, message_text: "Between us" })).status).toBe(204);
+    expect([(await rooms("ana")).includes(room), (await rooms("ben")).includes(room), (await rooms("boss")).includes(room)]).toEqual([true, true, false]);
+    expect(await texts("boss")).toEqual(["Club only", "Everybody"]);
+    expect(await must(`chat_messages?id=eq.${message_id}`, key.boss, "GET")).toEqual([]);
+    expect([(await send("boss", room)).status, (await react("boss", message_id)).status, (await send("boss", room, { reply_to: message_id })).status]).toEqual([403, 422, 403]);
+    expect(JSON.stringify([await must("record_changes", key.boss, "GET"), await must("access_changes", key.boss, "GET")])).not.toContain("Between us");
+    // One conversation per pair, with two real members of staff.
+    expect((await send("ana", `dm:${room.split(":").slice(1).reverse().join(":")}`)).status).toBe(403);
+    expect([(await send("ana", `dm:${id.ana}:${id.ana}`)).status, (await send("ana", `dm:${[id.ana, randomUUID()].sort().join(":")}`)).status]).toEqual([403, 403]);
+  });
+
+  it("writes a message once, under the real name, and answers only in the same room", async () => {
+    const message_id = randomUUID();
+    for (let i = 0; i < 2; i++) expect((await send("ana", "c-co", { message_id, message_text: "Once" })).status).toBe(204);
+    expect((await send("ben", "c-co", { message_id })).status).toBe(422);
+    expect((await texts("ben")).filter((t) => t === "Once")).toHaveLength(1);
+    expect((await must(`chat_messages?id=eq.${message_id}`, key.ben, "GET"))[0].author_id).toBe(id.ana);
+    expect([(await send("ben", "c-co", { reply_to: message_id })).status, (await send("ben", "c-club", { reply_to: message_id })).status]).toEqual([204, 422]);
+  });
+
+  it("gives every message and reaction the next number, also when many write at once", async () => {
+    const message_id = randomUUID(), steps = async () => (await must("chat_messages?select=id,step,reactions&order=step.desc", key.ben, "GET")) as { id: string; step: number; reactions: object }[];
+    await send("ana", "c-co", { message_id });
+    const before = (await steps())[0].step;
+    await Promise.all([react("ana", message_id), react("ben", message_id), ...Array.from({ length: 6 }, () => send("ben", "c-co"))]);
+    await react("ben", message_id);
+    const now = await steps();
+    expect(new Set(now.map((m) => m.step)).size).toBe(now.length);
+    expect(now[0].id).toBe(message_id);
+    expect(now[0].step).toBeGreaterThan(before + 6);
+    expect((now[0].reactions as Record<string, string[]>)["👍"].toSorted()).toEqual([id.ana, id.ben].sort());
+    await react("ana", message_id, false); await react("ben", message_id, false);
+    expect((await steps())[0].reactions).toEqual({});
+    expect((await react("ana", message_id, true, "x")).status).toBe(422);
+  });
+
+  it("remembers how far each person has read, only forwards and only for them", async () => {
+    const seen = (who: string, seen_at: string, seen_room = "c-co") => rest("rpc/mark_seen", key[who], "POST", { seen_room, seen_at });
+    await seen("ana", "2026-01-02T00:00:00Z"); await seen("ana", "2026-01-01T00:00:00Z"); await seen("ana", "2026-01-01T00:00:00Z", "c-club"); await seen("ana", "2999-01-01T00:00:00Z", "@me");
+    const mine = await must("chat_seen?order=room_id", key.ana, "GET") as { room_id: string; at: string }[];
+    expect(mine.map((x) => x.room_id).sort()).toEqual(["@me", "c-co"]);
+    expect(new Date(mine.find((x) => x.room_id === "c-co")!.at).toISOString()).toBe("2026-01-02T00:00:00.000Z");
+    expect(new Date(mine.find((x) => x.room_id === "@me")!.at).getFullYear()).toBeLessThan(2100);
+    expect(await must("chat_seen", key.boss, "GET")).toEqual([]);
+  });
+});
+
 describe("what people can reach", () => {
   it("shows only your events and your own record", async () => {
     expect((await must("scopes?select=id&order=id", key.ana, "GET"))).toEqual([{ id: "club" }, { id: "lisbon" }]);

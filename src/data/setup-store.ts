@@ -54,3 +54,8 @@ export function useScopes() {
     return maySee("company") ? all : withPast(all.filter((s) => maySee(s.id)), pastOf(all));
   }, [episodes]);
 }
+/** Where staff keep pages, dates and channels. The company is there for the staff of every event. */
+export function usePlaces() {
+  const scopes = useScopes();
+  return useMemo(() => (scopes.some((s) => s.id === "company") ? scopes : [{ id: "company", label: "Company" }, ...scopes]), [scopes]);
+}

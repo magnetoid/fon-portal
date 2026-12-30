@@ -113,7 +113,7 @@ describe("signing in", () => {
     const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
     expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
     expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
-    for (const path of ["/api/work", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
+    for (const path of ["/api/work", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
     const json = (method: string, body: object) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const fact = { id: "f-1", scope: "s2-e03", access: "staff", rights: "internal", owner: "Mila", source: "Venue", reviewBy: null, title: "Doors", text: "At ten", version: 1, released: null };
     const record = { kind: "knowledge", recordId: "f-1", scope: "s2-e03", version: 0, data: fact };
@@ -137,6 +137,29 @@ describe("signing in", () => {
     expect([back.headers.get("content-type"), back.headers.get("x-content-type-options"), Buffer.from(await back.arrayBuffer()).equals(Buffer.from(bytes))]).toEqual(["image/jpeg", "nosniff", true]);
     expect((await v.go(`/api/feedback?id=${report.id}`, { method: "DELETE" })).status).toBe(200);
     expect([(await v.go("/api/feedback")).text, (await v.go(photo)).status]).toEqual(["[]", 404]);
+    // Pages, dates and chat, through the same routes the browser uses.
+    const notes = { id: "pg-1", title: "Handover", scope: "s2-e03", module: "", blocks: [{ id: "b1", type: "todo", text: "Radios", done: false }] };
+    expect(await v.go("/api/pages", json("PUT", { kind: "page", version: 0, record: notes }))).toMatchObject({ status: 200, text: '{"version":1}' });
+    const about = { id: randomUUID(), pageId: "pg-1", blockId: "b1", quote: "Radios", text: "How many?", parentId: null, resolved: false };
+    expect((await v.go("/api/pages", json("PUT", { kind: "comment", version: 0, record: about }))).status).toBe(200);
+    expect((await v.go("/api/pages", json("PUT", { kind: "date", version: 0, record: { id: "d-1", kind: "hold", title: "Load-in", scope: "s2-e03", date: "2027-02-01" } }))).status).toBe(200);
+    expect((await v.go("/api/pages", json("PUT", { kind: "page", version: 0, record: { ...notes, id: "pg-2", scope: "elsewhere" } }))).status).toBe(424);
+    expect(JSON.parse((await v.go("/api/pages")).text)).toEqual([
+      { id: "page:pg-1", kind: "page", version: 1, record: { ...notes, updatedAt: expect.stringMatching(/Z$/), creatorId: person.id } },
+      { id: "date:d-1", kind: "date", version: 1, record: { id: "d-1", kind: "hold", title: "Load-in", scope: "s2-e03", date: "2027-02-01", creatorId: person.id } },
+      { id: `comment:${about.id}`, kind: "comment", version: 1, record: { ...about, resolved: null, authorId: person.id, at: expect.stringMatching(/Z$/) } },
+    ]);
+    expect([(await v.go("/api/pages?id=page:pg-1", { method: "DELETE" })).status, (await v.go("/api/pages?id=comment:x", { method: "DELETE" })).status]).toEqual([200, 400]);
+    const op = { do: "message", id: randomUUID(), roomId: "c-1", text: "Hello", parentId: null, workId: null, assetIds: [] };
+    expect((await v.go("/api/chat", json("POST", op))).status).toBe(424);
+    expect((await v.go("/api/chat", json("POST", { do: "channel", id: "c-1", name: "doors", scope: "s2-e03" }))).status).toBe(200);
+    for (const x of [op, { do: "react", id: op.id, emoji: "❤️", on: true }, { do: "seen", roomId: "c-1", at: "2026-01-01T00:00:00.000Z" }]) expect((await v.go("/api/chat", json("POST", x))).status, x.do).toBe(200);
+    const chat = JSON.parse((await v.go("/api/chat")).text);
+    // The company channel of the access tests is there too, as it should be for staff.
+    chat.rooms = chat.rooms.filter((r: { id: string }) => r.id === "c-1"); chat.messages = chat.messages.filter((m: { roomId: string }) => m.roomId === "c-1");
+    expect(chat).toEqual({ rooms: [{ id: "c-1", kind: "channel", name: "doors", scope: "s2-e03", people: [] }], messages: [{ id: op.id, roomId: "c-1", authorId: person.id, text: "Hello", at: expect.stringMatching(/Z$/), parentId: null, reactions: { "❤️": [person.id] } }], seen: { "c-1": "2026-01-01T00:00:00.000Z" }, after: expect.any(Number), more: false });
+    expect(JSON.parse((await v.go(`/api/chat?after=${chat.after}`)).text).messages).toEqual([]);
+    expect((await v.go("/api/chat?after=x")).status).toBe(400);
     // Only administrators see people and rights, and what they change counts at once.
     const people = async () => v.go("/api/people");
     expect([(await people()).status, (await new Visitor().go("/api/people")).status]).toEqual([403, 401]);

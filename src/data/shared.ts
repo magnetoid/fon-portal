@@ -5,7 +5,7 @@ import { CURRENT_PERSON_ID, PEOPLE, type Scope } from "./work";
 
 /* ---------- Calendar ---------- */
 
-export type CalendarDate = { id: string; kind: "hold" | "milestone"; title: string; scope: Scope; date: string };
+export type CalendarDate = { id: string; kind: "hold" | "milestone"; title: string; scope: Scope; date: string; /** Who added it. Missing on samples and until the database has it. */ creatorId?: string };
 
 /* ---------- Pages ---------- */
 
@@ -22,7 +22,7 @@ export const BLOCKS = [
 export type BlockType = (typeof BLOCKS)[number]["id"];
 /** Every block keeps its id when it moves. `text` is the caption of an image or link. */
 export type Block = { id: string; type: BlockType; text: string; done?: boolean; url?: string; rows?: string[][]; /** A file from the library. Without a pin the newest approved version shows. */ assetId?: string; pin?: number | null; /** How a linked design is shown. Missing means medium. */ preview?: PreviewSize };
-export type Page = { id: string; title: string; scope: Scope; module: string; blocks: Block[]; updatedAt: string };
+export type Page = { id: string; title: string; scope: Scope; module: string; blocks: Block[]; updatedAt: string; /** Who made it. Missing on samples and until the database has it. */ creatorId?: string };
 
 export const newBlock = (type: BlockType = "text", text = ""): Block => ({
   id: crypto.randomUUID(), type, text, ...(type === "table" ? { rows: [["", ""], ["", ""]] } : {}),
@@ -95,10 +95,10 @@ export const commentsFor = (all: PageComment[], personId: string) => {
 /* ---------- Chat ---------- */
 
 export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string };
-export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string; assetIds?: string[] };
+export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string; assetIds?: string[]; /** Still on its way to the database. */ unsent?: true };
 export const REACTIONS = ["👍", "❤️", "✅", "👀"];
 
-export const roomName = (r: Room) => (r.kind === "channel" ? `# ${r.name}` : r.name);
+export const roomName = (r: Room) => (r.kind === "channel" ? `# ${r.name}` : PEOPLE.find((p) => p.id === r.personId)?.name ?? (r.name || "Former colleague"));
 export const channelName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 /** Channels of the picked episode and the company, and every direct message. */
 export const roomsFor = (rooms: Room[], episodeId: string) =>

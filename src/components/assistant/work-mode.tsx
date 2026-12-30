@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { assetById } from "@/data/media";
 import { useMedia } from "@/data/media-store";
-import { roomName, roomsFor } from "@/data/shared";
+import { roomsFor } from "@/data/shared";
+import { roomLabel } from "@/data/shared-chat";
+import { getEpisodes } from "@/data/setup-store";
 import { sendMessage, useShared } from "@/data/shared-store";
 import { blocksOf, bringBack, changedSince, handoffText, keepRevision, pageChanges, type Picked, type WorkDraft } from "@/data/work-mode";
 import { removeWorkDraft, saveWorkDraft, useWorkDrafts, writeDraft } from "@/data/work-mode-store";
@@ -103,7 +105,7 @@ function Handoff({ d, onClose }: { d: WorkDraft; onClose: () => void }) {
     }}>
       {(r, set) => (
         <>
-          <SelectField label="Channel or person" value={r.room} empty="Choose" options={roomsFor(rooms, episodeId).map((x) => ({ id: x.id, label: roomName(x) }))} onChange={(room) => set({ room })} />
+          <SelectField label="Channel or person" value={r.room} empty="Choose" options={roomsFor(rooms, episodeId).map((x) => ({ id: x.id, label: roomLabel(x, getEpisodes()) }))} onChange={(room) => set({ room })} />
           <fieldset className="checks stacked"><legend>What they get</legend>
             {d.brief.trim() ? <label className="check"><input type="checkbox" checked={r.brief} onChange={() => set({ brief: !r.brief })} /> Brief</label> : null}
             {d.decisions.map((x, i) => <label key={i} className="check"><input type="checkbox" checked={r.decisions.includes(i)} onChange={() => set({ decisions: swap(r.decisions, i) })} /> {x}</label>)}

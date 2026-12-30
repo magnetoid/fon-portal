@@ -5,7 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { channelName, openMention, REACTIONS, roomName, roomsFor, unreadIn, type ChatMessage, type Room } from "@/data/shared";
 import { markRead, react, saveDraft, saveShared, sendMessage, useShared } from "@/data/shared-store";
-import { useScopes } from "@/data/setup-store";
+import { isSignedIn } from "@/data/me";
+import { directId, isSharedRoom, roomLabel } from "@/data/shared-chat";
+import { isUuid } from "@/data/shared-work";
+import { getEpisodes, usePlaces, useScopes, useSetup } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, filterWork, PEOPLE, personName } from "@/data/work";
 import { useWork } from "@/data/work-store";
 import { FormModal } from "../settings/form-modal";
@@ -33,7 +36,7 @@ export function ChatScreen() {
       {tab === "chat" ? <Rooms askedRoom={params.get("room")} threadId={params.get("thread")} /> : tab === "activity" ? <Activity /> : (
         <MailTab />
       )}
-      <SharedNote>Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
+      <SharedNote shared="Channels are shared with the staff of their event, and company channels with all staff. Only the two of you can read a direct message here. Sample conversations and email stay in this browser only.">Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
     </div>
   );
 }
@@ -41,6 +44,7 @@ export function ChatScreen() {
 function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: string | null }) {
   const { rooms, messages, read } = useShared();
   const { episodeId } = useWorkspace();
+  const { episodes } = useSetup();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const shown = roomsFor(rooms, episodeId);
@@ -57,7 +61,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
         <h2>{title}</h2>
         {some.map((r) => {
           const unread = unreadIn(messages, read, r.id);
-          return <Link key={r.id} href={roomHref(r.id)} aria-current={r.id === roomId ? "page" : undefined}>{roomName(r)}{unread ? <b className="unread">{unread}<span className="sr-only"> unread</span></b> : null}</Link>;
+          return <Link key={r.id} href={roomHref(r.id)} aria-current={r.id === roomId ? "page" : undefined}>{roomLabel(r, episodes)}{unread ? <b className="unread">{unread}<span className="sr-only"> unread</span></b> : null}</Link>;
         })}
         {some.length ? null : <p className="quiet">{none}</p>}
       </section>
@@ -72,7 +76,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
       </nav>
       {room ? (
         <section className="conversation" aria-label={roomName(room)}>
-          <header><h2>{roomName(room)}</h2></header>
+          <header><h2>{roomName(room)}</h2>{isSignedIn() && !isSharedRoom(room, episodes) ? <small>Only in this browser. Nobody else receives what you write here.</small> : null}</header>
           <Messages key={room.id} messages={inRoom.filter((m) => !m.parentId)} replies={(id) => inRoom.filter((m) => m.parentId === id).length} threadHref={(id) => roomHref(room.id, id)} />
           <Composer key={`c-${room.id}`} room={room} />
         </section>
@@ -92,18 +96,20 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
 }
 
 function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => void; onReady: (id: string) => void }) {
-  const scopes = useScopes();
+  const scopes = usePlaces();
+  const real = isSignedIn();
   return (
     <FormModal title="New channel or message" initial={{ kind: "channel", name: "", scope: "company", personId: "" }} saveLabel="Start" onClose={onClose} onSave={(r) => {
       if (r.kind === "dm") {
         if (!r.personId) return "Choose a person.";
-        const id = `dm-${r.personId}`;
+        const id = real ? directId(CURRENT_PERSON_ID, r.personId) : `dm-${r.personId}`;
         if (!rooms.some((x) => x.id === id)) saveShared("rooms", { id, kind: "dm", name: personName(r.personId), scope: "company", personId: r.personId });
         return onReady(id);
       }
       const name = channelName(r.name);
       if (!name) return "Enter a channel name.";
-      if (rooms.some((x) => x.kind === "channel" && x.name === name)) return `# ${name} already exists.`;
+      if (name.length > 80) return "Use a shorter name.";
+      if (rooms.some((x) => x.kind === "channel" && x.name === name && (!real || (x.scope === r.scope && isSharedRoom(x, getEpisodes()))))) return `# ${name} already exists.`;
       const id = crypto.randomUUID();
       saveShared("rooms", { id, kind: "channel", name, scope: r.scope });
       onReady(id);
@@ -111,7 +117,7 @@ function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => vo
       {(r, set) => (
         <div className="record-fields">
           <SelectField label="Kind" value={r.kind} options={[{ id: "channel", label: "Channel" }, { id: "dm", label: "Direct message" }]} onChange={(kind) => set({ kind })} />
-          {r.kind === "dm" ? <SelectField label="Person" value={r.personId} empty="Choose" options={OPTIONS.people.filter((p) => p.id !== CURRENT_PERSON_ID)} onChange={(personId) => set({ personId })} /> : (
+          {r.kind === "dm" ? <SelectField label="Person" value={r.personId} empty="Choose" options={OPTIONS.people.filter((p) => p.id !== CURRENT_PERSON_ID && (!real || isUuid(p.id)))} onChange={(personId) => set({ personId })} /> : (
             <><TextField label="Channel name" value={r.name} onChange={(name) => set({ name })} /><SelectField label="Episode" value={r.scope} options={scopes} onChange={(scope) => set({ scope })} /></>
           )}
         </div>
@@ -136,7 +142,7 @@ function Messages({ messages, replies, threadHref }: { messages: ChatMessage[]; 
         const count = replies?.(m.id) ?? 0;
         return (
           <li key={m.id}>
-            <b>{personName(m.authorId)}</b> <When at={m.at} />
+            <b>{personName(m.authorId)}</b> <When at={m.at} />{m.unsent ? <small> Not sent yet</small> : null}
             {m.text ? <Text text={m.text} /> : null}
             {m.workId ? item ? <Link className="attached" href={{ pathname: "/projects-tasks", query: recordHref(item.id).query }}>{item.type === "project" ? "Project" : "Task"}: {item.title}</Link> : <p className="quiet">The attached work is not available.</p> : null}
             {m.assetIds?.map((id) => <FileChip key={id} id={id} />)}

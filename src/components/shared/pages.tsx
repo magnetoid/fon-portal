@@ -8,7 +8,8 @@ import { rememberRecord } from "@/data/last-opened-store";
 import { MODULE_NAMES } from "@/data/settings";
 import { blockMenu, findPages, isWritten, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
 import { removePage, saveShared, useShared } from "@/data/shared-store";
-import { useScopes } from "@/data/setup-store";
+import { isSignedIn, mayRemove } from "@/data/me";
+import { usePlaces } from "@/data/setup-store";
 import { formatDate, safeLink, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { assetById, versionOf } from "@/data/media";
@@ -28,7 +29,7 @@ const pageHref = (id: string) => `/pages?page=${encodeURIComponent(id)}`;
 export function PagesScreen() {
   const { pages } = useShared();
   const { episodeId } = useWorkspace();
-  const scopes = useScopes();
+  const scopes = usePlaces();
   const router = useRouter();
   const asked = useSearchParams().get("page");
   const [query, setQuery] = useState("");
@@ -64,16 +65,16 @@ export function PagesScreen() {
           </div>
         </aside>
         {page ? <Editor key={page.id} page={page} onDeleted={() => router.push("/pages")} /> : (
-          <section className="panel"><h2>{asked ? "This page is not available" : "Choose a page"}</h2><p>{asked ? "It may have been deleted, or the link belongs to another browser." : "Or start a new one from the list of pages."}</p></section>
+          <section className="panel"><h2>{asked ? "This page is not available" : "Choose a page"}</h2><p>{asked ? (isSignedIn() ? "It may have been deleted, or it belongs to an event that is not yours." : "It may have been deleted, or the link belongs to another browser.") : "Or start a new one from the list of pages."}</p></section>
         )}
       </div>
-      <SharedNote>Sample pages, saved in this browser only.</SharedNote>
+      <SharedNote shared="Sample pages, comments on them and links for people outside stay in this browser only. Everything else is shared with the staff of its event, and company pages with all staff.">Sample pages, saved in this browser only.</SharedNote>
     </div>
   );
 }
 
 function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
-  const scopes = useScopes();
+  const scopes = usePlaces();
   const today = useToday();
   const root = useRef<HTMLDivElement>(null);
   const focusNext = useRef("");
@@ -121,7 +122,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
         <SelectField label="Module" value={page.module} empty="None" options={modules} onChange={(module) => save({ module })} />
         <span className="inline-actions">
           <button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button>
-          <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments? Links to it stop working.`)) { removePage(page.id); onDeleted(); } }}>Delete page</button>
+          {mayRemove(page) ? <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments? Links to it stop working.`)) { removePage(page.id); onDeleted(); } }}>Delete page</button> : null}
         </span>
       </header>
       <h1 className="sr-only">{page.title}</h1>

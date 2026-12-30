@@ -28,6 +28,8 @@ export const maySee = (scope: string) => !me || me.isAdmin || me.events.some((e)
 export const mayChange = (item: WorkItem) => !me || me.isAdmin || item.creatorId === undefined || me.id === item.creatorId || me.id === item.ownerId || me.events.some((e) => e.id === item.scope && e.role === "full");
 /** Administrators, and people with full access in this place. */
 export const mayRun = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope && e.role === "full");
+/** A page or date is deleted by whoever made it and by those who run its event. */
+export const mayRemove = (item: { scope: string; creatorId?: string }) => !me || item.creatorId === undefined || item.creatorId === me.id || mayRun(item.scope);
 export const NOT_YOURS = "Only its owner, the person who made it and people with full access can change this.";
 
 /**

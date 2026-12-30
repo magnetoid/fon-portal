@@ -1,10 +1,11 @@
 "use client";
 
-/** Keeps the calendar, pages and chat in this browser only. The database will replace this file. */
+/** Keeps the calendar, pages and chat in this browser. For somebody who is signed in, pages-sync.ts and chat-sync.ts also keep them in the database. */
 import type { Act } from "./cases";
 import type { PageLink } from "./page-share";
-import { createSavedState } from "./saved-state";
+import { createSavedState, watched } from "./saved-state";
 import { addPageComment, resolvePageComment, SAMPLE_SHARED, toggleReaction, type Page, type Shared } from "./shared";
+import type { ChatOp } from "./shared-chat";
 import { CURRENT_PERSON_ID } from "./work";
 
 const isShared = (saved: unknown) => {
@@ -15,20 +16,31 @@ const store = createSavedState<Shared>("fon-shared-v1", SAMPLE_SHARED, isShared)
 const update = (change: Partial<Shared>) => store.set({ ...store.get(), ...change });
 
 export const useShared = store.use;
-export const resetShared = store.reset;
+/** For pages-sync.ts and chat-sync.ts: everything, and a change that came from the database. */
+export const getShared = store.get;
+export const setShared = update;
+/** Which page, comment or date a person changed or deleted, and what they did in the chat. Nothing when all starts again. */
+const changes = watched<[id?: string]>(), removals = watched<[id: string]>(), chat = watched<[op?: ChatOp]>();
+export const onSharedChange = changes.on, onSharedRemove = removals.on, onChat = chat.on;
+export function resetShared() { store.reset(); changes.tell(); chat.tell(); }
 
 type Lists = "dates" | "pages" | "rooms";
 /** Replaces the record with the same id, or adds it. */
 export function saveShared<K extends Lists>(list: K, record: Shared[K][number]) {
   const all = store.get()[list] as { id: string }[];
   update({ [list]: all.some((r) => r.id === record.id) ? all.map((r) => (r.id === record.id ? record : r)) : [...all, record] } as Partial<Shared>);
+  if (list === "rooms") { const r = record as Shared["rooms"][number]; if (r.kind === "channel") chat.tell({ do: "channel", id: r.id, name: r.name, scope: r.scope }); }
+  else changes.tell(`${list === "pages" ? "page" : "date"}:${record.id}`);
 }
-export const removeShared = (list: Lists, id: string) => update({ [list]: (store.get()[list] as { id: string }[]).filter((r) => r.id !== id) } as Partial<Shared>);
+export function removeDate(id: string) {
+  update({ dates: store.get().dates.filter((d) => d.id !== id) });
+  removals.tell(`date:${id}`);
+}
 
 /** Deletes a page together with its comments and links. */
 export function removePage(id: string) {
-  removeShared("pages", id);
-  update({ comments: (store.get().comments ?? []).filter((c) => c.pageId !== id), links: (store.get().links ?? []).filter((x) => x.pageId !== id) });
+  update({ pages: store.get().pages.filter((p) => p.id !== id), comments: (store.get().comments ?? []).filter((c) => c.pageId !== id), links: (store.get().links ?? []).filter((x) => x.pageId !== id) });
+  removals.tell(`page:${id}`);
 }
 /** Returns the reason when nothing changed. */
 export function changeLinks(change: (all: PageLink[], act: Act) => PageLink[] | string): string {
@@ -43,25 +55,39 @@ export function postPageComment(page: Page, input: Parameters<typeof addPageComm
   if (typeof next === "string") return next;
   const { [draftKey]: _sent, ...drafts } = store.get().drafts;
   update({ comments: next, drafts });
+  changes.tell(`comment:${next.at(-1)!.id}`);
   return "";
 }
-export const resolveComment = (id: string, done: boolean) => update({ comments: resolvePageComment(store.get().comments ?? [], id, done, CURRENT_PERSON_ID, new Date().toISOString()) });
+export function resolveComment(id: string, done: boolean) {
+  update({ comments: resolvePageComment(store.get().comments ?? [], id, done, CURRENT_PERSON_ID, new Date().toISOString()) });
+  changes.tell(`comment:${id}`);
+}
 
 /** Drafts are kept per room, and per thread inside a room. */
 export const saveDraft = (key: string, text: string) => update({ drafts: { ...store.get().drafts, [key]: text } });
 export function sendMessage(roomId: string, text: string, parentId: string | null, draftKey: string, workId?: string, assetIds: string[] = []) {
   const { messages, drafts } = store.get();
   const { [draftKey]: _sent, ...rest } = drafts;
-  update({ drafts: rest, messages: [...messages, { id: crypto.randomUUID(), roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}), ...(assetIds.length ? { assetIds } : {}) }] });
+  const id = crypto.randomUUID();
+  update({ drafts: rest, messages: [...messages, { id, roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}), ...(assetIds.length ? { assetIds } : {}) }] });
+  chat.tell({ do: "message", id, roomId, text, parentId, workId: workId ?? null, assetIds });
 }
-export const react = (id: string, emoji: string) => update({ messages: store.get().messages.map((m) => (m.id === id ? toggleReaction(m, emoji, CURRENT_PERSON_ID) : m)) });
+export function react(id: string, emoji: string) {
+  update({ messages: store.get().messages.map((m) => (m.id === id ? toggleReaction(m, emoji, CURRENT_PERSON_ID) : m)) });
+  chat.tell({ do: "react", id, emoji, on: !!store.get().messages.find((m) => m.id === id)?.reactions[emoji]?.includes(CURRENT_PERSON_ID) });
+}
 /** Kept beside the rooms, under a name that no room can have. */
 export const MENTIONS_SEEN = "@me";
 /** Mentions up to this moment were seen. */
-export const markMentions = (at: string) => update({ read: { ...store.get().read, [MENTIONS_SEEN]: at } });
+export function markMentions(at: string) {
+  update({ read: { ...store.get().read, [MENTIONS_SEEN]: at } });
+  chat.tell({ do: "seen", roomId: MENTIONS_SEEN, at });
+}
 /** Marks everything in the room as seen. */
 export function markRead(roomId: string) {
   const { messages, read } = store.get();
   const last = messages.filter((m) => m.roomId === roomId).reduce((at, m) => (m.at > at ? m.at : at), "");
-  if (last > (read[roomId] ?? "")) update({ read: { ...read, [roomId]: last } });
+  if (last <= (read[roomId] ?? "")) return;
+  update({ read: { ...read, [roomId]: last } });
+  chat.tell({ do: "seen", roomId, at: last });
 }

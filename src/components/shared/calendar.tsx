@@ -7,9 +7,10 @@ import { itemState } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
 import { mayOpen } from "@/data/dashboard";
 import type { CalendarDate } from "@/data/shared";
-import { removeShared, saveShared, useShared } from "@/data/shared-store";
+import { removeDate, saveShared, useShared } from "@/data/shared-store";
 import { useAccess } from "@/data/settings-store";
-import { useScopes, useSetup } from "@/data/setup-store";
+import { mayRemove } from "@/data/me";
+import { usePlaces, useScopes, useSetup } from "@/data/setup-store";
 import { addMonths, filterWork, formatDate, inEpisode, monthGrid, scopeLabel, type WorkItem } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { BookingBadge, bookingHref, useArtistData } from "../artists/parts";
@@ -26,7 +27,7 @@ type Entry = { id: string; date: string; title: string; kind: "event" | "hold" |
 
 export function CalendarScreen() {
   const { episodeId } = useWorkspace();
-  const scopes = useScopes();
+  const scopes = usePlaces();
   const work = useWork();
   const today = useToday();
   const [show, setShow] = useState("all");
@@ -43,7 +44,7 @@ export function CalendarScreen() {
         <SelectField label="Show" value={show} options={[{ id: "all", label: "Everything" }, { id: "dates", label: "Events, holds and milestones" }, { id: "project", label: "Project deadlines" }, { id: "task", label: "Task deadlines" }, { id: "case", label: "Case deadlines" }, { id: "set", label: "Artist sets and holds" }]} onChange={setShow} />
       </div>
       <MonthView items={items} showCases={show === "all" || show === "case"} showSets={show === "all" || show === "set"} onEdit={setEditing} />
-      <SharedNote>Sample dates, saved in this browser only. No outside calendar is connected.</SharedNote>
+      <SharedNote shared="Sample dates stay in this browser only. Holds and milestones you add are shared with the staff of their event, and company dates with all staff. No outside calendar is connected.">Sample dates, saved in this browser only. No outside calendar is connected.</SharedNote>
       {editing ? (
         <FormModal title={editing.title || "New date"} initial={editing} onClose={() => setEditing(null)} onSave={(d) => {
           if (!d.title.trim()) return "Enter a title.";
@@ -58,7 +59,7 @@ export function CalendarScreen() {
                 <DateField label="Date" value={d.date} onSave={(date) => set({ date: date ?? "" })} />
                 <SelectField label="Episode" value={d.scope} options={scopes} onChange={(scope) => set({ scope })} />
               </div>
-              {dates.some((x) => x.id === d.id) ? <button type="button" className="text-button stacked" onClick={() => { if (window.confirm(`Delete “${editing.title}”?`)) { removeShared("dates", d.id); setEditing(null); } }}>Delete this date</button> : null}
+              {dates.some((x) => x.id === d.id) && mayRemove(editing) ? <button type="button" className="text-button stacked" onClick={() => { if (window.confirm(`Delete “${editing.title}”?`)) { removeDate(d.id); setEditing(null); } }}>Delete this date</button> : null}
             </>
           )}
         </FormModal>
