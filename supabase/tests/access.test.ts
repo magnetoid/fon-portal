@@ -68,7 +68,7 @@ describe("rights", () => {
   it("gives every person exactly what the portal's rules give, event by event", async () => {
     expect(await access("ana")).toEqual(expected({ lisbon: "creative", club: "local-hero" }, {}, id.ana));
     expect(await access("ben")).toEqual(expected({ club: "full" }, {}, id.ben));
-    expect((await access("boss")).size).toBe(3 * FUNCTIONS.length * RIGHTS.length);
+    expect((await access("boss")).size).toBe(4 * FUNCTIONS.length * RIGHTS.length);
   });
 
   it("follows exceptions the same way: person, then role, and nothing without Read", async () => {
@@ -96,6 +96,12 @@ describe("what people can reach", () => {
     expect((await must("people?select=name", key.ana, "GET"))).toEqual([{ name: "ana" }]);
     expect((await must("memberships?select=person_id", key.ben, "GET"))).toEqual([{ person_id: id.ben }]);
     expect((await must("people?select=name", key.boss, "GET")).length).toBe(3);
+  });
+
+  it("tells staff the names of colleagues, and nothing more", async () => {
+    expect(await must("rpc/colleagues", key.ana, "POST")).toEqual(["ana", "ben", "boss"].map((name) => ({ id: id[name], name })));
+    expect(await must("rpc/colleagues", key.stranger, "POST")).toEqual([]);
+    expect((await rest("rpc/colleagues", token({ role: "anon" }), "POST")).status).toBeGreaterThanOrEqual(400);
   });
 
   it("gives nothing to a sign-in that nobody added, and refuses visitors and false passes", async () => {

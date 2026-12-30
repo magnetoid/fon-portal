@@ -3,7 +3,7 @@
  * Staff and the outside party read the same record; `outsideView` is the only thing the party may ever receive.
  * Every change returns a new case, or a sentence that says why nothing changed.
  */
-import { CURRENT_PERSON_ID, personName, safeLink, type Scope } from "./work";
+import { SAMPLE_PERSON_ID, personName, safeLink, type Scope } from "./work";
 
 export type Side = "fon" | "them";
 type ItemPlan = [title: string, stage: number, side: Side, criteria: string, after?: number, more?: { ownerId?: string; private?: boolean }];
@@ -282,7 +282,7 @@ export type OutsideView = ReturnType<typeof outsideView>;
 function sample(): Case[] {
   const cases: Case[] = [];
   const ok = (r: Result) => { if (typeof r === "string") throw new Error(r); return r; };
-  const day = (d: number, by: string = CURRENT_PERSON_ID): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
+  const day = (d: number, by: string = SAMPLE_PERSON_ID): Act => ({ by, at: `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z` });
   const open = (input: NewCase, ...steps: ((c: Case) => Result)[]) => cases.push(steps.reduce((c, step) => ok(step(c)), ok(openCase(cases, input, day(10, input.ownerId)))));
   const send = (item: number, text: string, d: number, by = PARTY) => (c: Case) => { const i = c.items[item]; return submit(c, i.id, i.revisions.length, { text, link: "" }, day(d, by)); };
   const answer = (item: number, kind: Decision["kind"], note: string, d: number) => (c: Case) => { const i = c.items[item]; return decide(c, i.id, i.revisions.length, kind, note, day(d, i.ownerId)); };
@@ -293,7 +293,7 @@ function sample(): Case[] {
     send(0, "Joint promotion and one shared workshop. Ticketing is not included.", 11, "commercial-lead"), send(1, "Confirmed.", 12), answer(1, "accepted", "", 13), forward(13),
     due(2, "2026-12-29"), due(3, "2026-12-28"),
     send(2, "Logo files, light and dark.", 16), answer(2, "accepted", "", 17), send(3, "First draft of the announcement.", 18), answer(3, "returned", "Please add the step-free entrance and the shared credit.", 19),
-    (c) => editItem(c, c.items[3].id, { ownerId: CURRENT_PERSON_ID }, day(19, "commercial-lead")),
+    (c) => editItem(c, c.items[3].id, { ownerId: SAMPLE_PERSON_ID }, day(19, "commercial-lead")),
     (c) => say(c, "messages", "We will send the new text before the weekend.", day(20, PARTY)), (c) => say(c, "notes", "They are slow with text. Have our own version ready.", day(20, "commercial-lead")));
   open({ typeId: "vendor", scope: "s2-demo", party: "Riverside Sound Hire", contact: "Hire desk", ownerId: "production-lead" },
     send(0, "Two wedge monitors and one mixer, delivered by 10:00.", 11, "production-lead"), due(1, "2026-12-24"), send(1, "Quote attached. Freight is included in the unit prices.", 21));
@@ -303,7 +303,7 @@ function sample(): Case[] {
     send(3, "Rider and stage plot for four musicians.", 20), send(4, "Arrival 12 March, 14:20.", 20), answer(4, "returned", "Please add the terminal, and say whether the keyboard fits the transfer.", 21));
   open({ typeId: "sponsor", scope: "s2-e03", party: "Sunny Drinks", contact: "Brand manager", ownerId: "commercial-lead" },
     send(0, "Bar signage, two posts and one tasting stand.", 12, "commercial-lead"), send(1, "Signed copy.", 15), answer(1, "accepted", "", 15), forward(15),
-    due(2, "2026-12-22"), send(2, "Logo pack and brand guide.", 22), (c) => editItem(c, c.items[2].id, { ownerId: CURRENT_PERSON_ID }, day(22, "commercial-lead")));
+    due(2, "2026-12-22"), send(2, "Logo pack and brand guide.", 22), (c) => editItem(c, c.items[2].id, { ownerId: SAMPLE_PERSON_ID }, day(22, "commercial-lead")));
   open({ typeId: "crew", scope: "s2-e03", party: "Ana Vale", contact: "Stage hand", ownerId: "people-lead" },
     send(0, "Stage hand, 10 Mar to 14 Mar 2027. The fee and payment terms are in the accepted offer A-003, version 1.", 15, "people-lead"), send(1, "Accepted offer version 1.", 16), answer(1, "accepted", "", 16), forward(16),
     due(2, "2027-01-08"), send(3, "Badge photo.", 18), answer(3, "accepted", "", 19));

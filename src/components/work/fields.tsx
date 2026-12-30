@@ -5,10 +5,10 @@ import { AvatarOf } from "../people/photo";
 import { PEOPLE, personName, PRIORITIES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
 
 type Option = { id: string; label: string };
-const people: Option[] = PEOPLE.map((p) => ({ id: p.id, label: p.name }));
 export const OPTIONS = {
   status: STATUSES as readonly Option[],
-  people,
+  /** Read each time: colleagues are known only after sign-in. */
+  get people(): Option[] { return PEOPLE.map((p) => ({ id: p.id, label: p.name })); },
   priority: PRIORITIES.map((p) => ({ id: p, label: p })),
   department: DEPARTMENTS.map((d) => ({ id: d, label: d })),
 };

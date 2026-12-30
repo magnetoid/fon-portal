@@ -112,12 +112,13 @@ export function toggleReaction(m: ChatMessage, emoji: string, personId: string):
   return { ...m, reactions: next.length ? { ...m.reactions, [emoji]: next } : others };
 }
 
-const MENTION = new RegExp(`@(${PEOPLE.map((p) => p.name).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+/** Longer names first, so that "Ana Vale" is not read as "Ana". */
+const mentionOf = () => new RegExp(`@(${PEOPLE.map((p) => p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\p{N}])`, "giu");
 /** The text cut into plain parts and mentions of people. */
 export function withMentions(text: string): { text: string; personId?: string }[] {
   const parts: { text: string; personId?: string }[] = [];
   let end = 0;
-  for (const m of text.matchAll(MENTION)) {
+  for (const m of text.matchAll(mentionOf())) {
     if (m.index > end) parts.push({ text: text.slice(end, m.index) });
     parts.push({ text: m[0], personId: PEOPLE.find((p) => p.name.toLowerCase() === m[1].toLowerCase())!.id });
     end = m.index + m[0].length;

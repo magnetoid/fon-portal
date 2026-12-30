@@ -9,7 +9,7 @@ import { useGuest } from "./portal/guest";
 import { useWorkspace } from "./workspace";
 
 export function TopBar() {
-  const { episodeId, setEpisodeId, roleId, setRoleId, setGuestId } = useWorkspace();
+  const { mayPreview, episodeId, setEpisodeId, roleId, setRoleId, setGuestId } = useWorkspace();
   const router = useRouter();
   const staff = isStaff(roleId);
   const { episodes } = useSetup();
@@ -17,14 +17,14 @@ export function TopBar() {
 
   return (
     <header className="top-bar">
-      {staff ? <><label className="episode-picker">
+      {staff || !mayPreview ? <><label className="episode-picker">
         <span>Episode</span>
         <select value={episodeId} onChange={(e) => setEpisodeId(e.target.value)}>
           {episodeChoices(episodes).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
         </select>
       </label>
-      <SearchDialog /></> : <GuestPicker />}
-      <select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => {
+      {staff ? <SearchDialog /> : null}</> : <GuestPicker />}
+      {mayPreview ? <select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => {
         const next = e.target.value;
         setRoleId(next);
         setGuestId("");
@@ -33,7 +33,7 @@ export function TopBar() {
       }}>
         {options(true)}
         <optgroup label="Outside FoN">{options(false)}</optgroup>
-      </select>
+      </select> : null}
       <Account />
     </header>
   );

@@ -16,30 +16,22 @@ import { logStep, recent, startWatching } from "./feedback/watch";
 import { Avatar } from "./people/photo";
 import { useWorkspace } from "./workspace";
 
-type Me = { name: string; title?: string; isAdmin?: boolean };
-
 /** The menu of the person: who they are, their settings, feedback, and the way out when sign-in is switched on. */
 export function Account() {
-  const [me, setMe] = useState<Me | null>(null);
   const [open, setOpen] = useState(false);
   const [report, setReport] = useState<{ context: Context; picture: Blob | null } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const path = usePathname();
-  const { episodeId, roleId } = useWorkspace();
+  const { me, mayPreview, episodeId, roleId } = useWorkspace();
   const scopes = useScopes();
   const waiting = useFeedback().filter((f) => !f.done).length;
-  const sample = usePeople().find((p) => p.id === CURRENT_PERSON_ID);
+  const profile = usePeople().find((p) => p.id === CURRENT_PERSON_ID);
   const staff = isStaff(roleId);
   const role = ROLES.find((r) => r.id === roleId)?.label ?? "";
-  const name = me?.name ?? sample?.name ?? "You";
+  const name = me?.name ?? profile?.name ?? "You";
 
-  useEffect(() => {
-    startWatching();
-    let on = true;
-    fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((x) => { if (on && x?.name) setMe(x); }).catch(() => {});
-    return () => { on = false; };
-  }, []);
+  useEffect(startWatching, []);
   useEffect(() => { setOpen(false); logStep(`Opened ${path}`); }, [path]);
   useEffect(() => {
     if (!open) return;
@@ -63,14 +55,14 @@ export function Account() {
   return (
     <div className="account" ref={box}>
       <button ref={button} type="button" className="account-button" aria-expanded={open} aria-controls="account-menu" aria-label={`Your menu, ${name}`} onClick={() => setOpen(!open)}>
-        <Avatar person={{ name, photo: me ? undefined : sample?.photo }} /><span>{name}</span>
+        <Avatar person={{ name, photo: profile?.photo }} /><span>{name}</span>
       </button>
       {open ? (
         <div id="account-menu" className="account-menu">
           <div className="account-who">
             <b>{name}</b>
             <small>{me ? [me.title, me.isAdmin ? "Administrator" : ""].filter(Boolean).join(" · ") || "Signed in" : "Sample person. Sign-in is off here."}</small>
-            <small>Previewing as {role}</small>
+            <small>{mayPreview ? `Previewing as ${role}` : role}</small>
           </div>
           <nav aria-label="Your menu" onClick={() => setOpen(false)}>
             {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link></> : null}

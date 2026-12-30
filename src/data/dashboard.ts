@@ -4,6 +4,7 @@
  * Roles here only change what is displayed. They are not access control.
  */
 import type { IconName } from "@/components/icon";
+import { maySee } from "./me";
 import type { Episode } from "./setup";
 
 export type Role = { id: string; label: string; staff: boolean };
@@ -27,7 +28,7 @@ export const ROLES: Role[] = [
 /** The choices in the top bar: everything, the company, or one active episode. */
 export const episodeChoices = (episodes: Episode[]) => [
   { id: "all", label: "All operations" },
-  { id: "global", label: "FON Global" },
+  ...(maySee("company") ? [{ id: "global", label: "FON Global" }] : []),
   ...episodes.filter((e) => e.status === "active").map((e) => ({ id: e.id, label: e.name })),
 ];
 

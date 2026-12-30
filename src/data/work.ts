@@ -16,7 +16,8 @@ export type Priority = (typeof PRIORITIES)[number];
 export const DEPARTMENTS = ["Artists", "Commercial", "Creative", "Digital", "Finance", "Marketing", "Merchandise", "People", "Production"] as const;
 export type Department = (typeof DEPARTMENTS)[number];
 
-export const PEOPLE = [
+type Name = { id: string; name: string };
+export const SAMPLE_STAFF: Name[] = [
   { id: "artist-liaison", name: "Artist liaison" },
   { id: "commercial-lead", name: "Commercial lead" },
   { id: "creative-lead", name: "Creative lead" },
@@ -27,8 +28,18 @@ export const PEOPLE = [
   { id: "production-lead", name: "Production lead" },
 ];
 
-/** Stands in for the signed-in person until login exists. */
-export const CURRENT_PERSON_ID = "creative-lead";
+/** Everybody who can own work or be mentioned: real colleagues first, then the sample roles. */
+export const PEOPLE: Name[] = [...SAMPLE_STAFF];
+/** Stands in for the signed-in person where sign-in is off. Sample records always belong to this one. */
+export const SAMPLE_PERSON_ID = "creative-lead";
+/** The person who works now. Read it when it is needed, never while a file loads: it changes at sign-in. */
+export let CURRENT_PERSON_ID = SAMPLE_PERSON_ID;
+/** Only for signInAs in me.ts. */
+export function setCurrentPerson(person: Name | null, colleagues: Name[]) {
+  CURRENT_PERSON_ID = person?.id ?? SAMPLE_PERSON_ID;
+  const real = person ? [{ id: person.id, name: person.name }, ...colleagues.filter((c) => c.id !== person.id)] : [];
+  PEOPLE.splice(0, PEOPLE.length, ...real, ...SAMPLE_STAFF);
+}
 
 /** Where work belongs: "company" or the id of an episode. */
 export type Scope = string;
@@ -128,8 +139,9 @@ export const SAMPLE_WORK: WorkItem[] = [
 export const statusLabel = (status: Status) => STATUSES.find((s) => s.id === status)!.label;
 /** Names of archived episodes, kept beside the list so that nobody can choose one for new work. */
 const PAST = new WeakMap<ScopeOption[], ScopeOption[]>();
+export const pastOf = (scopes: ScopeOption[]) => PAST.get(scopes) ?? [];
 export const withPast = (scopes: ScopeOption[], past: ScopeOption[]) => { PAST.set(scopes, past); return scopes; };
-export const scopeLabel = (scopes: ScopeOption[], id: Scope) => [...scopes, ...(PAST.get(scopes) ?? [])].find((s) => s.id === id)?.label ?? "Unknown episode";
+export const scopeLabel = (scopes: ScopeOption[], id: Scope) => [...scopes, ...pastOf(scopes)].find((s) => s.id === id)?.label ?? "Unknown episode";
 export const personName = (id: string | null) => PEOPLE.find((p) => p.id === id)?.name ?? "No owner";
 
 export const inEpisode = (item: { scope: Scope }, episodeId: string) =>

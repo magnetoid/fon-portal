@@ -28,7 +28,7 @@ const show = () => render(<WorkspaceProvider><TopBar /><FeedbackScreen /></Works
 const menu = async () => { await userEvent.click(screen.getByRole("button", { name: /^Your menu/ })); return within(document.getElementById("account-menu")!); };
 
 it("opens the person's menu and closes it with Escape", async () => {
-  me = { name: "Ana Test", title: "Producer", isAdmin: true };
+  me = { id: "p-ana", events: [], colleagues: [], name: "Ana Test", title: "Producer", isAdmin: true };
   show();
   await screen.findByRole("button", { name: "Your menu, Ana Test" });
   const m = await menu();

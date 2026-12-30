@@ -4,7 +4,7 @@
  * Every change returns a new list, or a sentence that says why nothing changed.
  */
 import { isTimeZone } from "./settings";
-import { CURRENT_PERSON_ID, type Scope } from "./work";
+import { SAMPLE_PERSON_ID, type Scope } from "./work";
 
 /** A place in one chart. An assistant helps the person above and leads nobody. */
 export type Place = { scope: Scope; managerId: string | null; assistant: boolean };
@@ -90,14 +90,14 @@ const inFestival = (managerId: string | null): Place[] => [{ scope: "s2-e03", ma
 export const SAMPLE_PEOPLE: People = [
   role("director", "Managing director", "", null, { vacant: true }),
   role("director-assistant", "Executive assistant", "", "director", { vacant: true }, [], true),
-  role(CURRENT_PERSON_ID, "Creative lead", "creative", "director", { zone: "Europe/Lisbon" }, inFestival(null)),
-  role("production-lead", "Production lead", "production", "director", { zone: "Europe/Lisbon" }, inFestival(CURRENT_PERSON_ID)),
+  role(SAMPLE_PERSON_ID, "Creative lead", "creative", "director", { zone: "Europe/Lisbon" }, inFestival(null)),
+  role("production-lead", "Production lead", "production", "director", { zone: "Europe/Lisbon" }, inFestival(SAMPLE_PERSON_ID)),
   role("commercial-lead", "Commercial lead", "commercial", "director"),
   role("marketing-lead", "Marketing lead", "marketing", "director"),
   role("finance-lead", "Finance lead", "finance", "director"),
   role("people-lead", "People lead", "people", "director"),
   role("artist-liaison", "Artist liaison", "artists", "production-lead", {}, inFestival("production-lead")),
   role("digital-team", "Digital team", "digital", "marketing-lead"),
-  role("illustrator", "Illustrator", "creative", CURRENT_PERSON_ID, { vacant: true }),
+  role("illustrator", "Illustrator", "creative", SAMPLE_PERSON_ID, { vacant: true }),
   role("crew-booker", "Local crew booker", "production", "production-lead", { vacant: true }, inFestival("production-lead")),
 ];

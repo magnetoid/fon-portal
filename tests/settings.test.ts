@@ -7,7 +7,7 @@ const who = { presetId: "creative", user };
 const show = fn("Show day");
 
 it("matches the guide's counts", () => {
-  expect([MODULE_NAMES.length, PROVIDERS.length, DEFAULT_RULES.length]).toEqual([12, 25, 55]);
+  expect([MODULE_NAMES.length, PROVIDERS.length, DEFAULT_RULES.length]).toEqual([12, 26, 55]);
   expect(new Set(FUNCTIONS.map((f) => f.name)).size).toBe(FUNCTIONS.length);
   expect(new Set(DEFAULT_RULES.map((r) => r.id)).size).toBe(55);
 });

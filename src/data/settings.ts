@@ -1,6 +1,6 @@
 /** Settings: sample records and the rules behind them. Nothing here grants access, sends mail or connects a service. */
 import { SAMPLE_EPISODES, scopesOf } from "./setup";
-import { PEOPLE, type Scope } from "./work";
+import { SAMPLE_STAFF, type Scope } from "./work";
 
 export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean };
 export type Team = { id: string; name: string; description: string };
@@ -134,6 +134,7 @@ export const PROVIDERS: { id: string; use: string }[] = [
   ["AI research", "Research with sources"],
   ["Image generation", "Creative drafts"],
   ["File storage", "Previews and temporary uploads"],
+  ["Cloudflare R2", "Encrypted backups outside the server"],
   ["WhatsApp", "Journeys and customer service"],
   ["SMS", "Journeys and urgent notices"],
   ["Push notifications", "Journeys"],
@@ -205,7 +206,7 @@ export const SAMPLE_SETTINGS: Settings = {
   teams: TEAM_NAMES.map((name) => ({ id: name.toLowerCase(), name, description: "" })),
   users: [
     { id: ADMIN_ID, name: "Administrator", email: "", title: "Administrator", teamId: "", presetId: "full", scopes: EVERYWHERE, active: true },
-    ...PEOPLE.map((p): User => ({ id: p.id, name: p.name, email: "", title: p.name, teamId: TEAM_OF[p.id] ?? p.id.replace("-lead", ""), presetId: "creative", scopes: EVERYWHERE, active: true })),
+    ...SAMPLE_STAFF.map((p): User => ({ id: p.id, name: p.name, email: "", title: p.name, teamId: TEAM_OF[p.id] ?? p.id.replace("-lead", ""), presetId: "creative", scopes: EVERYWHERE, active: true })),
   ],
   grants: {}, rules: DEFAULT_RULES, messages: [], connections: {},
   knowledge: [

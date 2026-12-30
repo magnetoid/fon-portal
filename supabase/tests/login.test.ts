@@ -41,7 +41,8 @@ const alert = (html: string) => /role="alert"[^>]*>([^<]*)</.exec(html)?.[1];
 
 beforeAll(async () => {
   for (let i = 0; i < 60; i++) { if ((await fetch(`${PORTAL_URL}/website`).catch(() => null))?.ok) break; await new Promise((r) => setTimeout(r, 500)); }
-  await admin(`${REST_URL}/people`, "POST", { email: "mila@fon.test", name: "Mila Test" });
+  const [mila] = await admin(`${REST_URL}/people`, "POST", { email: "mila@fon.test", name: "Mila Test" });
+  await admin(`${REST_URL}/memberships`, "POST", { person_id: mila.id, scope_id: "s2-e03", preset_id: "creative" });
   await admin(`${AUTH_URL}/admin/users`, "POST", { email: "nobody@fon.test", password, email_confirm: true });
 });
 
@@ -90,7 +91,10 @@ describe("signing in", () => {
     const page = await v.go("/budget");
     expect(page.status).toBe(200);
     expect(page.cache).toMatch(/no-store/);
-    expect(JSON.parse((await v.go("/api/me")).text)).toEqual({ name: "Mila Test", title: "", isAdmin: false });
+    const person = JSON.parse((await v.go("/api/me")).text);
+    expect(person).toMatchObject({ name: "Mila Test", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "creative" }] });
+    expect(person.colleagues).toContainEqual({ id: person.id, name: "Mila Test" });
+    expect(JSON.stringify(person)).not.toContain("@");
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

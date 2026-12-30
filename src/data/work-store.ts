@@ -5,6 +5,7 @@
  * When the database arrives, replace this file and keep the function names.
  */
 import { useMemo, useSyncExternalStore } from "react";
+import { maySee } from "./me";
 import { createSavedState } from "./saved-state";
 import { useSetup } from "./setup-store";
 import { createItem, CURRENT_PERSON_ID, SAMPLE_WORK, type NewWork, type WorkItem } from "./work";
@@ -15,11 +16,11 @@ const { get: current, set: save, reset, use } = createSavedState<WorkItem[]>("fo
 
 /** Everything, with the work of archived episodes. */
 export const useAllWork = use;
-/** Current work. What belongs to an archived episode stays saved, but is on nobody's list. */
+/** Current work. What belongs to an archived episode stays saved, but is on nobody's list. Nor is work from an event somebody does not belong to. */
 export function useWork(): WorkItem[] {
   const items = use();
   const { episodes } = useSetup();
-  return useMemo(() => { const past = new Set(episodes.filter((e) => e.status === "archived").map((e) => e.id)); return items.some((i) => past.has(i.scope)) ? items.filter((i) => !past.has(i.scope)) : items; }, [items, episodes]);
+  return useMemo(() => { const past = new Set(episodes.filter((e) => e.status === "archived").map((e) => e.id)); const hidden = (i: WorkItem) => past.has(i.scope) || !maySee(i.scope); return items.some(hidden) ? items.filter((i) => !hidden(i)) : items; }, [items, episodes]);
 }
 export const resetWork = reset;
 

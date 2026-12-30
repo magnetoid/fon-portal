@@ -4,7 +4,7 @@
 import type { Act, Case } from "./cases";
 import { getCases, saveCases } from "./cases-store";
 import { SAMPLE_HIRING, type Hiring, type NewApplication } from "./hiring";
-import { SAMPLE_PEOPLE, type People, type PeopleResult } from "./people";
+import { newPerson, SAMPLE_PEOPLE, type People, type PeopleResult } from "./people";
 import { createSavedState } from "./saved-state";
 import type { Right } from "./settings";
 import { useAccess } from "./settings-store";
@@ -19,6 +19,10 @@ export const useJobDrafts = drafts.use;
 export const saveJobDraft = (d: NewApplication) => drafts.set({ ...drafts.get(), [d.vacancyId]: d });
 export const clearJobDraft = (vacancyId: string) => drafts.set(Object.fromEntries(Object.entries(drafts.get()).filter(([id]) => id !== vacancyId)));
 export const usePeople = people.use;
+/** Gives somebody who signs in for the first time a profile to fill in. What they already saved stays. */
+export function keepProfile({ id, name, title }: { id: string; name: string; title: string }) {
+  if (!people.get().some((p) => p.id === id)) people.set([...people.get(), { ...newPerson(id), name, title }]);
+}
 export const useHiring = hiring.use;
 export const resetPeople = () => { people.reset(); hiring.reset(); };
 
