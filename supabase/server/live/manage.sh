@@ -3,7 +3,7 @@
 #   up                               start everything and add new migrations
 #   invite <email> <name> [admin]    add a person and print a link to set a password, also for a forgotten one
 #   backup                           make a copy now
-#   test-restore                     put the newest copy into an empty database and compare
+#   test-restore [file]              put the newest copy, or this one, into an empty database and compare
 #   portal-env                       write the settings of the portal to /opt/fon-supabase-portal.env
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -53,7 +53,7 @@ invite)
   echo "$PORTAL_URL/set-password#$type.$token";;
 backup) dc exec -T backup bash /backup.sh once < /dev/null;;
 test-restore)
-  file=$(ls -t "$backups"/fon-*.dump | head -1); box=fon-supabase-restore-test
+  file="${2:-$(ls -t "$backups"/fon-*.dump | head -1)}"; box=fon-supabase-restore-test
   stop() { docker rm -fv "$box" > /dev/null 2>&1 || true; }; stop; trap stop EXIT
   docker run -d --name "$box" --network none --memory 1g -e POSTGRES_PASSWORD=restore-test -e JWT_SECRET=restore-test "$image" > /dev/null
   in_box() { docker exec -i "$box" "$@"; }

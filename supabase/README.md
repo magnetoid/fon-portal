@@ -22,9 +22,16 @@ It lives in `/opt/fon-supabase` on the server as the Docker project `fon-supabas
 
 Nothing sends email yet, so give the link to the person yourself. It works once, for one day. The same command makes a new link for a forgotten password.
 
-To send changes there: `rsync -az --exclude tests supabase/ <ssh name>:/opt/fon-supabase/`, then `./manage.sh up`.
+To send changes there: `rsync -az --no-owner --no-group --exclude tests supabase/ <ssh name>:/opt/fon-supabase/`, then `./manage.sh up`. Do this before a new version of the portal goes live: the portal asks for what the newest migration adds.
 
-Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-supabase-backups`, for 14 days. **They are on the same disk as the database, so they do not help when the server is lost.** Keep a copy of both somewhere else.
+Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-supabase-backups`, for 14 days. They are on the same disk as the database, so they do not help when the server is lost. That is what the copy in Cloudflare R2 is for:
+
+    ./offsite.sh setup                             # once: asks for the bucket and its key, and starts the nightly copy
+    ./offsite.sh send                              # a copy to R2 now
+    ./offsite.sh test-restore                      # fetch the newest copy from R2, restore it into an empty database and compare
+    systemctl status fon-offsite.service           # did the last night go well
+
+Every copy is encrypted before it leaves the server. The passphrase is in `/opt/fon-supabase-offsite.env`, for root only. **Keep it in a password manager too: without it the copies cannot be opened.** To open one by hand: `gpg --decrypt fon-....dump.gpg > fon.dump`. The bucket itself decides how long copies stay.
 
 To switch sign-in on for a portal: give its container the settings from `portal-env`. The address of the visitor is used to slow down password guessing: it is the last one in `X-Forwarded-For`, or in the header named in `VISITOR_ADDRESS_HEADER`. Use the second where two web servers stand in front of the portal, and let the first one set that header. Remove the two settings to switch sign-in off.
 
