@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { episodeChoices, isStaff, ROLES } from "@/data/dashboard";
 import { useSetup } from "@/data/setup-store";
+import { Account } from "./account";
 import { SearchDialog } from "./search-dialog";
 import { useGuest } from "./portal/guest";
 import { useWorkspace } from "./workspace";
@@ -33,6 +34,7 @@ export function TopBar() {
         {options(true)}
         <optgroup label="Outside FoN">{options(false)}</optgroup>
       </select>
+      <Account />
     </header>
   );
 }

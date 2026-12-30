@@ -8,7 +8,8 @@ const NO_NETWORK = `<!doctype html><html lang="en-GB"><meta charset="utf-8"><met
 async function keep() {
   const cache = await caches.open(CACHE);
   const page = await fetch(PAGE, { cache: "no-store", credentials: "same-origin" });
-  if (!page.ok) throw new Error("The page did not load.");
+  // Signed out, the portal answers with the sign-in page. That must never replace the kept copy.
+  if (!page.ok || page.redirected) throw new Error("The page did not load.");
   const html = await page.text();
   const files = [...new Set(html.match(FILES) ?? [])];
   const got = await Promise.all(files.map(async (file) => {

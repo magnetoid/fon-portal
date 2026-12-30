@@ -1,0 +1,45 @@
+# Supabase
+
+Staff sign-in and the database side of staff access. **The portal asks for a sign-in only where `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set.** Without them it is open, as before.
+
+What sign-in does not do yet: the screens still save in the browser and show the same sample data to everybody, and the role in the top bar is still a preview. The rights per event are in the database, but no screen asks for them. Keep real company data out until the screens do.
+
+- `migrations/`: people, events, memberships, rights, and a history of every change to them. `private.has_right(scope, function, right)` is the one question that the policies of all later tables ask.
+- `tests/`: signs in as real people and checks what each of them can reach. One test compares the rights with `accessFor` in `src/data/settings.ts`, so the two cannot drift apart.
+- `server/`: a throwaway Supabase for the tests. It keeps no data between runs.
+- `server/live/`: the permanent Supabase on our own server.
+
+## The permanent Supabase
+
+It lives in `/opt/fon-supabase` on the server as the Docker project `fon-supabase`. It has no public address, no ports and no way out to the internet: only containers on the network `fon-supabase` reach it, and the browser never does. On the server:
+
+    cd /opt/fon-supabase/server/live
+    ./manage.sh up                                  # start, and add new migrations
+    ./manage.sh invite name@example.com "Name"      # print a link to set a password; add "admin" for an administrator
+    ./manage.sh backup                              # a copy now; one is made every night too
+    ./manage.sh test-restore                        # put the newest copy into an empty database and compare
+    ./manage.sh portal-env                          # write the two settings of the portal to a file
+
+Nothing sends email yet, so give the link to the person yourself. It works once, for one day. The same command makes a new link for a forgotten password.
+
+To send changes there: `rsync -az --exclude tests supabase/ <ssh name>:/opt/fon-supabase/`, then `./manage.sh up`.
+
+Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-supabase-backups`, for 14 days. **They are on the same disk as the database, so they do not help when the server is lost.** Keep a copy of both somewhere else.
+
+To switch sign-in on for a portal: give its container the two settings and join it to the network `fon-supabase`. The address of the visitor is used to slow down password guessing: it is the last one in `X-Forwarded-For`, or in the header named in `VISITOR_ADDRESS_HEADER`. Use the second where two web servers stand in front of the portal, and let the first one set that header. Remove the two settings to switch sign-in off.
+
+## Run the checks on a server
+
+    FON_CHECK_HOST=<ssh name> supabase/server/check.sh        # everything
+    FON_CHECK_HOST=<ssh name> supabase/server/check.sh db     # the database only
+    FON_CHECK_HOST=<ssh name> supabase/server/check.sh app    # the portal's tests, types and build
+    FON_CHECK_HOST=<ssh name> supabase/server/check.sh serve  # everything, then leave a portal with sign-in on port 3430 of the server itself
+
+The server needs Docker, and an SSH key that already works. Only `/opt/fon-portal-checks`, `/opt/fon-portal-checks.env` and the Docker project `fon-supabase-test` are touched.
+
+## Rules
+
+- A person has one record and one role per event. "Full access" is full access in that event. Only an administrator (`is_admin`) manages people and rights, and opens every event.
+- A sign-in is joined to a person only by a confirmed email. Nobody can make an account alone, so switch off sign-ups in every real project too.
+- The service key goes past every rule. Keep it on the server, never in the browser and never in this public repository.
+- A new table: switch on row level security, take the default rights back from `anon` and `authenticated`, and ask `private.has_right` in every policy.

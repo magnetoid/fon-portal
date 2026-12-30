@@ -1,0 +1,143 @@
+/** Uses the built portal the way a visitor does: opens pages, sends the real forms, keeps the cookies. */
+import { createHmac, randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const { AUTH_URL, REST_URL, PORTAL_URL, JWT_SECRET } = process.env as Record<string, string>;
+const part = (x: object) => Buffer.from(JSON.stringify(x)).toString("base64url");
+const body = `${part({ alg: "HS256", typ: "JWT" })}.${part({ role: "service_role", exp: Math.floor(Date.now() / 1000) + 600 })}`;
+const SERVICE = `${body}.${createHmac("sha256", JWT_SECRET).update(body).digest("base64url")}`;
+async function admin(url: string, method: string, data?: object) {
+  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", Prefer: "return=representation" }, body: data && JSON.stringify(data) });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${r.status} ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+const link = async (type: "invite" | "recovery", email: string) => `${type}.${(await admin(`${AUTH_URL}/admin/generate_link`, "POST", { type, email })).hashed_token}`;
+
+class Visitor {
+  cookies = new Map<string, string>();
+  lastSet: string[] = [];
+  constructor(private address = `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`) {}
+  async go(path: string, init: RequestInit = {}) {
+    const r = await fetch(PORTAL_URL + path, { redirect: "manual", ...init, headers: { ...init.headers, "X-Forwarded-For": `1.2.3.4, ${this.address}`, Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } });
+    this.lastSet = r.headers.getSetCookie();
+    for (const line of this.lastSet) {
+      const [pair, ...rest] = line.split("; "), at = pair.indexOf("=");
+      if (rest.some((x) => x.toLowerCase() === "max-age=0")) this.cookies.delete(pair.slice(0, at)); else this.cookies.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+    return { status: r.status, to: r.headers.get("location"), cache: r.headers.get("cache-control"), text: await r.text() };
+  }
+  /** Fills in the form of a page and sends it, without scripts, like a browser does. */
+  async send(path: string, values: Record<string, string>, origin = PORTAL_URL) {
+    const { text } = await this.go(path);
+    const form = new FormData();
+    for (const [tag] of text.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) form.set(/name="([^"]*)"/.exec(tag)![1], (/value="([^"]*)"/.exec(tag)?.[1] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
+    for (const [k, v] of Object.entries(values)) form.set(k, v);
+    return this.go(path, { method: "POST", body: form, headers: { Origin: origin } });
+  }
+}
+const password = randomUUID(), next = randomUUID();
+const alert = (html: string) => /role="alert"[^>]*>([^<]*)</.exec(html)?.[1];
+
+beforeAll(async () => {
+  for (let i = 0; i < 60; i++) { if ((await fetch(`${PORTAL_URL}/website`).catch(() => null))?.ok) break; await new Promise((r) => setTimeout(r, 500)); }
+  await admin(`${REST_URL}/people`, "POST", { email: "mila@fon.test", name: "Mila Test" });
+  await admin(`${AUTH_URL}/admin/users`, "POST", { email: "nobody@fon.test", password, email_confirm: true });
+});
+
+describe("without a sign-in", () => {
+  it("sends every portal page to the sign-in, also in the forms Next.js asks for data in", async () => {
+    const v = new Visitor();
+    expect(await v.go("/")).toMatchObject({ status: 307, to: "/login" });
+    for (const path of ["/budget", "/settings", "/portal", "/show-day", "/settings.rsc", "/settings.txt", "/settings/", "/SETTINGS", "/%73ettings", "/websites", "/login/x"]) {
+      const r = await v.go(path);
+      expect([307, 308, 404], path).toContain(r.status);
+      expect(r.text, path).not.toMatch(/Preview as role/);
+      if (r.status === 307) expect(r.to, path).toMatch(/^\/login/);
+    }
+    expect((await v.go("/budget?a=1")).to).toBe("/login?next=%2Fbudget%3Fa%3D1");
+    for (const headers of [{ RSC: "1" }, { RSC: "1", "Next-Router-Prefetch": "1" }, { "x-middleware-subrequest": "src/proxy:src/proxy:src/proxy:src/proxy:src/proxy" }] as Record<string, string>[]) {
+      expect((await v.go("/budget", { headers })).status, JSON.stringify(headers)).toBe(307);
+    }
+    expect((await v.go("/api/me")).status).toBe(401);
+  });
+  it("keeps the website, shared pages and the offline script open", async () => {
+    for (const path of ["/website", "/website/events", "/shared-page", "/login", "/set-password", "/sw.js"]) expect((await new Visitor().go(path)).status, path).toBe(200);
+  });
+  it("refuses made-up cookies", async () => {
+    const v = new Visitor();
+    v.cookies.set("fon-session", `base64-${Buffer.from(JSON.stringify({ access_token: SERVICE, refresh_token: "x", expires_at: 9999999999, token_type: "bearer", user: { id: randomUUID() } })).toString("base64url")}`);
+    expect((await v.go("/budget")).to).toMatch(/^\/login/);
+  });
+});
+
+describe("signing in", () => {
+  it("sets a first password with a link that works once", async () => {
+    const v = new Visitor(), secret = await link("invite", "mila@fon.test");
+    expect(alert((await v.send("/set-password", { link: secret, password: "short", again: "short" })).text)).toMatch(/12 characters/);
+    expect(alert((await v.send("/set-password", { link: secret, password, again: next })).text)).toMatch(/not the same/);
+    expect(await v.send("/set-password", { link: secret, password, again: password })).toMatchObject({ status: 303, to: "/" });
+    expect((await v.go("/budget")).status).toBe(200);
+    expect(alert((await new Visitor().send("/set-password", { link: secret, password: next, again: next })).text)).toMatch(/used already/);
+  });
+
+  it("signs in, goes to the page that was asked for, and says who is in", async () => {
+    const v = new Visitor();
+    expect(await v.send("/login?next=%2Fbudget", { email: " MILA@fon.test ", password })).toMatchObject({ status: 303, to: "/budget" });
+    expect(v.lastSet.length).toBeGreaterThan(0);
+    for (const line of v.lastSet) expect(line).toMatch(/HttpOnly.*SameSite=lax|SameSite=lax.*HttpOnly/i);
+    expect(v.lastSet.every((x) => /; Secure/i.test(x))).toBe(true);
+    const page = await v.go("/budget");
+    expect(page.status).toBe(200);
+    expect(page.cache).toMatch(/no-store/);
+    expect(JSON.parse((await v.go("/api/me")).text)).toEqual({ name: "Mila Test", title: "", isAdmin: false });
+    expect((await v.go("/login")).to).toBe("/");
+    expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
+  });
+
+  it("says the same for a wrong password and an unknown email", async () => {
+    const v = new Visitor();
+    const wrong = alert((await v.send("/login", { email: "mila@fon.test", password: "wrong" })).text);
+    expect(wrong).toMatch(/not right/);
+    expect(alert((await v.send("/login", { email: "who@fon.test", password: "wrong" })).text)).toBe(wrong);
+    expect((await v.go("/")).to).toBe("/login");
+  });
+
+  it("does not let in an account that nobody added", async () => {
+    const v = new Visitor();
+    expect(alert((await v.send("/login", { email: "nobody@fon.test", password })).text)).toMatch(/do not have access/);
+    expect((await v.go("/")).to).toBe("/login");
+  });
+
+  it("stops guessing after ten tries, but not for everybody else", async () => {
+    const v = new Visitor();
+    for (let i = 0; i < 10; i++) await v.send("/login", { email: "mila@fon.test", password: `wrong ${i}` });
+    expect(alert((await v.send("/login", { email: "mila@fon.test", password })).text)).toMatch(/Too many tries/);
+    expect((await new Visitor().send("/login", { email: "mila@fon.test", password })).status).toBe(303);
+  });
+
+  it("refuses a form sent from another site", async () => {
+    const v = new Visitor();
+    const r = await v.send("/login", { email: "mila@fon.test", password }, "https://evil.example");
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(v.cookies.size).toBe(0);
+  });
+});
+
+describe("leaving", () => {
+  const enter = async (pass: string) => { const v = new Visitor(); expect((await v.send("/login", { email: "mila@fon.test", password: pass })).status).toBe(303); return v; };
+  it("ends the old sign-ins when the password is changed with a new link", async () => {
+    const old = await enter(password);
+    expect((await new Visitor().send("/set-password", { link: await link("recovery", "mila@fon.test"), password: next, again: next })).status).toBe(303);
+    expect((await old.go("/budget")).to).toMatch(/^\/login/);
+    expect(alert((await new Visitor().send("/login", { email: "mila@fon.test", password })).text)).toMatch(/not right/);
+  });
+  it("puts a person out at once when an administrator switches them off", async () => {
+    const v = await enter(next);
+    await admin(`${REST_URL}/people?email=eq.mila@fon.test`, "PATCH", { active: false });
+    expect((await v.go("/budget")).to).toMatch(/^\/login\?why=no-access/);
+    expect((await v.go("/login?why=no-access")).status).toBe(200);
+    await admin(`${REST_URL}/people?email=eq.mila@fon.test`, "PATCH", { active: true });
+    expect((await v.go("/budget")).status).toBe(200);
+  });
+});

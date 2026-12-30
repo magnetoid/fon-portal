@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Copies this folder to a server and runs every check there. Use:
+#   FON_CHECK_HOST=<ssh name> supabase/server/check.sh [db|app|all|serve|stop]
+# "serve" also leaves the portal running with sign-in, on port 3430 of the server itself. "stop" ends that.
+# It touches only its own folder and the Docker project "fon-supabase-test".
+set -euo pipefail
+host="${FON_CHECK_HOST:?Set FON_CHECK_HOST to the ssh name of the server}"
+what="${1:-all}"
+dir=/opt/fon-portal-checks
+cd "$(dirname "$0")/../.."
+ssh -o BatchMode=yes "$host" "mkdir -p $dir"
+rsync -az --delete --exclude .git --exclude node_modules --exclude .next --exclude '.env*' --exclude '*.tsbuildinfo' ./ "$host:$dir/"
+ssh -o BatchMode=yes "$host" bash -s -- "$dir" "$what" <<'REMOTE'
+set -euo pipefail
+cd "$1/supabase/server"; what="$2"
+umask 077
+secrets=/opt/fon-portal-checks.env
+[ -f "$secrets" ] || printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$secrets"
+dc() { docker compose --env-file "$secrets" "$@"; }
+run() { dc run --rm --no-deps -T app sh -c "$1" < /dev/null; }
+stop() { dc --profile tools rm -sf db auth rest gateway portal > /dev/null 2>&1 || true; docker volume rm -f fon-supabase-test_db > /dev/null 2>&1 || true; }
+trap stop EXIT
+[ "$what" != stop ] || exit 0
+b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+body="$(printf '{"alg":"HS256","typ":"JWT"}' | b64).$(printf '{"role":"anon","exp":4102444800}' | b64)"
+export PORTAL_KEY="$body.$(printf %s "$body" | openssl dgst -sha256 -hmac "$(. "$secrets"; printf %s "$JWT_SECRET")" -binary | b64)"
+[ "$what" != serve ] || export PORTAL_PORT=3430
+run 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.lock; }'
+
+database() {
+  stop
+  dc up -d --wait db < /dev/null
+  dc up -d auth < /dev/null
+  # The sign-in service makes the auth tables first. Then our tables go in, as on a real project.
+  for _ in $(seq 60); do dc exec -T db psql -U postgres -Atc "select to_regclass('auth.identities')" < /dev/null | grep -q identities && break; sleep 1; done
+  for file in ../migrations/*.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
+  dc up -d rest gateway < /dev/null
+  run 'npx vitest run --config supabase/tests/vitest.config.mts access'
+}
+login() {
+  dc up -d portal < /dev/null
+  run 'npx vitest run --config supabase/tests/vitest.config.mts login'
+}
+failed=0; pids=(); logs=$(mktemp -d)
+part() { ( set -e; "${@:2}" ) > "$logs/$1" 2>&1 & pids+=("$!:$1"); }
+[ "$what" = app ] || part database database
+if [ "$what" != db ]; then
+  part tests run 'npx vitest run --maxWorkers=3'
+  part build run 'npm run typecheck && npm run build'
+fi
+report() { for p in "${pids[@]}"; do if wait "${p%%:*}"; then echo "ok      ${p#*:}"; else echo "FAILED  ${p#*:}"; failed=1; fi; done; }
+report; shown=("${pids[@]}")
+# Signing in needs both the database and the built portal.
+if [ $failed = 0 ] && [ "$what" != db ] && [ "$what" != app ]; then pids=(); part login login; report; shown+=("${pids[@]}"); fi
+for p in "${shown[@]}"; do echo "--- ${p#*:}"; tail -n 120 "$logs/${p#*:}"; done
+rm -rf "$logs"; [ "$what" != serve ] || trap - EXIT
+exit $failed
+REMOTE

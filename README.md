@@ -28,6 +28,7 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Assistant: rules in `src/data/assistant.ts`, saved by `src/data/assistant-store.ts`. `useWorld` collects what the role may see, `replyTo` answers from it without an AI model, and `confirm` is the only place that writes.
 - AI employees: rules in `src/data/ai.ts`, saved by `src/data/ai-store.ts`. `releaseProblem` is the one check before a version goes into use, and `addTask` the only place where its work becomes a record. No AI model is connected.
 - Reports: every figure is defined once in `src/data/metrics.ts` and read from the records of the modules. Goals, differences and saved reports are in `src/data/reports.ts`, saved by `src/data/reports-store.ts`. `followUp` is the only place where a difference becomes a task. `/command-center` stores nothing.
+- Supabase: staff sign-in, and the tables for people, events and rights. Sign-in is on only where its two settings are set. See `supabase/README.md`.
 - Design notes: `docs/superpowers/specs/`
 
-There is no login. The role switcher only previews what a role sees and protects nothing, so keep real company data out until login exists.
+Sign-in only decides who may open the portal. The role switcher still previews what a role sees and protects nothing, and the screens save in the browser, so keep real company data out until the screens use the rights in the database.

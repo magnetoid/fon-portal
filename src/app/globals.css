@@ -107,3 +107,13 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
   .page-heading { flex-wrap: wrap; }
   .search-button kbd { display: none; }
 }
+
+/* Signing in */
+.sign-in { display: grid; align-content: center; justify-items: center; gap: 18px; width: min(340px, calc(100vw - 40px)); min-height: 100dvh; margin: 0 auto; padding: 32px 0; }
+.sign-in h1 { font-size: 24px; }
+.sign-in form { display: grid; gap: 14px; width: 100%; }
+.sign-in .field input { min-height: 44px; padding: 8px 12px; border: 1px solid #8a8a85; border-radius: 6px; font-size: 16px; }
+.sign-in .button { min-height: 44px; justify-content: center; }
+.sign-in > p { color: var(--ink-soft); font-size: 13px; line-height: 1.5; text-align: center; }
+.account { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px; white-space: nowrap; }
+@media (max-width: 760px) { .account span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
