@@ -4,7 +4,7 @@
 #   invite <email> <name> [admin]    add a person and print a link to set a password, also for a forgotten one
 #   backup                           make a copy now
 #   test-restore                     put the newest copy into an empty database and compare
-#   portal-env                       write the two settings of the portal to /opt/fon-supabase-portal.env
+#   portal-env                       write the settings of the portal to /opt/fon-supabase-portal.env
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
@@ -21,7 +21,7 @@ pass() { # role, seconds
 if [ ! -f "$secrets" ]; then
   # New secrets beside an old database would lock everybody out of it.
   if docker volume inspect fon-supabase_data > /dev/null 2>&1; then echo "The database exists but $secrets is missing. Put it back first." >&2; exit 1; fi
-  printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nPORTAL_URL=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" "${PORTAL_URL:?Set PORTAL_URL the first time}" > "$secrets"
+  printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nPORTAL_URL=%s\nPORTAL_NETWORK=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" "${PORTAL_URL:?Set PORTAL_URL the first time}" "${PORTAL_NETWORK:?Set PORTAL_NETWORK the first time}" > "$secrets"
 fi
 set -a; . "$secrets"; set +a
 
@@ -64,7 +64,7 @@ test-restore)
   live=$(sql -c "$count" < /dev/null); copy=$(in_box psql -qAtU postgres -d postgres -c "$count" < /dev/null)
   echo "$copy"; [ "$live" = "$copy" ] && echo "The copy $(basename "$file") is the same as the live database." || { echo "DIFFERENT. Live:"; echo "$live"; exit 1; };;
 portal-env)
-  printf 'SUPABASE_URL=http://gateway:8000\nSUPABASE_PUBLISHABLE_KEY=%s\n' "$(pass anon 315360000)" > /opt/fon-supabase-portal.env
+  printf 'SUPABASE_URL=http://fon-supabase:8000\nSUPABASE_PUBLISHABLE_KEY=%s\nVISITOR_ADDRESS_HEADER=x-real-ip\n' "$(pass anon 315360000)" > /opt/fon-supabase-portal.env
   echo "Written to /opt/fon-supabase-portal.env";;
 *) sed -n '2,8p' "$0"; exit 1;;
 esac

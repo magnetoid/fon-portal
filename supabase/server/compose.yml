@@ -11,6 +11,7 @@ services:
     cpus: 2
   auth:
     image: public.ecr.aws/supabase/gotrue:v2.198.0
+    networks: { default: { aliases: [fon-auth] } }
     depends_on: { db: { condition: service_healthy } }
     environment:
       GOTRUE_API_HOST: 0.0.0.0
@@ -32,6 +33,7 @@ services:
     mem_limit: 256m
   rest:
     image: public.ecr.aws/supabase/postgrest:v16.5
+    networks: { default: { aliases: [fon-rest] } }
     depends_on: { db: { condition: service_healthy } }
     environment:
       PGRST_DB_URI: "postgres://authenticator:${DB_PASSWORD}@db:5432/postgres"

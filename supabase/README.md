@@ -11,14 +11,14 @@ What sign-in does not do yet: the screens still save in the browser and show the
 
 ## The permanent Supabase
 
-It lives in `/opt/fon-supabase` on the server as the Docker project `fon-supabase`. It has no public address, no ports and no way out to the internet: only containers on the network `fon-supabase` reach it, and the browser never does. On the server:
+It lives in `/opt/fon-supabase` on the server as the Docker project `fon-supabase`. It has no public address and no ports. Only its gateway is also on the network of the portal (`PORTAL_NETWORK` in `/opt/fon-supabase.env`), as `fon-supabase`; the database, sign-in and API services stay on a sealed network. The browser never reaches any of it. On the server:
 
     cd /opt/fon-supabase/server/live
     ./manage.sh up                                  # start, and add new migrations
     ./manage.sh invite name@example.com "Name"      # print a link to set a password; add "admin" for an administrator
     ./manage.sh backup                              # a copy now; one is made every night too
     ./manage.sh test-restore                        # put the newest copy into an empty database and compare
-    ./manage.sh portal-env                          # write the two settings of the portal to a file
+    ./manage.sh portal-env                          # write the settings of the portal to a file
 
 Nothing sends email yet, so give the link to the person yourself. It works once, for one day. The same command makes a new link for a forgotten password.
 
@@ -26,7 +26,7 @@ To send changes there: `rsync -az --exclude tests supabase/ <ssh name>:/opt/fon-
 
 Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-supabase-backups`, for 14 days. **They are on the same disk as the database, so they do not help when the server is lost.** Keep a copy of both somewhere else.
 
-To switch sign-in on for a portal: give its container the two settings and join it to the network `fon-supabase`. The address of the visitor is used to slow down password guessing: it is the last one in `X-Forwarded-For`, or in the header named in `VISITOR_ADDRESS_HEADER`. Use the second where two web servers stand in front of the portal, and let the first one set that header. Remove the two settings to switch sign-in off.
+To switch sign-in on for a portal: give its container the settings from `portal-env`. The address of the visitor is used to slow down password guessing: it is the last one in `X-Forwarded-For`, or in the header named in `VISITOR_ADDRESS_HEADER`. Use the second where two web servers stand in front of the portal, and let the first one set that header. Remove the two settings to switch sign-in off.
 
 ## Run the checks on a server
 
