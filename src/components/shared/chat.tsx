@@ -16,6 +16,10 @@ import { ActivityRows, roomHref, Text, useActivity, When } from "./activity";
 import { usePickList } from "./pick-list";
 import { SharedNote } from "./sample-shared";
 import { TabRow } from "../tab-row";
+import { PickFile } from "../media/parts";
+import { SuggestChange } from "../settings/suggest-change";
+import { FileChip } from "./file-chip";
+import { MailTab } from "./mail";
 
 const TABS = [{ id: "chat", label: "Chat" }, { id: "email", label: "Email" }, { id: "activity", label: "Activity" }];
 
@@ -27,7 +31,7 @@ export function ChatScreen() {
       <h1 className="sr-only">Chat</h1>
       <TabRow className="chat-tabs" label="Chat views">{TABS.map((t) => <Link key={t.id} href={{ pathname: "/chat", query: { tab: t.id } }} aria-current={t.id === tab ? "page" : undefined}>{t.label}</Link>)}</TabRow>
       {tab === "chat" ? <Rooms askedRoom={params.get("room")} threadId={params.get("thread")} /> : tab === "activity" ? <Activity /> : (
-        <section className="panel"><h2>No mailbox is connected</h2><p>Outside email will appear here once Gmail is connected. Until then, automatic messages can be tried in <Link href="/settings?view=emails">Lifecycle emails</Link>.</p></section>
+        <MailTab />
       )}
       <SharedNote>Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
     </div>
@@ -118,10 +122,14 @@ function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => vo
 
 function Messages({ messages, replies, threadHref }: { messages: ChatMessage[]; replies?: (id: string) => number; threadHref?: (id: string) => ReturnType<typeof roomHref> }) {
   const work = useWork();
+  const { rooms } = useShared();
+  const [suggesting, setSuggesting] = useState<ChatMessage | null>(null);
+  const from = rooms.find((r) => r.id === suggesting?.roomId);
   const box = useRef<HTMLOListElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
   if (!messages.length) return <p className="empty messages">No messages yet. Start the conversation below.</p>;
   return (
+    <>
     <ol className="messages" ref={box} tabIndex={0} aria-label="Messages">
       {messages.map((m) => {
         const item = work.find((w) => w.id === m.workId);
@@ -131,17 +139,21 @@ function Messages({ messages, replies, threadHref }: { messages: ChatMessage[]; 
             <b>{personName(m.authorId)}</b> <When at={m.at} />
             {m.text ? <Text text={m.text} /> : null}
             {m.workId ? item ? <Link className="attached" href={{ pathname: "/projects-tasks", query: recordHref(item.id).query }}>{item.type === "project" ? "Project" : "Task"}: {item.title}</Link> : <p className="quiet">The attached work is not available.</p> : null}
+            {m.assetIds?.map((id) => <FileChip key={id} id={id} />)}
             <div className="message-tools">
               {threadHref ? <Link href={threadHref(m.id)} className={count ? "has" : ""}>{count ? `${count} ${count === 1 ? "reply" : "replies"}` : "Reply"}</Link> : null}
               {REACTIONS.map((emoji) => {
                 const people = m.reactions[emoji] ?? [];
                 return <button key={emoji} type="button" className={people.length ? "has" : ""} aria-pressed={people.includes(CURRENT_PERSON_ID)} aria-label={`React ${emoji}`} title={people.map(personName).join(", ")} onClick={() => react(m.id, emoji)}>{emoji}{people.length ? ` ${people.length}` : ""}</button>;
               })}
+              {m.text ? <button type="button" aria-label="Suggest for company knowledge" title="Suggest for company knowledge" onClick={() => setSuggesting(m)}>Suggest</button> : null}
             </div>
           </li>
         );
       })}
     </ol>
+    {suggesting && from ? <SuggestChange text={suggesting.text} scope={from.scope} from={{ kind: "chat", label: `Chat, ${roomName(from)}, ${personName(suggesting.authorId)}`, href: `/chat?room=${encodeURIComponent(from.id)}${suggesting.parentId ? `&thread=${suggesting.parentId}` : ""}` }} onClose={() => setSuggesting(null)} /> : null}
+    </>
   );
 }
 
@@ -152,14 +164,17 @@ function Composer({ room, parentId = null }: { room: Room; parentId?: string | n
   const { episodeId } = useWorkspace();
   const [workId, setWorkId] = useState("");
   const [attaching, setAttaching] = useState(false);
+  const [files, setFiles] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
   const key = parentId ?? room.id;
   const text = drafts[key] ?? "";
   const mention = openMention(text);
   const menu = usePickList("People", mention.people.map((p) => ({ id: p.id, label: p.name })), (id) => saveDraft(key, `${text.slice(0, mention.start)}@${PEOPLE.find((p) => p.id === id)!.name} `));
-  const canSend = !!text.trim() || !!workId;
+  const canSend = !!text.trim() || !!workId || !!files.length;
   function send() {
     if (!canSend) return;
-    sendMessage(room.id, text.trim(), parentId, key, workId || undefined);
+    sendMessage(room.id, text.trim(), parentId, key, workId || undefined, files);
+    setFiles([]);
     setWorkId("");
     setAttaching(false);
   }
@@ -178,11 +193,14 @@ function Composer({ room, parentId = null }: { room: Room; parentId?: string | n
         {menu.list}
       </span>
       {attaching ? <SelectField label="Attach work" value={workId} empty="None" options={items.map((i) => ({ id: i.id, label: i.title }))} onChange={setWorkId} /> : null}
+      {files.length ? <p className="inline-actions wrap">{files.map((id) => <FileChip key={id} id={id} onRemove={() => setFiles(files.filter((x) => x !== id))} />)}</p> : null}
       <div>
+        <button type="button" className="button button-small" onClick={() => setPicking(true)}>Attach file</button>
         <button type="button" className="button button-small" aria-expanded={attaching} onClick={() => { setAttaching(!attaching); setWorkId(""); }}>Attach work</button>
         <small>Enter sends, Shift+Enter starts a new line</small>
         <button className="button button-small button-primary" disabled={!canSend}>Send</button>
       </div>
+      {picking ? <PickFile title="Attach a file" scope={room.scope} saveLabel="Attach" pin={false} onPick={(r) => { if (!files.includes(r.assetId)) setFiles([...files, r.assetId]); }} onClose={() => setPicking(false)} /> : null}
     </form>
   );
 }

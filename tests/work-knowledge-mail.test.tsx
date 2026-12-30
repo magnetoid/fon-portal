@@ -1,0 +1,173 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import "@/components/assistant/panel";
+import { Frame } from "@/components/frame";
+import { KnowledgeView } from "@/components/settings/knowledge-view";
+import { ChatScreen } from "@/components/shared/chat";
+import { WorkspaceProvider } from "@/components/workspace";
+import { resetAssistant } from "@/data/assistant-store";
+import { approve, decline, isWaiting, postpone, suggest, type Suggestion } from "@/data/knowledge-review";
+import { resetSuggestions } from "@/data/knowledge-review-store";
+import { sendProblem, type Mail } from "@/data/mail";
+import { resetMail } from "@/data/mail-store";
+import { resetMedia } from "@/data/media-store";
+import { SAMPLE_SETTINGS, type Settings } from "@/data/settings";
+import { resetSettings, updateSettings } from "@/data/settings-store";
+import type { Shared } from "@/data/shared";
+import { resetShared, saveShared } from "@/data/shared-store";
+import { blocksOf, bringBack, handoffText, keepRevision, type WorkDraft } from "@/data/work-mode";
+import { resetWorkDrafts, writeDraft } from "@/data/work-mode-store";
+import { resetWork } from "@/data/work-store";
+
+let search = "";
+vi.mock("next/navigation", () => ({ usePathname: () => "/chat", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(search) }));
+vi.mock("@/app/login/actions", () => ({ signOut: vi.fn() }));
+beforeEach(() => {
+  search = "";
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T12:00:00Z") });
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+  localStorage.clear();
+  [resetAssistant, resetWork, resetSettings, resetShared, resetMail, resetMedia, resetSuggestions, resetWorkDrafts].forEach((r) => r());
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+const show = (element: React.ReactNode, query = "") => { cleanup(); search = query; return render(<WorkspaceProvider><Frame>{element}</Frame></WorkspaceProvider>); };
+const saved = <T,>(key: string) => JSON.parse(localStorage.getItem(`fon-${key}-v1`)!) as T;
+const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+const press = (at: { getByRole: typeof screen.getByRole }, name: string | RegExp) => userEvent.click(at.getByRole("button", { name }));
+const dialog = async (name: string | RegExp) => within(await screen.findByRole("dialog", { name }));
+const open = async () => { await press(screen, "Assistant"); const p = within(await screen.findByRole("complementary", { name: "Assistant" })); await waitFor(() => expect(document.activeElement).toBe(p.getByLabelText("Ask about this workspace…"))); return p; };
+
+it("opens the last edition's profile, says where it is, and starts a draft from it", async () => {
+  show(<p>Page</p>);
+  const p = await open();
+  await press(p, "Open the last edition’s profile");
+  expect(p.getByText(/profile of Sample Warehouse Night. It is in the Archive/)).toBeTruthy();
+  expect(p.getByRole("link", { name: "Sample Warehouse Night" }).getAttribute("href")).toBe("/archive?episode=s1-sample");
+  await press(p, "Draft a new edition from this");
+  expect(p.getByText("Starts from Sample Warehouse Night, S1/E90.")).toBeTruthy();
+  type(p.getByLabelText("Brief"), "A smaller warehouse");
+  type(p.getByLabelText("New decision"), "One stage");
+  await press(p, "Add");
+  await press(p, "Keep a revision");
+  await press(p, "Preview the page");
+  expect(saved<Shared | null>("shared")?.pages.some((x) => x.title === "New edition") ?? false).toBe(false);
+  await press(p, "Write it");
+  expect(saved<Shared>("shared").pages.find((x) => x.title === "New edition")!.blocks.map((b) => b.text)).toContain("One stage");
+  await press(p, "Hand over");
+  const d = await dialog(/Hand over/);
+  type(d.getByLabelText("Channel or person"), "creative");
+  await userEvent.click(d.getByRole("checkbox", { name: "One stage" }));
+  await press(d, "Post in Chat");
+  const text = saved<Shared>("shared").messages.at(-1)!.text;
+  expect(text).toContain("- One stage");
+  expect(text).not.toContain("A smaller warehouse");
+});
+
+it("asks which event is meant, and says what is due today", async () => {
+  show(<p>Page</p>);
+  const p = await open();
+  const say = (text: string) => { const box = p.getByLabelText("Ask about this workspace…"); type(box, text); fireEvent.keyDown(box, { key: "Enter" }); };
+  say("Open the event profile");
+  expect(p.getByText("Which event do you mean?")).toBeTruthy();
+  say("What's due today?");
+  expect(p.getByText(/due today in all episodes/)).toBeTruthy();
+});
+
+const draft: WorkDraft = { id: "d", title: "T", scope: "company", from: "", at: "", brief: "one", decisions: [], files: [], revisions: [], page: null };
+it("keeps revisions, and never loses the present one", () => {
+  const first = keepRevision(draft, "1") as WorkDraft;
+  expect(keepRevision(first, "2")).toMatch(/Nothing changed/);
+  const back = bringBack({ ...first, brief: "two" }, 1, "3");
+  expect(back.brief).toBe("one");
+  expect(back.revisions.map((r) => r.brief)).toEqual(["one", "two"]);
+  expect(keepRevision({ ...draft, brief: "" }, "1")).toMatch(/Write a brief/);
+  expect(handoffText(draft, { brief: false, decisions: [], files: [] }, "")).toBe("Handoff: T");
+});
+it("does not write over a page somebody changed", () => {
+  const page = { id: "p", title: "T", scope: "company", module: "", blocks: blocksOf(draft), updatedAt: "later" };
+  saveShared("pages", page);
+  const mine = { ...draft, page: { id: "p", at: "before" } };
+  expect(writeDraft(mine, page)).toMatch(/Somebody changed the page/);
+  expect(writeDraft(mine, page, true)).toBe("");
+  expect(saved<Shared>("shared").pages.filter((x) => x.title === "T").length).toBe(2);
+});
+
+it("changes knowledge only after approval, and keeps the old wording", async () => {
+  show(<ChatScreen />, "room=production");
+  const messages = within(screen.getByRole("list", { name: "Messages" }));
+  await userEvent.click(messages.getAllByRole("button", { name: "Suggest for company knowledge" })[0]);
+  const d = await dialog(/Suggest a change/);
+  type(d.getByLabelText("What does it change?"), "k-tone");
+  type(d.getByLabelText("New wording"), "Write short sentences.");
+  await press(d, "Send for review");
+  const tone = () => saved<Settings | null>("settings")?.knowledge.find((k) => k.id === "k-tone") ?? SAMPLE_SETTINGS.knowledge[0];
+  expect(tone().version).toBe(1);
+  show(<KnowledgeView />);
+  const item = within(within(screen.getByRole("region", { name: "Changes to review" })).getByRole("listitem", { name: "Tone of voice" }));
+  expect(item.getByText(/Write short, warm sentences/)).toBeTruthy();
+  expect(item.getByRole("link", { name: /Chat, # production/ })).toBeTruthy();
+  await press(item, "Approve or edit");
+  const form = await dialog(/Approve/);
+  type(form.getByLabelText("Approved wording"), "Write short, clear sentences.");
+  await press(form, "Approve");
+  expect(tone()).toMatchObject({ version: 2, released: { text: "Write short, clear sentences." }, past: [{ version: 1 }] });
+  await press(screen, "Use version 1 of Tone of voice again");
+  expect(tone()).toMatchObject({ version: 3, text: SAMPLE_SETTINGS.knowledge[0].text, released: { version: 2 } });
+});
+it("rejects with a reason, postpones to a later day, and decides once", () => {
+  const act = { by: "x", at: "t" }, records = SAMPLE_SETTINGS.knowledge;
+  const input = { recordId: "", scope: "company", title: "New", text: "Fact", source: { kind: "meeting", label: "Monday", href: "" } };
+  const [s] = suggest(records, [], input, "s", act) as Suggestion[];
+  expect(suggest(records, [s], input, "s2", act)).toMatch(/already suggested/);
+  expect(suggest(records, [], { ...input, source: { ...input.source, label: "" } }, "s", act)).toMatch(/where it comes from/);
+  expect(approve(records, s, s.text, "", act)).toMatch(/owns/);
+  expect(postpone(s, "2026-12-30", "2026-12-30")).toMatch(/after today/);
+  const later = postpone(s, "2027-01-05", "2026-12-30") as Suggestion;
+  expect([isWaiting(later, "2026-12-31"), isWaiting(later, "2027-01-05")]).toEqual([false, true]);
+  expect(decline(s, " ", act)).toMatch(/Write why/);
+  expect(approve(records, decline(s, "Wrong", act) as Suggestion, "x", "me", act)).toMatch(/already decided/);
+});
+
+it("attaches a library file to a message without sending the text by itself", async () => {
+  show(<ChatScreen />, "room=production");
+  const box = screen.getByLabelText("Message # production");
+  type(box, "Look at this");
+  const before = within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").length;
+  await press(screen, "Attach file");
+  const d = await dialog("Attach a file");
+  if (!(d.getByLabelText("Whole library") as HTMLInputElement).checked) await userEvent.click(d.getByLabelText("Whole library"));
+  await userEvent.click(d.getAllByRole("radio")[0]);
+  await press(d, "Attach");
+  expect((box as HTMLTextAreaElement).value).toBe("Look at this");
+  expect(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").length).toBe(before);
+  await press(screen, "Send");
+  expect(saved<Shared>("shared").messages.at(-1)).toMatchObject({ text: "Look at this", assetIds: [expect.any(String)] });
+  expect(screen.getByRole("link", { name: /^File: / })).toBeTruthy();
+});
+
+it("writes an email draft, and only simulates sending", async () => {
+  show(<ChatScreen />, "tab=email");
+  await press(screen, "New email");
+  const d = await dialog("New email");
+  type(d.getByLabelText("To"), "nobody");
+  await press(d, "Save draft");
+  expect(d.getByRole("alert").textContent).toMatch(/not a full email/);
+  type(d.getByLabelText("To"), "venue@example.com");
+  type(d.getByLabelText("Subject"), "Doors");
+  type(d.getByLabelText("Message"), "When do doors open?");
+  await press(d, "Save draft");
+  const item = () => within(screen.getByRole("listitem", { name: "Doors" }));
+  await press(item(), "Check and send");
+  expect(item().getByRole("alert").textContent).toMatch(/No sender address/);
+  updateSettings({ defaults: { ...SAMPLE_SETTINGS.defaults, sender: "hello@example.com" } });
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+  await waitFor(async () => { await press(item(), "Check and send"); expect(ask).toHaveBeenCalled(); });
+  expect(ask.mock.calls[0][0]).toContain("To: venue@example.com");
+  const [m] = saved<Mail[]>("mail");
+  expect(m.sent!.result).toMatch(/Simulated/);
+  expect(sendProblem(m, "hello@example.com")).toMatch(/already sent/);
+  await press(screen, /^Sent \(1\)/);
+  expect(item().queryByRole("button", { name: "Edit" })).toBeNull();
+});

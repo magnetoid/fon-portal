@@ -49,10 +49,10 @@ export const resolveComment = (id: string, done: boolean) => update({ comments: 
 
 /** Drafts are kept per room, and per thread inside a room. */
 export const saveDraft = (key: string, text: string) => update({ drafts: { ...store.get().drafts, [key]: text } });
-export function sendMessage(roomId: string, text: string, parentId: string | null, draftKey: string, workId?: string) {
+export function sendMessage(roomId: string, text: string, parentId: string | null, draftKey: string, workId?: string, assetIds: string[] = []) {
   const { messages, drafts } = store.get();
   const { [draftKey]: _sent, ...rest } = drafts;
-  update({ drafts: rest, messages: [...messages, { id: crypto.randomUUID(), roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}) }] });
+  update({ drafts: rest, messages: [...messages, { id: crypto.randomUUID(), roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}), ...(assetIds.length ? { assetIds } : {}) }] });
 }
 export const react = (id: string, emoji: string) => update({ messages: store.get().messages.map((m) => (m.id === id ? toggleReaction(m, emoji, CURRENT_PERSON_ID) : m)) });
 /** Kept beside the rooms, under a name that no room can have. */

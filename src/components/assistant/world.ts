@@ -7,7 +7,7 @@ import { nextSteps } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
 import { CHOICES, decisionFor } from "@/data/creative";
 import { useCreative } from "@/data/creative-store";
-import { searchItems } from "@/data/dashboard";
+import { searchItems, workspaceHref } from "@/data/dashboard";
 import { usePurchasing } from "@/data/purchases-store";
 import { useAccess, useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -67,6 +67,7 @@ export function useWorld(roleId: string, episodeId: string): World & { named: Na
   ];
   return {
     today, scopes, waiting, work, knowledge, audience: roleId === "full" ? "admin" : "staff",
+    editions: episodes.filter((e) => e.status === "active" || e.archived?.kind === "held").map((e) => ({ id: e.id, name: e.name, code: e.code, city: e.city, date: e.date, ...(e.status === "active" ? { href: workspaceHref(e.id), where: "Workspaces" } : { href: `/archive?episode=${e.id}`, where: "the Archive" }) })),
     screens: searchItems(roleId, episodes, episodeId, ""),
     choices: scopes.filter((x) => may("Episode DNA", x.id, "read")).flatMap((x) => CHOICES.flatMap((step) => { const d = decisionFor(creative, x.id, step.id); return d ? [{ scope: x.id, stepId: step.id, step: step.title, title: d.title, text: d.text }] : []; })),
     ideas: scopes.some((x) => x.id !== "company" && may("Episode DNA", x.id, "edit")),

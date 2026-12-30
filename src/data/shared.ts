@@ -95,7 +95,7 @@ export const commentsFor = (all: PageComment[], personId: string) => {
 /* ---------- Chat ---------- */
 
 export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string };
-export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string };
+export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string; assetIds?: string[] };
 export const REACTIONS = ["👍", "❤️", "✅", "👀"];
 
 export const roomName = (r: Room) => (r.kind === "channel" ? `# ${r.name}` : r.name);

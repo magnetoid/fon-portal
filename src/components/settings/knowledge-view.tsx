@@ -7,7 +7,9 @@ import { formatDate, scopeLabel, type Scope } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { DateField, SelectField, TextField } from "../work/fields";
+import { draftFrom } from "@/data/knowledge-review";
 import { FormModal } from "./form-modal";
+import { KnowledgeReview } from "./knowledge-review";
 
 const newRecord = (): Knowledge => ({ id: crypto.randomUUID(), scope: "company", access: "staff", rights: "internal", owner: "", source: "", reviewBy: null, title: "", text: "", version: 0, released: null, kind: "", from: null, until: null, replaces: "" });
 
@@ -27,6 +29,7 @@ export function KnowledgeView() {
   }
   return (
     <>
+      <KnowledgeReview />
       <section className="panel">
         <header>
           <div><h2>Company knowledge</h2><p>The facts that staff, the assistant and visitors may be given. Do not enter confidential information.</p></div>
@@ -40,7 +43,7 @@ export function KnowledgeView() {
             const doubt = other ? `“${other.title}” from ${other.owner} says something else. Visitors get neither, and a person answers.` : k.released && !inForce(knowledge, k, today) ? (k.from && k.from > today ? `Used from ${formatDate(k.from, today)}.` : k.until && k.until < today ? "Its last day has passed. It is no longer used." : "Replaced by a newer record. It is no longer used.") : k.reviewBy && today && k.reviewBy < today ? `Should have been checked by ${formatDate(k.reviewBy, today)}.` : "";
             return (
               <li key={k.id}>
-                <div><b>{k.title}</b><small>{k.kind ? `${k.kind} · ` : ""}{scopeLabel(scopes, k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small>{doubt ? <small className="loss">{doubt}</small> : null}{k.past?.length ? <details><summary>Earlier versions</summary>{k.past.toReversed().map((r) => <p key={r.version}>Version {r.version}: {r.text}</p>)}</details> : null}</div>
+                <div><b>{k.title}</b><small>{k.kind ? `${k.kind} · ` : ""}{scopeLabel(scopes, k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small>{doubt ? <small className="loss">{doubt}</small> : null}{k.past?.length ? <details><summary>Earlier versions</summary>{k.past.toReversed().map((r) => <p key={r.version}>Version {r.version}: {r.text} <button type="button" className="text-button" aria-label={`Use version ${r.version} of ${k.title} again`} onClick={() => { if (!draft || window.confirm("This replaces the draft that is not released yet. Go on?")) saveRecord("knowledge", draftFrom(k, r.version)); }}>Use again</button></p>)}</details> : null}</div>
                 <span className="badge">{isPublic(k) ? "Public" : k.released ? "Staff only" : "Draft"}</span>
                 {draft ? <button type="button" className="button button-small" aria-label={`Release ${k.title}`} onClick={() => saveRecord("knowledge", releaseRecord(k))}>Release</button> : null}
                 <button type="button" className="button button-small" aria-label={`Edit ${k.title}`} onClick={() => setEditing(k)}>Edit</button>

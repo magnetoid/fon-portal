@@ -903,3 +903,43 @@ button.run-item:hover { border-color: currentColor; }
   .table-scroll .sales-table { min-width: 1080px; }
   .table-scroll .annex-table { min-width: 0; }
 }
+
+/* Feedback */
+.feedback-picture { display: block; max-width: 100%; max-height: 340px; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; }
+.feedback-text { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-context { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.feedback-context dl { margin: 10px 0; }
+.feedback-context dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 3px 0; }
+.feedback-context dt { color: var(--ink-soft); }
+.feedback-context dd { margin: 0; }
+.feedback-context h4 { margin: 14px 0 4px; }
+.feedback-context ul { margin: 0; padding-left: 18px; }
+.feedback-context code { white-space: pre-wrap; font-size: 11.5px; }
+
+/* Work mode of the assistant */
+.assistant-panel > .view-tabs { flex: none; margin: -6px 0 0; }
+.work-draft { display: grid; align-content: start; justify-items: stretch; gap: 13px; }
+.work-draft > .text-button { justify-self: start; }
+.work-draft h3 { margin-bottom: 7px; font-size: 13px; }
+.add-decision { display: flex; gap: 8px; margin-top: 7px; }
+.add-decision input { flex: 1; min-width: 0; min-height: 34px; }
+.work-draft .proposal { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
+.line-in, .line-out { padding: 5px 8px; border-left: 3px solid #2e7d32; background: #eef7ef; line-height: 1.4; overflow-wrap: anywhere; }
+.line-out { border-color: #c62828; background: #fdf0ef; text-decoration: line-through; }
+.messages .attached + .attached { margin-left: 6px; }
+
+/* Janus, the assistant on a whole page */
+.chat.janus { grid-template-columns: 220px minmax(0, 1fr) 250px; }
+.janus > nav > .button { display: inline-flex; }
+.janus-talk { position: relative; flex: 1; min-height: 0; padding: 16px 18px; overflow-y: auto; }
+.janus .ask-box { width: auto; margin: 0 14px 14px; }
+.janus .ask-box:focus-within { border-color: #77727c; }
+.janus .assistant-lines > li { max-width: min(94%, 680px); }
+.janus > aside { padding: 16px; border-left: 1px solid var(--line); overflow-y: auto; font-size: 12.5px; line-height: 1.45; }
+.page .janus > aside h2 { margin-bottom: 7px; font-size: 14px; }
+.janus dl { margin: 14px 0; }
+.janus dl > div { margin-bottom: 11px; }
+.janus dt { font-weight: 700; }
+.janus dd { margin: 2px 0 0; color: var(--ink-soft); }
+@media (max-width: 1100px) { .chat.janus { grid-template-columns: 200px minmax(0, 1fr); } .janus > aside { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); max-height: 180px; } }
+@media (max-width: 760px) { .chat.janus { grid-template-columns: minmax(0, 1fr); } .janus-talk { max-height: 60vh; } }

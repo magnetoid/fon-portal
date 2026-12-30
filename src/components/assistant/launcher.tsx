@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { lazy, Suspense, useRef } from "react";
 import { isStaff } from "@/data/dashboard";
 import { Icon } from "../icon";
@@ -11,7 +12,9 @@ const Panel = lazy(() => import("./panel"));
 export function Assistant() {
   const { roleId, assistantOpen: open, setAssistantOpen: setOpen } = useWorkspace();
   const button = useRef<HTMLButtonElement>(null);
-  if (!isStaff(roleId)) return null;
+  // The Janus page is the same conversation on a whole page.
+  const whole = usePathname() === "/janus";
+  if (!isStaff(roleId) || whole) return null;
   return (
     <>
       {open ? <Suspense fallback={null}><Panel onClose={() => { setOpen(false); button.current?.focus(); }} /></Suspense> : null}

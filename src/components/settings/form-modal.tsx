@@ -14,6 +14,8 @@ export function FormModal<T extends object>({ title, initial, saveLabel = "Save"
   const changed = JSON.stringify(record) !== JSON.stringify(initial);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // A form that opened this one must not be sent with it.
+    event.stopPropagation();
     const problem = onSave(record);
     if (problem) setError(problem);
     else { event.currentTarget.closest("dialog")?.close(); toast("Saved"); }

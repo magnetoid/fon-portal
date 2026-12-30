@@ -34,7 +34,7 @@ function Offer({ p, id, world }: { p: Proposal; id: string; world: World }) {
 }
 
 const STATE = { answer: null, draft: ["Draft", "in-progress"], waiting: ["Waiting for you", "review"], failed: ["Not done", "blocked"] } as const;
-export function TurnView({ t, id, world, onAgain }: { t: Turn; id: string; world: World; onAgain: (t: Turn) => void }) {
+export function TurnView({ t, id, world, onAgain, onWork }: { t: Turn; id: string; world: World; onAgain: (t: Turn) => void; onWork?: (from: string) => void }) {
   const { reply: r, place } = t;
   const gone = sourceGone(r, world.knowledge, world.audience);
   const state = r.proposal && r.proposal.state !== "waiting" && r.state === "waiting" ? null : STATE[r.state];
@@ -49,6 +49,7 @@ export function TurnView({ t, id, world, onAgain }: { t: Turn; id: string; world
             <p>{r.text}</p>
             {t.files.length ? <p className="quiet">I cannot read files yet. They stay with your message.</p> : null}
             {r.points.length ? <ul>{r.points.map((x, i) => <li key={i}>{x.href ? <Link href={x.href}><b>{x.text}</b></Link> : <span>{x.text}</span>}{x.note ? <small>{x.note}</small> : null}</li>)}</ul> : null}
+            {r.edition && onWork ? <button type="button" className="button button-small" onClick={() => onWork(r.edition!.name)}>Draft a new edition from this</button> : null}
             {r.more ? <p className="quiet">And {r.more} more. Choose “Detailed” to see them, or open <Link href="/my-work">My Work</Link>.</p> : null}
             {r.sources.length ? <p className="quiet">From: {r.sources.map((s) => `${s.title}, version ${s.version}${s.draft ? " (draft)" : ""}, ${s.from}`).join("; ")}</p> : null}
             {r.proposal ? <Offer key={`${r.proposal.id} ${r.proposal.state}`} p={r.proposal} id={id} world={world} /> : null}

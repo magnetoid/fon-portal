@@ -24,7 +24,7 @@ export type Proposal = Base & (
   | { kind: "change"; itemId: string; field: "status" | "due" | "ownerId"; from: string; to: string }
   | { kind: "page"; blocks: Block[] }
   | { kind: "idea"; stepId: StepId; text: string });
-export type Reply = { state: "answer" | "draft" | "waiting" | "failed"; text: string; points: Point[]; more: number; sources: Source[]; proposal: Proposal | null };
+export type Reply = { state: "answer" | "draft" | "waiting" | "failed"; text: string; points: Point[]; more: number; sources: Source[]; proposal: Proposal | null; /** The event this answer opened, in words. Work mode can start from it. */ edition?: { id: Scope; name: string } };
 export type Turn = { id: string; at: string; text: string; tool: Tool; model: string; place: Place; files: (Ref & { name: string })[]; reply: Reply };
 export type Assistant = { threads: Record<string, Turn[]>; drafts: Record<string, string> };
 
@@ -34,8 +34,10 @@ export type Waiting = { id: string; text: string; title: string; name: string; a
 export type World = {
   today: string; scopes: ScopeOption[]; waiting: Waiting[]; work: WorkItem[]; knowledge: Knowledge[]; audience: Audience;
   screens: { title: string; note: string; href: string }[]; choices: { scope: Scope; stepId: StepId; step: string; title: string; text: string }[]; ideas: boolean;
+  /** Events with a profile to open. */ editions?: Edition[];
   /** The report figures of the chosen episode. Missing where no episode is chosen. */ figures?: Figure[];
 };
+export type Edition = { id: Scope; name: string; code: string; city: string; date: string | null; href: string; where: string };
 export type Figure = { name: string; report: string; value: string; known: boolean; note: string; href: string };
 
 /* ---------- Reading a request ---------- */
@@ -211,6 +213,27 @@ function figureReply(w: World, text: string, place: Place, size: number): Reply 
   return say("answer", `${count(list.length, "figure", "figures")}${byReport.length ? ` of ${byReport[0].report}` : ""} for ${where(w, place.scope)}.${gaps ? ` ${gaps} of them ${gaps === 1 ? "has" : "have"} no value yet.` : ""} Open one to see its records.`, short(points, size));
 }
 
+const EDITION = /\b(?:last|previous|latest)\s+(?:edition|episode|event)\b/i;
+/** The profile of one event and where it is kept. When more than one fits, it asks. */
+function editionReply(w: World, text: string, place: Place): Reply | null {
+  const all = w.editions ?? [], low = text.toLowerCase();
+  const named = all.filter((e) => low.includes(e.name.toLowerCase()) || low.includes(e.code.toLowerCase()));
+  const last = EDITION.test(text);
+  if (!(last && (FIND.test(text) || /\bprofile\b/i.test(text))) && !(/\bprofile\b/i.test(text) && (named.length || /\b(?:edition|episode|event)\b/i.test(text)))) return null;
+  const chosen = all.find((e) => e.id === place.scope);
+  const before = last ? all.filter((e) => e.date && e.date < (chosen?.date ?? w.today) && e.id !== chosen?.id).toSorted((a, b) => b.date!.localeCompare(a.date!)) : [];
+  const fit = named.length ? named : last ? before.filter((e) => e.date === before[0].date) : chosen ? [chosen] : [];
+  const point = (e: Edition): Point => ({ text: e.name, href: e.href, note: [e.code, e.date ? formatDate(e.date, w.today) : "Date to confirm", e.city || "City to confirm", e.where].join(" · ") });
+  if (fit.length === 1) return say("answer", `This is the profile of ${fit[0].name}. It is in ${fit[0].where}.`, { points: [point(fit[0])], edition: { id: fit[0].id, name: `${fit[0].name}, ${fit[0].code}` } });
+  if (!all.length) return say("answer", "I see no events that your role may open.");
+  return say("answer", last && !named.length && !fit.length ? "No earlier event has a date, so I cannot tell which was last. Which one do you mean?" : "Which event do you mean?", { points: (fit.length ? fit : all).map(point) });
+}
+function todayReply(w: World, place: Place, size: number): Reply {
+  const list = [...w.waiting.filter((x) => here(x.scope, place) && x.due === w.today).map((x) => ({ text: x.text, note: `${x.title} · ${x.who ? `waits for ${x.who}` : personName(x.ownerId)}`, href: x.href, id: x.id })), ...w.work.filter((x) => here(x.scope, place) && x.status !== "done" && x.due === w.today).map((x) => ({ text: x.title, note: `${statusLabel(x.status)} · ${personName(x.ownerId)}`, href: `/projects-tasks?record=${x.id}`, id: `work ${x.id}` }))].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+  const late = w.waiting.filter((x) => here(x.scope, place) && !!x.due && x.due < w.today).length;
+  return say("answer", `${list.length ? `${count(list.length, "thing is", "things are")} due today` : "Nothing is due today"} in ${where(w, place.scope)}.${late ? ` ${count(late, "thing is", "things are")} overdue. Ask “What is overdue?” to see ${late === 1 ? "it" : "them"}.` : ""}`, short(list.map(({ id: _id, ...p }) => p), size));
+}
+
 /** `me` is the person who asks. The same question in the same world always gets the same answer. */
 export function replyTo(w: World, input: { id: string; text: string; tool: Tool; model: string; place: Place; me: string }): Reply {
   const { place, tool, id, me } = input;
@@ -231,6 +254,9 @@ export function replyTo(w: World, input: { id: string; text: string; tool: Tool;
     const points = [...list.filter((x) => (place.record && x.records.includes(place.record)) || fits(words, x)).map((x) => ({ text: x.text, note: x.title, href: x.href })), ...screensFor(w, text)];
     return say("answer", "I cannot do that. A person does it on the page of the record, where the checks are. Nothing was sent or changed.", short(points, Math.min(size, 4)));
   }
+  const edition = editionReply(w, text, place);
+  if (edition) return edition;
+  if (/\bdue today\b/i.test(text)) return todayReply(w, place, size);
   if (/\bfigures?\b/i.test(text)) return figureReply(w, text, place, size);
   if (HOW.test(text)) { const r = workflow(text, size); if (r) return r; }
   if (FIND.test(text)) { const points = screensFor(w, text); if (points.length) return say("answer", "You find it here.", short(points, Math.min(size, 4))); }
