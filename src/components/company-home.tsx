@@ -2,19 +2,34 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { directoryTiles, homeEpisodes, workspaceTiles, type Tile } from "@/data/dashboard";
+import { directoryTiles, homeEpisodes, workspaceTiles, type LastOpened, type Tile } from "@/data/dashboard";
 import type { Episode } from "@/data/setup";
-import { useSetup } from "@/data/setup-store";
-import { formatDate } from "@/data/work";
-import { useToday } from "@/data/work-store";
+import { useLastOpened } from "@/data/last-opened-store";
+import { useScopes, useSetup } from "@/data/setup-store";
+import { useShared } from "@/data/shared-store";
+import { formatDate, scopeLabel } from "@/data/work";
+import { useToday, useWork } from "@/data/work-store";
 import { Logo } from "./logo";
 import { useWorkspace } from "./workspace";
 
+/** The last record as a tile. Nothing when it was deleted or its episode was archived. */
+function useLast(): LastOpened {
+  const { episodeId, record } = useLastOpened();
+  const { pages } = useShared();
+  const work = useWork();
+  const scopes = useScopes();
+  const found = record && (record.kind === "page" ? pages : work).find((x) => x.id === record.id);
+  if (!found || !scopes.some((x) => x.id === found.scope)) return { episodeId, record: null };
+  const href = record.kind === "page" ? `/pages?page=${encodeURIComponent(found.id)}` : `/projects-tasks?record=${encodeURIComponent(found.id)}`;
+  return { episodeId, record: { title: found.title || "Untitled page", scopeName: scopeLabel(scopes, found.scope), href } };
+}
+
 function Tiles({ tiles }: { tiles: Tile[] }) {
+  const { setEpisodeId } = useWorkspace();
   return (
     <div className="tiles">
       {tiles.map((tile) => (
-        <Link key={tile.title} href={tile.href} className="tile">
+        <Link key={tile.title} href={tile.href} className="tile" onClick={() => tile.episodeId && setEpisodeId(tile.episodeId)}>
           <span>
             <b>{tile.title}</b>{" "}
             <small>{tile.note}</small>
@@ -57,6 +72,7 @@ export function CompanyHome() {
   const { episodeId, roleId } = useWorkspace();
   const { episodes } = useSetup();
   const today = useToday();
+  const last = useLast();
   const { dated, undated } = homeEpisodes(episodes, today);
   return (
     <>
@@ -89,7 +105,7 @@ export function CompanyHome() {
           <Link href="/profile" className="button button-small">Resume welcome &amp; profile</Link>
         </header>
         <p>Set up your local profile when you’re ready. You can return to it any time.</p>
-        <Tiles tiles={workspaceTiles(episodes, episodeId)} />
+        <Tiles tiles={workspaceTiles(episodes, episodeId, last)} />
       </section>
 
       <section className="block" aria-labelledby="episodes-title">

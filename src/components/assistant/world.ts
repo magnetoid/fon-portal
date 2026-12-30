@@ -5,7 +5,7 @@ import { offerGap } from "@/data/artists";
 import type { Place, Waiting, World } from "@/data/assistant";
 import { nextSteps } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
-import { decisionFor, STEPS } from "@/data/creative";
+import { CHOICES, decisionFor } from "@/data/creative";
 import { useCreative } from "@/data/creative-store";
 import { searchItems } from "@/data/dashboard";
 import { usePurchasing } from "@/data/purchases-store";
@@ -68,7 +68,7 @@ export function useWorld(roleId: string, episodeId: string): World & { named: Na
   return {
     today, scopes, waiting, work, knowledge, audience: roleId === "full" ? "admin" : "staff",
     screens: searchItems(roleId, episodes, episodeId, ""),
-    choices: scopes.filter((x) => may("Episode DNA", x.id, "read")).flatMap((x) => STEPS.flatMap((step) => { const d = decisionFor(creative, x.id, step.id); return d ? [{ scope: x.id, stepId: step.id, step: step.title, title: d.title, text: d.text }] : []; })),
+    choices: scopes.filter((x) => may("Episode DNA", x.id, "read")).flatMap((x) => CHOICES.flatMap((step) => { const d = decisionFor(creative, x.id, step.id); return d ? [{ scope: x.id, stepId: step.id, step: step.title, title: d.title, text: d.text }] : []; })),
     ideas: scopes.some((x) => x.id !== "company" && may("Episode DNA", x.id, "edit")),
     named: [...bookings.map((b) => ({ id: b.id, name: b.artist, scope: b.scope })), ...cases.map((c) => ({ id: c.id, name: `${c.party}, ${c.code}`, scope: c.scope })), ...purchases.map((p) => ({ id: p.id, name: p.title, scope: p.scope })), ...work.map((x) => ({ id: x.id, name: x.title, scope: x.scope }))],
   };

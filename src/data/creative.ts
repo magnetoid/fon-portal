@@ -11,23 +11,39 @@ import type { Block, Page } from "./shared";
 import { FIGMA_TEMPLATES } from "./setup";
 import { createItem, formatDate, safeLink, type Scope, type WorkItem } from "./work";
 
-/** The order of the creative work. Every step ends with a choice. */
-export const STEPS = [
+/** What gets chosen for an episode. Saved ideas and decisions use these ids. */
+export const CHOICES = [
   { id: "name", title: "Name", hint: "What the episode is called while we work on it" }, { id: "story", title: "Story", hint: "What happens and why people come" },
   { id: "place", title: "Physical setting", hint: "How the place looks and feels" }, { id: "look", title: "Illustrated look", hint: "The visual direction everything follows" },
+  { id: "mix", title: "Kept pieces", hint: "What we keep from the options and put together" },
   { id: "world", title: "World and cast", hint: "Characters, objects and their roles" }, { id: "guide", title: "Opening guide pages", hint: "The first words and pictures of the guide" },
   { id: "layout", title: "Master layout", hint: "The poster that proves the look works" }, { id: "stories", title: "Stories", hint: "How the campaign works in vertical frames" },
   { id: "hero", title: "Hero announcement", hint: "The first post" }, { id: "artist", title: "Artist reveal", hint: "One card for each artist" },
   { id: "motion", title: "Motion", hint: "How things move" }, { id: "kit", title: "Component kit", hint: "Signs, labels, borders and other parts" },
 ] as const;
-export type StepId = (typeof STEPS)[number]["id"];
-export const stepTitle = (id: string) => STEPS.find((x) => x.id === id)?.title ?? "Step";
+export type StepId = (typeof CHOICES)[number]["id"];
+/** A part of a step: something to choose, or something the records of the portal already show. */
+export type PartId = StepId | "outputs" | "brief" | "return" | "release";
+/** The order of the creative work, the same as in the prototype. */
+export const STEPS: { title: string; parts: PartId[] }[] = [
+  { title: "Choose what to make", parts: ["outputs"] }, { title: "Find the episode name", parts: ["name"] },
+  { title: "Build the written formula", parts: ["story", "place"] }, { title: "Compare illustrated options", parts: ["look"] },
+  { title: "Combine the kept pieces", parts: ["mix"] }, { title: "Write the opening guide pages", parts: ["guide"] },
+  { title: "Develop the world and cast", parts: ["world"] }, { title: "Prove the master layout", parts: ["layout"] },
+  { title: "Adapt the campaign for stories", parts: ["stories"] }, { title: "Develop the hero announcement", parts: ["hero"] },
+  { title: "Design the artist reveal", parts: ["artist"] }, { title: "Choose motion behaviours", parts: ["motion"] },
+  { title: "Prepare the component kit", parts: ["kit"] }, { title: "Prepare an editable Figma brief", parts: ["brief"] },
+  { title: "Review the illustrator’s return", parts: ["return"] }, { title: "Release the guide and assets", parts: ["release"] },
+];
+export const choiceOf = (id: string) => CHOICES.find((x) => x.id === id);
+export const stepOf = (id: string) => STEPS.find((x) => x.parts.includes(id as PartId)) ?? STEPS[0];
+export const stepTitle = (id: string) => choiceOf(id)?.title ?? stepOf(id).title;
 export const LEVELS = [{ id: "brand", label: "Brand rule" }, { id: "season", label: "Season material" }, { id: "episode", label: "Choice for this episode" }, { id: "fact", label: "Confirmed fact of the event" }] as const;
 export type Level = (typeof LEVELS)[number]["id"];
 export type Idea = { id: string; scope: Scope; stepId: StepId; title: string; text: string; link: string; assetId: string } & Act;
 /** The words are copied, so a later edit of the idea does not change what was accepted. */
 export type Decision = { scope: Scope; stepId: StepId; n: number; ideaId: string; title: string; text: string; level: Level; reason: string } & Act;
-export type Remark = { id: string; scope: Scope; stepId: StepId; text: string } & Act;
+export type Remark = { id: string; scope: Scope; stepId: PartId; text: string } & Act;
 export type Question = { id: string; scope: Scope; text: string; ownerId: string; due: string | null; answer: null | ({ text: string } & Act) } & Act;
 export type Output = { id: string; scope: Scope; title: string; templateId: string; quantity: number; channel: string; size: string; format: string; follows: StepId[] };
 /** Shares its id with the task. `basis` says which decisions the work was made for. */
@@ -47,7 +63,25 @@ const FULL_LINK = "Paste a full link that starts with https://";
 export const ideasFor = (s: Creative, scope: Scope, stepId: string) => s.ideas.filter((x) => x.scope === scope && x.stepId === stepId);
 export const decisionFor = (s: Creative, scope: Scope, stepId: string) => s.decisions.findLast((x) => x.scope === scope && x.stepId === stepId);
 export const workingName = (s: Creative, scope: Scope) => decisionFor(s, scope, "name")?.title ?? "";
-export const nextStep = (s: Creative, scope: Scope) => STEPS.find((x) => !decisionFor(s, scope, x.id))?.id ?? "";
+/** How far the pieces and guides of an episode are. */
+export function progressOf(s: Creative, scope: Scope) {
+  const pieces = s.pieces.filter((p) => p.scope === scope);
+  return {
+    needed: s.outputs.filter((o) => o.scope === scope).reduce((n, o) => n + o.quantity, 0),
+    designs: pieces.filter((p) => p.design).length, results: pieces.filter((p) => p.result).length, issued: s.guides.filter((g) => g.scope === scope).length,
+  };
+}
+export function partDone(s: Creative, scope: Scope, id: PartId): boolean {
+  const n = progressOf(s, scope);
+  if (id === "outputs") return n.needed > 0;
+  if (id === "brief") return n.needed > 0 && n.designs >= n.needed;
+  if (id === "return") return n.needed > 0 && n.results >= n.needed;
+  if (id === "release") return n.issued > 0;
+  return !!decisionFor(s, scope, id);
+}
+/** The first part of a step that is still open, or its first part. */
+export const openPart = (s: Creative, scope: Scope, parts: PartId[]) => parts.find((id) => !partDone(s, scope, id)) ?? parts[0];
+export const nextStep = (s: Creative, scope: Scope): PartId => openPart(s, scope, STEPS.flatMap((x) => x.parts));
 export function saveIdea(s: Creative, input: Omit<Idea, keyof Act>, act: Act): R {
   if (!input.title.trim()) return "Enter a title.";
   const link = input.link.trim() ? safeLink(input.link) : "";
@@ -63,7 +97,7 @@ export function choose(s: Creative, ideaId: string, level: Level, reason: string
   if (last && !reason.trim()) return "Say why the choice changes. Finished work will be checked against it.";
   return { ...s, decisions: [...s.decisions, { scope: x.scope, stepId: x.stepId, n: (last?.n ?? 0) + 1, ideaId: x.id, title: x.title, text: x.text, level, reason: reason.trim(), ...act }] };
 }
-export function addRemark(s: Creative, scope: Scope, stepId: StepId, text: string, act: Act): R {
+export function addRemark(s: Creative, scope: Scope, stepId: PartId, text: string, act: Act): R {
   return text.trim() ? { ...s, remarks: [...s.remarks, { id: `r${nextNumber(s.remarks)}`, scope, stepId, text: text.trim(), ...act }] } : "Write something first.";
 }
 export function ask(s: Creative, input: Pick<Question, "scope" | "text" | "ownerId" | "due">, act: Act): R {

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { rememberEpisode } from "@/data/last-opened-store";
 
 type Workspace = {
   episodeId: string;
@@ -16,7 +17,8 @@ const WorkspaceContext = createContext<Workspace | null>(null);
 
 /** Holds the episode and role picked in the top bar. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [episodeId, setEpisodeId] = useState("all");
+  const [episodeId, pickEpisode] = useState("all");
+  const setEpisodeId = (id: string) => { pickEpisode(id); rememberEpisode(id); };
   const [roleId, setRoleId] = useState("full");
   const [guestId, setGuestId] = useState("");
   return <WorkspaceContext value={{ episodeId, setEpisodeId, roleId, setRoleId, guestId, setGuestId }}>{children}</WorkspaceContext>;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { answer, ask, decisionFor, LEVELS, outdated, STEPS, stepTitle, type Question } from "@/data/creative";
+import { answer, ask, CHOICES, decisionFor, LEVELS, outdated, stepTitle, type Question } from "@/data/creative";
 import { changeCreative } from "@/data/creative-store";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
@@ -17,7 +17,7 @@ export function DirectionScreen() {
   const { s, scope, work } = d;
   const [asking, setAsking] = useState(false);
   const [answering, setAnswering] = useState<Question | null>(null);
-  const now = STEPS.flatMap((x) => decisionFor(s, scope, x.id) ?? []);
+  const now = CHOICES.flatMap((x) => decisionFor(s, scope, x.id) ?? []);
   const history = s.decisions.filter((x) => x.scope === scope).toReversed();
   const questions = s.questions.filter((x) => x.scope === scope).sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
   const flagged = s.pieces.filter((p) => p.scope === scope && outdated(s, p).length);

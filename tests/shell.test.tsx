@@ -29,6 +29,13 @@ it("shows the picked episode on the dashboard", async () => {
   expect(screen.getByRole("link", { name: /Last episode Club Takeover/ })).toBeTruthy();
 });
 
+it("comes back to the last episode after All operations", async () => {
+  await userEvent.selectOptions(screen.getByLabelText("Episode"), "Club Takeover");
+  await userEvent.selectOptions(screen.getByLabelText("Episode"), "All operations");
+  await userEvent.click(screen.getByRole("link", { name: /Last episode Club Takeover/ }));
+  expect((screen.getByLabelText("Episode") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Club Takeover");
+});
+
 it("keeps people outside away from staff pages, and has a way back", async () => {
   await userEvent.selectOptions(screen.getByLabelText("Preview as role"), "Vendor");
   expect(push).toHaveBeenCalledWith("/portal");

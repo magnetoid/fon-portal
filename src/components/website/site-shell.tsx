@@ -30,6 +30,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <button type="button" className="site-menu-button" aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}>Menu</button>
         <nav id="site-menu" aria-label="Main" data-open={open}>{links}</nav>
         <Link className="site-button" href="/website/events">Explore events</Link>
+        <Link className="site-button yellow" href="/website/relive">Relive</Link>
       </header>
       <main id="content" tabIndex={-1}>{children}</main>
       <footer className="site-foot"><Logo large /><p>{site?.text}</p><nav aria-label="Footer">{links}<Link href="/website/jobs" aria-current={path.startsWith("/website/jobs") ? "page" : undefined}>Jobs</Link>{[["/website/news", "News"], ["/website/cookies", "Cookies"]].map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}</nav></footer>

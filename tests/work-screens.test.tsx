@@ -33,6 +33,20 @@ describe("My Work", () => {
     expect(screen.queryByText("Approve the artist announcement")).toBeNull();
     expect(details.getByText(/Select an assignment/)).toBeTruthy();
   });
+  it("puts the task list before what waits in other modules, and counts that", () => {
+    show(<MyWork />);
+    const list = screen.getByRole("region", { name: "Waiting on me" });
+    const others = screen.getByRole("region", { name: "Also waiting" });
+    expect(list.compareDocumentPosition(others) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const link = screen.getByRole("link", { name: /in other parts of the portal/ });
+    expect(link.getAttribute("href")).toBe(`#${others.id}`);
+    expect(link.textContent).toMatch(new RegExp(`^${within(others).getAllByRole("listitem").length} `));
+  });
+  it("remembers the opened task for Company Home", () => {
+    search = "record=identity-1";
+    show(<WorkRecord />);
+    expect(JSON.parse(localStorage.getItem("fon-last-v1")!).record).toEqual({ kind: "work", id: "identity-1" });
+  });
   it("follows the episode picker", async () => {
     show(<MyWork />);
     await userEvent.selectOptions(screen.getByLabelText("Episode"), "Lis Be Freaks");

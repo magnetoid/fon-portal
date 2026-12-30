@@ -69,6 +69,15 @@ export function MyWork() {
     { title: "Ready to start", tasks: queue.ready },
     ...(showCompleted ? [{ title: "Completed", tasks: queue.completed }] : []),
   ];
+  // Steps that other modules work out from their own records. The task list stays first.
+  const has = (...words: string[]) => words.join(" ").toLowerCase().includes(query.trim().toLowerCase());
+  const named = <T extends { text: string; title: string }>(steps: T[]) => steps.filter((s) => has(s.text, s.title));
+  const other = {
+    cases: stepsFor(cases, episodeId, ownerId).filter((s) => has(s.text, s.party)), hiring: named(hiring), artists: artists.filter((s) => has(s.text, s.artist)),
+    production: named(production), purchases: named(purchases), finance: named(finance), creative: named(creative), marketing: named(marketing), merch: named(merch),
+    portal: named(portal), website: named(website), commercial: named(commercial), reports: named(reports), ai: named(ai),
+  };
+  const waiting = Object.values(other).reduce((n, steps) => n + steps.length, 0);
   // Work that leaves the list, for example after a new owner is set, also leaves the pane.
   const selected = groups.flatMap((g) => g.tasks).find((t) => t.id === selectedId);
 
@@ -84,20 +93,7 @@ export function MyWork() {
         <label className="field field-wide"><span>Search</span><input type="search" placeholder="Find an assignment…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
       </div>
-      <CaseSteps steps={stepsFor(cases, episodeId, ownerId).filter((s) => `${s.text} ${s.party}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <HiringSteps steps={hiring.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <ArtistSteps steps={artists.filter((s) => `${s.text} ${s.artist}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <ProductionSteps steps={production.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <PurchaseSteps steps={purchases.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <FinanceSteps steps={finance.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <CreativeSteps steps={creative.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <MarketingSteps steps={marketing.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <MerchSteps steps={merch.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <PortalSteps steps={portal.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <WebsiteSteps steps={website.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <CommercialSteps steps={commercial.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <ReportSteps steps={reports.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
-      <AiSteps steps={ai.filter((s) => `${s.text} ${s.title}`.toLowerCase().includes(query.trim().toLowerCase()))} />
+      {waiting ? <p className="queue-more"><a href="#also-waiting">{waiting} more {waiting === 1 ? "thing waits" : "things wait"} in other parts of the portal</a></p> : null}
       <div className="queue">
         <div>
           {groups.map((group) => (
@@ -125,6 +121,27 @@ export function MyWork() {
           {selected ? <Details key={selected.id} task={selected} /> : <p className="quiet">Select an assignment to see its details.</p>}
         </aside>
       </div>
+      {waiting ? (
+        <section id="also-waiting" className="also-waiting" aria-label="Also waiting">
+          <h2>Also waiting</h2>
+          <div>
+            <CaseSteps steps={other.cases} />
+            <HiringSteps steps={other.hiring} />
+            <ArtistSteps steps={other.artists} />
+            <ProductionSteps steps={other.production} />
+            <PurchaseSteps steps={other.purchases} />
+            <FinanceSteps steps={other.finance} />
+            <CreativeSteps steps={other.creative} />
+            <MarketingSteps steps={other.marketing} />
+            <MerchSteps steps={other.merch} />
+            <PortalSteps steps={other.portal} />
+            <WebsiteSteps steps={other.website} />
+            <CommercialSteps steps={other.commercial} />
+            <ReportSteps steps={other.reports} />
+            <AiSteps steps={other.ai} />
+          </div>
+        </section>
+      ) : null}
       <SampleNote />
       {adding ? <NewWorkForm type="task" status="requested" onClose={() => setAdding(false)} /> : null}
     </div>

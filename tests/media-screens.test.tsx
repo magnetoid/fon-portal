@@ -127,7 +127,7 @@ it("chooses again with a reason, and marks finished work for a check", async () 
   show(<CreativeProductionScreen />, "episode=s2-e03");
   await click("Make 4 tasks");
   show(<DnaScreen />, "episode=s2-e03");
-  await click(/^Illustrated look/);
+  await click(/Compare illustrated options/);
   await userEvent.click(region("Illustrated look").getAllByRole("button", { name: "Choose" })[1]);
   await save("Choose");
   expect(modal().getByRole("alert").textContent).toMatch(/^Say why/);
@@ -138,6 +138,23 @@ it("chooses again with a reason, and marks finished work for a check", async () 
   show(<CreativeProductionScreen />, "episode=s2-e03&piece=cr-o2-1");
   await click("I checked it, it still fits");
   expect(creative().pieces[0].basis.look).toBe(2);
+});
+
+it("walks through the 16 steps, and reads the last ones from the records", async () => {
+  show(<DnaScreen />, "episode=s2-e03");
+  const steps = within(screen.getByRole("complementary", { name: "Steps" })).getAllByRole("button");
+  expect(steps.length).toBe(16);
+  // The name and the story are chosen, the place is not, so the written formula is still open there.
+  expect(steps[2].getAttribute("aria-current")).toBe("step");
+  expect(region("Physical setting").getByText("Old print hall")).toBeTruthy();
+  await click("Story");
+  expect(region("Story").getByText("The lost machine")).toBeTruthy();
+  await click(/Review the illustrator’s return/);
+  expect(screen.getByText("0 of 5 pieces have a file handed in.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add an idea" })).toBeNull();
+  await userEvent.type(screen.getByRole("textbox", { name: /^About/ }), "The hands are too big.");
+  await click("Send");
+  expect(creative().remarks.at(-1)).toMatchObject({ stepId: "return", text: "The hands are too big." });
 });
 
 it("issues a guide once for each change", async () => {

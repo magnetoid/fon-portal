@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { embedOf, linkCaption, PREVIEW_SIZES, type PreviewSize } from "@/data/embed";
+import { rememberRecord } from "@/data/last-opened-store";
 import { MODULE_NAMES } from "@/data/settings";
 import { blockMenu, findPages, isWritten, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
 import { removePage, saveShared, useShared } from "@/data/shared-store";
@@ -34,6 +35,8 @@ export function PagesScreen() {
   const [module, setModule] = useState("");
   const found = findPages(pages, { episodeId, module, query }).sort((a, b) => a.title.localeCompare(b.title));
   const page = pages.find((p) => p.id === asked);
+  const opened = page?.id;
+  useEffect(() => { if (opened) rememberRecord("page", opened); }, [opened]);
 
   function add(templateId: string) {
     const template = PAGE_TEMPLATES.find((t) => t.id === templateId)!;

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { rememberRecord } from "@/data/last-opened-store";
 import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Status, type WorkItem } from "@/data/work";
 import { addWork, updateWork, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
@@ -20,8 +21,10 @@ export function WorkRecord() {
   const pathname = usePathname();
   const router = useRouter();
   const items = useWork();
-  if (!id) return null;
   const item = items.find((i) => i.id === id);
+  const found = item?.id;
+  useEffect(() => { if (found) rememberRecord("work", found); }, [found]);
+  if (!id) return null;
   return (
     <Modal label={item?.title ?? "Record not available"} onClose={() => router.push(pathname, { scroll: false })}>
       {item ? <Record key={item.id} item={item} items={items} /> : (

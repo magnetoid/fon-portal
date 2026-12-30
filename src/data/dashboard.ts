@@ -8,7 +8,9 @@ import type { Episode } from "./setup";
 
 export type Role = { id: string; label: string; staff: boolean };
 export type MenuItem = { label: string; href: string; icon: IconName; group: "main" | "support" };
-export type Tile = { title: string; note: string; href: string };
+/** `episodeId` is the episode to pick when the tile is opened. */
+export type Tile = { title: string; note: string; href: string; episodeId?: string };
+export type LastOpened = { episodeId: string; record: { title: string; scopeName: string; href: string } | null };
 export type SearchItem = { title: string; note: string; href: string };
 
 export const ROLES: Role[] = [
@@ -63,10 +65,12 @@ export function menuFor(roleId: string): MenuItem[] {
   return MENU.filter((item) => mayOpen(roleId, item.href));
 }
 
-export function workspaceTiles(episodes: Episode[], episodeId: string): Tile[] {
+export function workspaceTiles(episodes: Episode[], episodeId: string, last?: LastOpened): Tile[] {
   const selected = selectedName(episodes, episodeId);
+  const opened = selected ? { id: episodeId, name: selected } : last && { id: last.episodeId, name: selectedName(episodes, last.episodeId) };
   return [
-    ...(selected ? [{ title: "Last episode", note: selected, href: "/workspaces" }] : []),
+    ...(opened?.name ? [{ title: "Last episode", note: opened.name, href: "/workspaces", episodeId: opened.id }] : []),
+    ...(last?.record ? [{ title: "Last working record", note: `${last.record.scopeName} · ${last.record.title}`, href: last.record.href }] : []),
     { title: "Projects & Tasks", note: "All permitted departments and episodes", href: "/projects-tasks" },
     { title: "Creative production", note: "Assignments, briefs and current production guide", href: "/creative-production" },
     { title: "My Work", note: "Personal tasks and approvals", href: "/my-work" },

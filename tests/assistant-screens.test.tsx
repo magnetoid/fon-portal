@@ -138,8 +138,7 @@ it("talks in the studio, and saves a draft as an idea nobody has chosen", async 
   expect(saved<Assistant>("assistant").threads["full|dna:s2-e03"].length).toBe(1);
   fireEvent.change(talk.getByLabelText("How many: Artist card"), { target: { value: "6" } });
   expect(saved<Creative>("creative").outputs[1].quantity).toBe(6);
-  await click(/^Illustrated look/);
-  await click("Compare side by side");
+  await click(/Compare illustrated options/);
   expect(document.querySelectorAll(".rows.compare > li").length).toBe(2);
 });
 

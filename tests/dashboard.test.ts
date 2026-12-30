@@ -18,6 +18,16 @@ describe("tiles", () => {
     expect(workspaceTiles(E, "s2-demo")[0]).toMatchObject({ title: "Last episode", note: "Club Takeover" });
   });
 
+  it("shows what was open last, and lets the picked episode win", () => {
+    const last = { episodeId: "s2-e03", record: { title: "Opening guide", scopeName: "Lis Be Freaks", href: "/pages?page=p-guide" } };
+    expect(workspaceTiles(E, "all", last).slice(0, 2)).toMatchObject([
+      { title: "Last episode", note: "Lis Be Freaks", episodeId: "s2-e03" },
+      { title: "Last working record", note: "Lis Be Freaks · Opening guide", href: "/pages?page=p-guide" },
+    ]);
+    expect(workspaceTiles(E, "s2-demo", last)[0].note).toBe("Club Takeover");
+    expect(titles(workspaceTiles(E, "all", { episodeId: "gone", record: null }))).not.toContain("Last episode");
+  });
+
   it("names the picked episode, or Lis Be Freaks by default", () => {
     expect(directoryTiles(E, "all")[3].note).toBe("Creative studio · Lis Be Freaks");
     expect(directoryTiles(E, "s2-demo")[3].note).toBe("Creative studio · Club Takeover");

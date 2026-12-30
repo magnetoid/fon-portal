@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { handIn, notReady, outdated, outputOf, saveOutput, savePiece, stepTitle, STEPS, stillFine, templateName, type Output, type Piece, type StepId } from "@/data/creative";
+import { CHOICES, handIn, notReady, outdated, outputOf, saveOutput, savePiece, stepTitle, stillFine, templateName, type Output, type Piece, type StepId } from "@/data/creative";
 import { changeCreative, makeWork } from "@/data/creative-store";
 import { assetById, latest } from "@/data/media";
 import { embedOf } from "@/data/embed";
@@ -66,7 +66,7 @@ export function CreativeProductionScreen() {
                 <TextField label="Size" placeholder="1080 × 1350" value={r.size} onChange={(size) => set({ size })} />
                 <TextField label="File format" placeholder="PNG" value={r.format} onChange={(format) => set({ format })} />
               </div>
-              <Checks label="Check it again when these choices change" options={STEPS.map((x) => ({ id: x.id, label: x.title }))} value={r.follows} onChange={(follows) => set({ follows: follows as StepId[] })} />
+              <Checks label="Check it again when these choices change" options={CHOICES.map((x) => ({ id: x.id, label: x.title }))} value={r.follows} onChange={(follows) => set({ follows: follows as StepId[] })} />
             </>
           )}
         </FormModal>
