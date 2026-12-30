@@ -34,7 +34,9 @@ export type Waiting = { id: string; text: string; title: string; name: string; a
 export type World = {
   today: string; scopes: ScopeOption[]; waiting: Waiting[]; work: WorkItem[]; knowledge: Knowledge[]; audience: Audience;
   screens: { title: string; note: string; href: string }[]; choices: { scope: Scope; stepId: StepId; step: string; title: string; text: string }[]; ideas: boolean;
+  /** The report figures of the chosen episode. Missing where no episode is chosen. */ figures?: Figure[];
 };
+export type Figure = { name: string; report: string; value: string; known: boolean; note: string; href: string };
 
 /* ---------- Reading a request ---------- */
 
@@ -195,6 +197,20 @@ function drafting(w: World, id: string, tool: Tool, text: string, place: Place):
   return say(tool === "image" ? "failed" : "draft", words, { points, sources, proposal });
 }
 
+/** Figures as the reports show them, with what is missing. It does not explain why a figure moved. */
+function figureReply(w: World, text: string, place: Place, size: number): Reply {
+  const all = w.figures ?? [];
+  if (!all.length) return say("answer", "Choose an episode at the top. Then I can read its figures.", { points: [{ text: "Dashboards & reporting", note: "Every figure, with its records", href: "/reports" }] });
+  const low = text.toLowerCase();
+  const words = topic(text).filter((x) => !/^figures?$/.test(x));
+  const best = Math.max(0, ...all.map((f) => score(words, f.name)));
+  const byReport = all.filter((f) => low.includes(f.report.toLowerCase()));
+  const list = byReport.length ? byReport : best ? all.filter((f) => score(words, f.name) === best) : all;
+  const gaps = list.filter((f) => !f.known).length;
+  const points = list.toSorted((a, b) => Number(b.known) - Number(a.known)).map((f) => ({ text: `${f.name}: ${f.value}`, note: f.note, href: f.href }));
+  return say("answer", `${count(list.length, "figure", "figures")}${byReport.length ? ` of ${byReport[0].report}` : ""} for ${where(w, place.scope)}.${gaps ? ` ${gaps} of them ${gaps === 1 ? "has" : "have"} no value yet.` : ""} Open one to see its records.`, short(points, size));
+}
+
 /** `me` is the person who asks. The same question in the same world always gets the same answer. */
 export function replyTo(w: World, input: { id: string; text: string; tool: Tool; model: string; place: Place; me: string }): Reply {
   const { place, tool, id, me } = input;
@@ -215,6 +231,7 @@ export function replyTo(w: World, input: { id: string; text: string; tool: Tool;
     const points = [...list.filter((x) => (place.record && x.records.includes(place.record)) || fits(words, x)).map((x) => ({ text: x.text, note: x.title, href: x.href })), ...screensFor(w, text)];
     return say("answer", "I cannot do that. A person does it on the page of the record, where the checks are. Nothing was sent or changed.", short(points, Math.min(size, 4)));
   }
+  if (/\bfigures?\b/i.test(text)) return figureReply(w, text, place, size);
   if (HOW.test(text)) { const r = workflow(text, size); if (r) return r; }
   if (FIND.test(text)) { const points = screensFor(w, text); if (points.length) return say("answer", "You find it here.", short(points, Math.min(size, 4))); }
   if (WAITS.test(text)) return waitingReply(w, text, place, size);

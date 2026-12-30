@@ -80,6 +80,7 @@
 .table-scroll + .list-group { margin-top: 30px; }
 
 .queue-more { margin: -4px 0 14px; font-size: 13px; }
+.work .mentions { margin-top: 28px; scroll-margin-top: 80px; }
 .also-waiting { margin-top: 28px; scroll-margin-top: 80px; }
 .also-waiting > h2 { margin-bottom: 14px; }
 .also-waiting > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }

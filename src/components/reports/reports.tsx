@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
-import { METRICS, metric, mayRead, REPORTS, SOURCES, sourceState } from "@/data/metrics";
+import { METRICS, metric, mayRead, refreshText, REPORTS, SOURCES, sourceState } from "@/data/metrics";
 import { findings, newFindings, partNames, reportHref, valuesOf } from "@/data/reports";
 import { resetReports, useReports } from "@/data/reports-store";
 import { useSetup } from "@/data/setup-store";
@@ -13,6 +13,7 @@ import { useOneEpisode } from "../episode-choice";
 import { Counts } from "../finance/parts";
 import { ModulePage } from "../module-page";
 import { useWorkspace } from "../workspace";
+import { AskIntelligence } from "./ask";
 import { Differences } from "./differences";
 import { REPORTING, sourceNames, useFigures, ValueCell, Waiting } from "./parts";
 import { ReportView } from "./report-view";
@@ -44,6 +45,7 @@ export function ReportsScreen() {
   return (
     <ModulePage module="Intelligence" links={[[REPORTING, "/reports", REPORTING], ["AI employees", "/ai-employees", "AI employees"], ["Integrations", "/settings?view=integrations", "Integrations"]]} title={REPORTING} needs={REPORTING}
       note={x.episode ? `${x.episode.name}. Every figure says what it counts, how fresh it is and which records it comes from.` : undefined}
+      action={x.episode ? <AskIntelligence scope={x.scope} about={view === "report" ? REPORTS.find((r) => r.id === report)!.label : ""} /> : undefined}
       sample="Reports are made from the sample records of the portal and saved in this browser only. No account is connected and nothing is sent." resetLabel="Reset reports" resetQuestion="Remove your reports, goals, scans and notes on differences, and bring back the sample? Tasks you made stay." onReset={resetReports}>
       {x.picker}
       {x.episode ? (
@@ -121,6 +123,7 @@ function Definitions({ x }: { x: Screen }) {
           <small>{m.question}</small>
           <p>{m.counts}{m.per ? `, out of: ${m.per.toLowerCase()}` : ""}.{m.leavesOut ? ` Leaves out: ${m.leavesOut.toLowerCase()}.` : ""}</p>
           <small>{sourceNames(m.sources)} · {personName(m.owner)} · Version {m.version}</small>
+          <small>{refreshText(m)} · Days in {x.episode?.timeZone} time</small>
         </div></li>
       ))}</ul>
     </section>

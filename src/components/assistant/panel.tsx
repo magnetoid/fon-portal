@@ -7,13 +7,15 @@ import { clearThread, send, useAssistant } from "@/data/assistant-store";
 import { useWorkspace } from "../workspace";
 import { Composer } from "./composer";
 import { TurnView } from "./thread";
+import { useFigureLines } from "../reports/ask";
 import { usePlace, useWorld } from "./world";
 
 /** Beside the page, never over a dialog. The page stays usable, and the conversation stays when the page changes. */
 export default function AssistantPanel({ onClose }: { onClose: () => void }) {
   const { roleId, episodeId } = useWorkspace();
-  const world = useWorld(roleId, episodeId);
-  const place = usePlace(world, episodeId);
+  const records = useWorld(roleId, episodeId);
+  const place = usePlace(records, episodeId);
+  const world = { ...records, figures: useFigureLines(roleId, place.scope) };
   const id = threadKey(roleId, episodeId);
   const turns = useAssistant().threads[id] ?? [];
   const [tool, setTool] = useState<Tool>("work");

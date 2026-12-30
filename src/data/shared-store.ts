@@ -55,6 +55,10 @@ export function sendMessage(roomId: string, text: string, parentId: string | nul
   update({ drafts: rest, messages: [...messages, { id: crypto.randomUUID(), roomId, authorId: CURRENT_PERSON_ID, text, at: new Date().toISOString(), parentId, reactions: {}, ...(workId ? { workId } : {}) }] });
 }
 export const react = (id: string, emoji: string) => update({ messages: store.get().messages.map((m) => (m.id === id ? toggleReaction(m, emoji, CURRENT_PERSON_ID) : m)) });
+/** Kept beside the rooms, under a name that no room can have. */
+export const MENTIONS_SEEN = "@me";
+/** Mentions up to this moment were seen. */
+export const markMentions = (at: string) => update({ read: { ...store.get().read, [MENTIONS_SEEN]: at } });
 /** Marks everything in the room as seen. */
 export function markRead(roomId: string) {
   const { messages, read } = store.get();

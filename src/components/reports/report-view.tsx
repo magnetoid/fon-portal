@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CHANNELS } from "@/data/marketing";
-import { metric, REPORTS, type ReportId, type Value } from "@/data/metrics";
-import { changesBetween, known, readable, removeTarget, reportHref, setTarget, targetOf, valuesOf, type Frozen } from "@/data/reports";
+import { metric, refreshText, REPORTS, type ReportId, type Value } from "@/data/metrics";
+import { changesBetween, gapText, known, periodBefore, readable, removeTarget, reportHref, setTarget, targetOf, valuesOf, type Frozen } from "@/data/reports";
 import { changeReports } from "@/data/reports-store";
 import { personName } from "@/data/work";
 import { FormModal } from "../settings/form-modal";
@@ -19,21 +19,35 @@ export function ReportView({ x, report, metricId }: { x: Screen; report: ReportI
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [channel, setChannel] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const [from2, setFrom2] = useState<string | null>(null);
+  const [to2, setTo2] = useState<string | null>(null);
   const backwards = !!from && !!to && from > to;
   const values = useMemo(() => valuesOf(x.s, x.d, { scope: x.scope, from, to, channel }, x.may, [report]), [x.s, x.d, x.scope, x.may, from, to, channel, report]);
+  const others = useMemo(() => (comparing && (from2 || to2) ? valuesOf(x.s, x.d, { scope: x.scope, from: from2, to: to2, channel }, x.may, [report]) : []), [comparing, x.s, x.d, x.scope, x.may, from2, to2, channel, report]);
   const info = REPORTS.find((r) => r.id === report)!;
   const opened = values.find((v) => v.id === metricId);
   const filtered = !!(from || to || channel);
   // Only the last report over the whole period can be compared with the figures of today.
   const last = x.s.reports.findLast((r) => r.scope === x.scope && r.reports.includes(report) && !r.from && !r.to && !r.channel);
   const before = last && !filtered ? readable(last, x.may) : [];
+  const dated = values.some((v) => metric(v.id)!.period);
+  function compare() {
+    if (!comparing && from && to && !backwards) { const p = periodBefore(from, to); setFrom2(p.from); setTo2(p.to); }
+    setComparing(!comparing);
+  }
   return (
     <>
       <div className="view-options">
         <SelectField label="Report" value={report} options={REPORTS} onChange={(id) => router.push(reportHref(x.scope, id as ReportId))} />
-        {values.some((v) => metric(v.id)!.period) ? <><DateField label="From" value={from} onSave={setFrom} /><DateField label="To" value={to} onSave={setTo} /></> : null}
+        {dated ? <><DateField label="From" value={from} onSave={setFrom} /><DateField label="To" value={to} onSave={setTo} /></> : null}
         {values.some((v) => metric(v.id)!.channel) ? <SelectField label="Channel" value={channel} empty="All channels" options={CHANNELS.map((c) => ({ id: c, label: c }))} onChange={setChannel} /> : null}
+        {dated ? <button type="button" className="button" aria-pressed={comparing} onClick={compare}>Compare periods</button> : null}
       </div>
+      {dated && comparing ? (
+        <div className="view-options" role="group" aria-label="Second period"><DateField label="Compare from" value={from2} onSave={setFrom2} /><DateField label="Compare to" value={to2} onSave={setTo2} /></div>
+      ) : null}
+      {dated && comparing ? <Comparison label={info.label} first={{ from, to, values }} second={{ from: from2, to: to2, values: others }} /> :
       <section className="panel" aria-label={info.label}>
         <h2>{info.label}</h2>
         <p>{info.what}.{filtered ? " Goals and the last report cover the whole event, so they are not shown for a part of it." : ""}</p>
@@ -59,9 +73,39 @@ export function ReportView({ x, report, metricId }: { x: Screen; report: ReportI
             </table>
           </div>
         )}
-      </section>
+      </section>}
       {opened && opened.state !== "hidden" ? <Detail key={opened.id} x={x} v={opened} before={before.find((b) => b.id === opened.id)} lastN={last?.n ?? 0} onClose={() => router.push(reportHref(x.scope, report))} /> : null}
     </>
+  );
+}
+
+type Period = { from: string | null; to: string | null; values: Value[] };
+const periodText = (p: Period) => (p.from && p.to ? `${upTo(p.from)} to ${upTo(p.to)}` : p.from ? `From ${upTo(p.from)}` : p.to ? `Up to ${upTo(p.to)}` : "Whole event");
+/** Two periods of the same event. Figures that only exist for the whole event are named, not repeated in both columns. */
+function Comparison({ label, first, second }: { label: string; first: Period; second: Period }) {
+  const wrong = [first, second].some((p) => p.from && p.to && p.from > p.to);
+  const rows = first.values.filter((v) => metric(v.id)!.period);
+  const whole = first.values.filter((v) => !metric(v.id)!.period).map((v) => metric(v.id)!.name);
+  return (
+    <section className="panel" aria-label={`${label}, two periods`}>
+      <h2>{label}, two periods</h2>
+      {wrong ? <p role="alert" className="field-error">The first day is after the last day.</p> : !second.from && !second.to ? <p className="empty">Choose the days of the second period.</p> : (
+        <>
+          <p>The difference is the first period minus the second. It shows what changed, not why.</p>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={`Two periods, ${label}`}>
+            <table className="work-table entry figures">
+              <thead><tr><th scope="col">Figure</th><th scope="col">{periodText(first)}</th><th scope="col">{periodText(second)}</th><th scope="col">Difference</th></tr></thead>
+              <tbody>{rows.map((a) => {
+                const m = metric(a.id)!, b = second.values.find((v) => v.id === a.id)!;
+                const cell = (v: Value) => <td><ValueCell v={v} unit={m.unit} />{v.state === "partial" ? <small>Incomplete</small> : null}</td>;
+                return <tr key={a.id}><th scope="row">{m.name}<small>{m.question}</small></th>{cell(a)}{cell(b)}<td>{gapText(a, b, m.unit) ?? <span className="quiet">–</span>}</td></tr>;
+              })}</tbody>
+            </table>
+          </div>
+          {whole.length ? <p className="quiet">Only for the whole event, so not compared: {whole.join(", ")}.</p> : null}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -91,6 +135,8 @@ function Detail({ x, v, before, lastN, onClose }: { x: Screen; v: Value; before?
           {m.per ? <div><dt>Out of</dt><dd>{m.per}</dd></div> : null}
           {m.leavesOut ? <div><dt>Leaves out</dt><dd>{m.leavesOut}</dd></div> : null}
           <div><dt>Comes from</dt><dd>{sourceNames(m.sources)}<small>Up to {upTo(v.asOf)}</small></dd></div>
+          <div><dt>New data</dt><dd>{refreshText(m)}</dd></div>
+          <div><dt>Time zone</dt><dd>{x.episode?.timeZone}</dd></div>
           <div><dt>Ask</dt><dd>{personName(m.owner)}</dd></div>
           <div><dt>Goal</dt><dd><GoalCell v={v} unit={m.unit} /></dd></div>
           <div><dt>Way of counting</dt><dd>Version {m.version}</dd></div>

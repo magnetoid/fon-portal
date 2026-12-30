@@ -65,11 +65,14 @@ export function menuFor(roleId: string): MenuItem[] {
   return MENU.filter((item) => mayOpen(roleId, item.href));
 }
 
+/** The page of one event: its tasks, pages and modules. */
+export const workspaceHref = (episodeId: string) => `/workspaces?episode=${encodeURIComponent(episodeId)}`;
+
 export function workspaceTiles(episodes: Episode[], episodeId: string, last?: LastOpened): Tile[] {
   const selected = selectedName(episodes, episodeId);
   const opened = selected ? { id: episodeId, name: selected } : last && { id: last.episodeId, name: selectedName(episodes, last.episodeId) };
   return [
-    ...(opened?.name ? [{ title: "Last episode", note: opened.name, href: "/workspaces", episodeId: opened.id }] : []),
+    ...(opened?.name ? [{ title: "Last episode", note: opened.name, href: workspaceHref(opened.id), episodeId: opened.id }] : []),
     ...(last?.record ? [{ title: "Last working record", note: `${last.record.scopeName} · ${last.record.title}`, href: last.record.href }] : []),
     { title: "Projects & Tasks", note: "All permitted departments and episodes", href: "/projects-tasks" },
     { title: "Creative production", note: "Assignments, briefs and current production guide", href: "/creative-production" },
@@ -96,7 +99,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
   const all: SearchItem[] = [
     ...workspaceTiles(episodes, episodeId).filter((tile) => tile.title !== "Last episode"),
     ...directoryTiles(episodes, episodeId),
-    ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: "/workspaces" })),
+    ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: workspaceHref(e.id) })),
     ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
     { title: "Archive", note: "Past events and ideas that never opened", href: "/archive" },
     ...episodes.filter((e) => e.status === "archived").map((e) => ({ title: e.name, note: `${e.archived!.kind === "held" ? "Past event" : "Never opened"} · ${e.code}`, href: `/archive?episode=${e.id}` })),

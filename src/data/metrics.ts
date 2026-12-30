@@ -209,7 +209,9 @@ export const metric = (id: string) => METRICS.find((m) => m.id === id);
 /* ---------- Sources ---------- */
 
 /** A source that says nothing for three days may be broken. */
-const QUIET_DAYS = 3;
+export const QUIET_DAYS = 3;
+/** How often a figure gets new data. A list that comes later than this is shown as old. */
+export const refreshText = (m: Pick<Metric, "sources">) => (m.sources.length ? `When a list is added, at least every ${QUIET_DAYS} days` : "At once, when a record in the portal changes");
 export type SourceState = { id: SourceId; state: "fresh" | "old" | "off" | "none"; lastDay: string; reason: string };
 export function sourceState(d: Data, scope: Scope, id: SourceId): SourceState {
   const days = id === "orders" ? d.f.sales.filter((x) => x.scope === scope && x.stream === "tickets").map((x) => x.date) : id === "scans" ? d.scans.filter((x) => x.scope === scope).map((x) => x.time.slice(0, 10)) : [lastImport(d.src.marketing, scope, id)?.lastDay ?? ""];

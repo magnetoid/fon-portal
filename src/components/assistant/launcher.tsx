@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { isStaff } from "@/data/dashboard";
 import { Icon } from "../icon";
 import { useWorkspace } from "../workspace";
@@ -9,8 +9,7 @@ import { useWorkspace } from "../workspace";
 const Panel = lazy(() => import("./panel"));
 
 export function Assistant() {
-  const { roleId } = useWorkspace();
-  const [open, setOpen] = useState(false);
+  const { roleId, assistantOpen: open, setAssistantOpen: setOpen } = useWorkspace();
   const button = useRef<HTMLButtonElement>(null);
   if (!isStaff(roleId)) return null;
   return (

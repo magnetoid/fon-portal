@@ -46,6 +46,20 @@ export function valuesOf(s: Reports, d: Data, q: Query, may: May, reports: reado
   });
 }
 export const known = (v: Pick<Value, "state" | "value">) => (v.state === "ok" || v.state === "partial") && v.value !== null;
+/** The days just before a period, as many as the period has. */
+export function periodBefore(from: string, to: string): { from: string; to: string } {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+  return { from: addDays(from, -days), to: addDays(from, -1) };
+}
+/** The first figure minus the second. Null when one of them is not known, because a gap is not a zero. */
+export function gapText(a: Pick<Value, "state" | "value">, b: Pick<Value, "state" | "value">, unit: Unit): string | null {
+  if (!known(a) || !known(b)) return null;
+  const gap = cents(a.value! - b.value!);
+  if (!gap) return "No change";
+  const size = unitText(unit === "percent" ? "count" : unit, Math.abs(gap));
+  const share = unit !== "percent" && b.value! > 0 ? `, ${gap > 0 ? "+" : "−"}${Math.round(Math.abs(gap / b.value!) * 100)}%` : "";
+  return `${gap > 0 ? "+" : "−"}${size}${unit === "percent" ? " points" : ""}${share}`;
+}
 /** How far a figure is on the wrong side of its goal. Null when it is not, or when nobody can say. */
 export function behind(v: Pick<Value, "state" | "value" | "goal">, better: Metric["better"]): number | null {
   if (!known(v) || !v.goal || !better) return null;

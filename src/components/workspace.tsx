@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { rememberEpisode } from "@/data/last-opened-store";
+import { episodeChoices } from "@/data/dashboard";
+import { pickEpisode, usePickedEpisode } from "@/data/last-opened-store";
+import { useSetup } from "@/data/setup-store";
 
 type Workspace = {
   episodeId: string;
@@ -11,17 +13,22 @@ type Workspace = {
   /** The outside person whose portal is shown. Empty means the first one with the chosen role. */
   guestId: string;
   setGuestId: (id: string) => void;
+  assistantOpen: boolean;
+  setAssistantOpen: (open: boolean) => void;
 };
 
 const WorkspaceContext = createContext<Workspace | null>(null);
 
 /** Holds the episode and role picked in the top bar. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [episodeId, pickEpisode] = useState("all");
-  const setEpisodeId = (id: string) => { pickEpisode(id); rememberEpisode(id); };
+  const picked = usePickedEpisode();
+  const { episodes } = useSetup();
+  // An event that was archived or removed in the meantime cannot stay picked.
+  const episodeId = episodeChoices(episodes).some((e) => e.id === picked) ? picked : "all";
   const [roleId, setRoleId] = useState("full");
   const [guestId, setGuestId] = useState("");
-  return <WorkspaceContext value={{ episodeId, setEpisodeId, roleId, setRoleId, guestId, setGuestId }}>{children}</WorkspaceContext>;
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  return <WorkspaceContext value={{ episodeId, setEpisodeId: pickEpisode, roleId, setRoleId, guestId, setGuestId, assistantOpen, setAssistantOpen }}>{children}</WorkspaceContext>;
 }
 
 export function useWorkspace() {

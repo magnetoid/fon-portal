@@ -2,14 +2,15 @@
 
 import { useSyncExternalStore } from "react";
 
-/** A value kept in this browser and shared by every component and tab that reads it. */
-export function createSavedState<T>(key: string, initial: T, isValid: (saved: unknown) => boolean) {
+/** A value kept in this browser and shared by every component and tab that reads it. With "tab" each tab keeps its own, until it is closed. */
+export function createSavedState<T>(key: string, initial: T, isValid: (saved: unknown) => boolean, keep: "browser" | "tab" = "browser") {
+  const storage = () => (keep === "tab" ? sessionStorage : localStorage);
   const listeners = new Set<() => void>();
   let value: T | undefined;
 
   function read(): T {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+      const saved: unknown = JSON.parse(storage().getItem(key) ?? "null");
       if (isValid(saved)) return saved as T;
     } catch {
       // Unreadable or blocked storage: start from the sample.
@@ -20,14 +21,14 @@ export function createSavedState<T>(key: string, initial: T, isValid: (saved: un
   function set(next: T) {
     value = next;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      storage().setItem(key, JSON.stringify(next));
     } catch {
       // Storage is full or blocked: the change lasts until the page is reloaded.
     }
     listeners.forEach((notify) => notify());
   }
   function onStorage(event: StorageEvent) {
-    if (event.key !== key && event.key !== null) return;
+    if ((event.storageArea && event.storageArea !== storage()) || (event.key !== key && event.key !== null)) return;
     value = undefined;
     listeners.forEach((notify) => notify());
   }

@@ -20,6 +20,7 @@ import { HiringSteps, useHiringSteps } from "../people/my-steps";
 import { ReportSteps, useReportSteps } from "../reports/my-steps";
 import { ProductionSteps, useProductionSteps } from "../production/my-steps";
 import { PurchaseSteps, usePurchaseSteps } from "../purchases/my-steps";
+import { Mentions, useMentions } from "../shared/activity";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
 import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
@@ -57,6 +58,7 @@ export function MyWork() {
   const reports = useReportSteps(roleId, episodeId, ownerId);
   const website = useWebsiteSteps(roleId, episodeId, ownerId);
   const production = useProductionSteps(roleId, episodeId, ownerId);
+  const mentioned = useMentions().length;
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -93,6 +95,7 @@ export function MyWork() {
         <label className="field field-wide"><span>Search</span><input type="search" placeholder="Find an assignment…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
       </div>
+      {mine && mentioned ? <p className="queue-more"><a href="#mentions">{mentioned} new {mentioned === 1 ? "mention" : "mentions"} of you</a></p> : null}
       {waiting ? <p className="queue-more"><a href="#also-waiting">{waiting} more {waiting === 1 ? "thing waits" : "things wait"} in other parts of the portal</a></p> : null}
       <div className="queue">
         <div>
@@ -121,6 +124,7 @@ export function MyWork() {
           {selected ? <Details key={selected.id} task={selected} /> : <p className="quiet">Select an assignment to see its details.</p>}
         </aside>
       </div>
+      {mine ? <Mentions find={query} /> : null}
       {waiting ? (
         <section id="also-waiting" className="also-waiting" aria-label="Also waiting">
           <h2>Also waiting</h2>

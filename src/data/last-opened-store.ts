@@ -10,8 +10,17 @@ const store = createSavedState<Opened>("fon-last-v1", { episodeId: "s2-e03", rec
 });
 export const useLastOpened = store.use;
 
+/** The episode in the top bar. It stays after a reload, and two tabs can show two events at the same time. */
+const picked = createSavedState<string>("fon-episode-v1", "all", (saved) => typeof saved === "string", "tab");
+export const usePickedEpisode = picked.use;
+export const resetPickedEpisode = picked.reset;
+export function pickEpisode(id: string) {
+  picked.set(id);
+  rememberEpisode(id);
+}
+
 /** "All operations" and "FON Global" are not episodes, so they do not replace the last one. */
-export function rememberEpisode(id: string) {
+function rememberEpisode(id: string) {
   if (id !== "all" && id !== "global" && id !== store.get().episodeId) store.set({ ...store.get(), episodeId: id });
 }
 export function rememberRecord(kind: "work" | "page", id: string) {

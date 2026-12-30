@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { directoryTiles, homeEpisodes, workspaceTiles, type LastOpened, type Tile } from "@/data/dashboard";
+import { directoryTiles, homeEpisodes, workspaceHref, workspaceTiles, type LastOpened, type Tile } from "@/data/dashboard";
+import { functionsOf } from "@/data/modules";
 import type { Episode } from "@/data/setup";
 import { useLastOpened } from "@/data/last-opened-store";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -10,6 +11,8 @@ import { useShared } from "@/data/shared-store";
 import { formatDate, scopeLabel } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { Logo } from "./logo";
+import { useReadable } from "./module-page";
+import { Mentions } from "./shared/activity";
 import { useWorkspace } from "./workspace";
 
 /** The last record as a tile. Nothing when it was deleted or its episode was archived. */
@@ -26,9 +29,12 @@ function useLast(): LastOpened {
 
 function Tiles({ tiles }: { tiles: Tile[] }) {
   const { setEpisodeId } = useWorkspace();
+  const readable = useReadable();
+  // A tile that the role cannot open would only lead to a refusal.
+  const open = tiles.filter((tile) => { const needs = functionsOf(tile.href); return !needs.length || needs.some(readable); });
   return (
     <div className="tiles">
-      {tiles.map((tile) => (
+      {open.map((tile) => (
         <Link key={tile.title} href={tile.href} className="tile" onClick={() => tile.episodeId && setEpisodeId(tile.episodeId)}>
           <span>
             <b>{tile.title}</b>{" "}
@@ -42,8 +48,9 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
 }
 
 function Episodes({ episodes, today }: { episodes: Episode[]; today: string }) {
+  const { setEpisodeId } = useWorkspace();
   return episodes.map((e) => (
-    <Link key={e.id} href="/workspaces" className="episode">
+    <Link key={e.id} href={workspaceHref(e.id)} className="episode" onClick={() => setEpisodeId(e.id)}>
       <strong>{e.code.split("/")[1]}</strong>
       <span>
         <b>{e.name}</b>{" "}
@@ -107,6 +114,8 @@ export function CompanyHome() {
         <p>Set up your local profile when you’re ready. You can return to it any time.</p>
         <Tiles tiles={workspaceTiles(episodes, episodeId, last)} />
       </section>
+
+      <Mentions />
 
       <section className="block" aria-labelledby="episodes-title">
         <header>

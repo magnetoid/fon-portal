@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { blockLabel, openMention, type Page, type Thread } from "@/data/shared";
 import { postPageComment, resolveComment, saveDraft, useShared } from "@/data/shared-store";
 import { PEOPLE, personName } from "@/data/work";
-import { Text, When } from "./chat";
+import { Text, When } from "./activity";
 import { usePickList } from "./pick-list";
 
 /** What a new comment is about. `ask` grows each time a part of the page is chosen, so choosing it twice works too. */

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { SOURCES, sourceState, METRICS, type SourceId } from "@/data/metrics";
+import { QUIET_DAYS, SOURCES, sourceState, METRICS, type SourceId } from "@/data/metrics";
 import { importScans, SCAN_COLUMNS, turnOff, turnOn } from "@/data/reports";
 import { changeReports } from "@/data/reports-store";
 import { personName } from "@/data/work";
@@ -27,7 +27,7 @@ export function Sources({ x }: { x: Screen }) {
           const st = sourceState(x.d, x.scope, s.id);
           const used = METRICS.filter((m) => (m.sources as readonly string[]).includes(s.id)).length;
           return (
-            <li key={s.id}><div><b>{s.id !== "scans" && x.may(s.fn, x.scope, "read") ? <Link href={`${s.href}?episode=${x.scope}`}>{s.label}</Link> : s.label}</b><small>{st.lastDay ? `Up to ${upTo(st.lastDay)}` : "No list was added"} · {used} figures use it · {personName(s.ownerId)}</small>{st.reason ? <small>{st.reason}</small> : null}</div>
+            <li key={s.id}><div><b>{s.id !== "scans" && x.may(s.fn, x.scope, "read") ? <Link href={`${s.href}?episode=${x.scope}`}>{s.label}</Link> : s.label}</b><small>{st.lastDay ? `Up to ${upTo(st.lastDay)}` : "No list was added"} · Expected every {QUIET_DAYS} days · {used} figures use it · {personName(s.ownerId)}</small>{st.reason ? <small>{st.reason}</small> : null}</div>
               <Badge colour={STATE[st.state][1]}>{STATE[st.state][0]}</Badge>
               {s.id === "scans" && x.canEdit ? <button type="button" className="button button-small" onClick={() => setAdding(true)}>Add scans</button> : null}
               {x.canEdit ? st.state === "off" ? <button type="button" className="text-button" aria-label={`Works again: ${s.label}`} onClick={() => changeReports((r, act) => turnOn(r, x.scope, s.id, act))}>Works again</button> : <button type="button" className="text-button" aria-label={`Does not work: ${s.label}`} onClick={() => setStopping(s.id)}>Does not work</button> : null}

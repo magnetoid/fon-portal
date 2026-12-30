@@ -56,6 +56,8 @@ export const FUNCTION_SCREENS: Record<string, string> = {
   "Dashboards & reporting": "/reports",
   Integrations: "/settings?view=integrations",
 };
+/** The functions a screen belongs to. None when the screen is for everybody. */
+export const functionsOf = (href: string) => Object.keys(FUNCTION_SCREENS).filter((name) => FUNCTION_SCREENS[name] === href);
 /** Preview only: the modules and functions a role may read in one place. */
 export const functionsFor = (grants: Grants, scope: string, roleId: string) => FUNCTIONS.filter((fn) => accessFor(grants, scope, { presetId: roleId }, fn, "read").allowed);
 export const modulesFor = (grants: Grants, scope: string, roleId: string) => {
