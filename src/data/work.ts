@@ -45,7 +45,7 @@ export function setCurrentPerson(person: Name | null, colleagues: Name[]) {
 export type Scope = string;
 export type ScopeOption = { id: Scope; label: string };
 
-export type Comment = { id: string; authorId: string; text: string; at: string };
+export type Comment = { id: string; authorId: string; text: string; at: string; /** Written here and not yet in the database. */ unsent?: true };
 export type WorkType = "project" | "task";
 export type WorkItem = {
   id: string;
@@ -64,6 +64,8 @@ export type WorkItem = {
   links: string[];
   /** Set on generated tasks. `due` is the deadline the generator gave, so a changed deadline can be recognised. */
   template?: { id: string; version: number; due: string | null };
+  /** Who made it. Missing on sample work and where sign-in is off. */
+  creatorId?: string;
 };
 export type NewWork = Pick<WorkItem, "type" | "title"> & Partial<Omit<WorkItem, "id" | "type" | "title">>;
 
@@ -135,6 +137,9 @@ export const SAMPLE_WORK: WorkItem[] = [
   ]),
   ...sampleProject("templates", { title: "Document templates", scope: "company", department: "Creative", ownerId: null, status: "backlog", due: null }, []),
 ];
+
+const SAMPLE_IDS = new Set(SAMPLE_WORK.map((i) => i.id));
+export const isSample = (item: { id: string }) => SAMPLE_IDS.has(item.id);
 
 export const statusLabel = (status: Status) => STATUSES.find((s) => s.id === status)!.label;
 /** Names of archived episodes, kept beside the list so that nobody can choose one for new work. */

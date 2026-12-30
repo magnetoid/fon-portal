@@ -8,12 +8,13 @@ import type { Act } from "./cases";
 import { useFinance, useSources } from "./finance-store";
 import { useAudience, useService } from "./marketing-store";
 import { useMerchandise } from "./merchandise-store";
+import { mayChange, NOT_YOURS } from "./me";
 import type { Data } from "./metrics";
 import { EMPTY_REPORTS, follow, type Found, type Reports } from "./reports";
 import { SAMPLE_REPORTS } from "./reports-sample";
 import { createSavedState } from "./saved-state";
 import { CURRENT_PERSON_ID, type Scope } from "./work";
-import { addItems, updateWork, useToday } from "./work-store";
+import { addItems, getWork, updateWork, useToday } from "./work-store";
 
 const store = createSavedState<Reports>("fon-reports-v1", SAMPLE_REPORTS, (s) => !!s && Object.keys(EMPTY_REPORTS).every((k) => Array.isArray((s as Record<string, unknown>)[k])));
 export const useReports = store.use;
@@ -37,6 +38,8 @@ export function followUp(f: Found, input: { ownerId: string; due: string | null 
 }
 /** A closed difference has nothing left to do, so its task is done too. */
 export function closeWith(taskId: string, change: Parameters<typeof changeReports>[0]): string {
+  const task = getWork().find((w) => w.id === taskId);
+  if (task && !mayChange(task)) return NOT_YOURS;
   const problem = changeReports(change);
   if (!problem) updateWork(taskId, { status: "done" });
   return problem;

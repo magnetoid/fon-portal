@@ -7,6 +7,7 @@ import { CHOICES, handIn, notReady, outdated, outputOf, saveOutput, savePiece, s
 import { changeCreative, makeWork } from "@/data/creative-store";
 import { assetById, latest } from "@/data/media";
 import { embedOf } from "@/data/embed";
+import { mayChange, NOT_YOURS } from "@/data/me";
 import { FIGMA_TEMPLATES } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
 import { STATUSES, type Status, type WorkItem } from "@/data/work";
@@ -89,7 +90,8 @@ function PieceRecord({ d, p, w }: { d: CreativeData; p: Piece; w: WorkItem }) {
       {old.length ? <section className="returned" role="group" aria-label="A choice changed"><p>{old.map(stepTitle).join(", ")} changed since this was made. Look at the work again.</p>{canEdit ? <button type="button" className="button button-small" onClick={() => changeCreative((x) => stillFine(x, p.id))}>I checked it, it still fits</button> : null}</section> : null}
       <section className="panel" aria-label="Task">
         <header><h2>Task</h2><Link href={{ pathname: "/projects-tasks", query: { record: w.id } }}>Open the full task</Link></header>
-        <fieldset className="plain" disabled={!canEdit}>
+        {canEdit && !mayChange(w) ? <p className="quiet">{NOT_YOURS}</p> : null}
+        <fieldset className="plain" disabled={!canEdit || !mayChange(w)}>
           <InlineText label="Title" required value={w.title} onSave={(title) => updateWork(w.id, { title })} />
           <div className="record-fields"><SelectField label="Status" value={w.status} options={OPTIONS.status} onChange={(status) => updateWork(w.id, { status: status as Status })} /><SelectField label="Owner" value={w.ownerId ?? ""} empty="No owner" options={OPTIONS.people} onChange={(id) => updateWork(w.id, { ownerId: id || null })} /><DateField label="Due date" value={w.due} onSave={(due) => updateWork(w.id, { due })} /></div>
         </fieldset>

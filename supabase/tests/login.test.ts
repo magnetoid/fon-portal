@@ -104,6 +104,16 @@ describe("signing in", () => {
     expect(await put(event)).toMatchObject({ status: 200, text: '{"version":1}' });
     expect((await put(event)).status).toBe(409);
     expect(JSON.parse((await v.go("/api/events")).text)).toEqual([{ ...event, version: 1 }]);
+    const task = { id: "t-1", type: "task", title: "Call the venue", scope: "s2-e03", projectId: null, status: "backlog", due: "2027-01-05", ownerId: person.id, version: 0, details: { department: "Production", priority: "High", brief: "", links: ["https://example.com/plan"] } };
+    const sendTask = (body: object) => v.go("/api/work", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect(await sendTask(task)).toMatchObject({ status: 200, text: '{"version":1}' });
+    expect((await sendTask(task)).status).toBe(409);
+    expect((await sendTask({ ...task, id: "t-2", details: { ...task.details, links: ["javascript:alert(1)"] } })).status).toBe(400);
+    expect((await sendTask({ ...task, id: "t-2", scope: "company" })).status).toBe(403);
+    const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
+    expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
+    expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
+    expect((await new Visitor().go("/api/work")).status).toBe(401);
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

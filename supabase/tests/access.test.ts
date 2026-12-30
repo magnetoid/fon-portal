@@ -128,6 +128,103 @@ describe("events", () => {
   });
 });
 
+describe("work", () => {
+  const save = (who: string, work_id: string, more: object = {}) => rest("rpc/save_work", key[who], "POST", { work_id, work_scope: "club", work_kind: "task", work_project: null, work_title: "Book the hall", work_status: "backlog", work_due: null, work_owner: null, new_details: {}, seen_version: 0, ...more });
+  const say = (who: string, on_work: string, comment_id: string = randomUUID(), comment_text = "Done?") => rest("rpc/add_work_comment", key[who], "POST", { comment_id, on_work, comment_text });
+  const one = async (work_id: string) => (await must(`work?id=eq.${work_id}`, SERVICE, "GET"))[0];
+
+  it("lets everybody in the event add and see work, and nobody else", async () => {
+    expect(await save("ana", "hall")).toEqual({ status: 200, data: 1 });
+    expect(await one("hall")).toMatchObject({ created_by: id.ana, updated_by: id.ana, owner_id: null, version: 1 });
+    expect((await must("work?select=id", key.ben, "GET"))).toEqual([{ id: "hall" }]);
+    await save("ana", "stage", { work_scope: "lisbon" });
+    expect((await must("work?select=id", key.ben, "GET"))).toEqual([{ id: "hall" }]);
+    expect((await must("work?id=eq.stage", key.ben, "GET"))).toEqual([]);
+    expect((await save("ben", "other", { work_scope: "lisbon" })).status).toBe(403);
+    expect((await save("ben", "stage", { work_scope: "lisbon", seen_version: 1 })).status).toBe(403);
+    // Not even by claiming that it belongs to an event they do have.
+    expect((await save("ben", "stage", { seen_version: 1 })).status).toBe(403);
+    expect((await say("ben", "stage")).status).toBe(403);
+    for (const table of ["work", "work_comments"]) {
+      expect(await must(table, key.stranger, "GET"), table).toEqual([]);
+      expect((await rest(table, token({ role: "anon" }))).status, table).toBeGreaterThanOrEqual(400);
+    }
+    expect((await save("stranger", "x")).status).toBe(401);
+    expect((await rest("rpc/save_work", token({ role: "anon" }), "POST", {})).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("lets the owner, the maker and people with full access change it, and nobody else", async () => {
+    // Ana is in the club, but without full access. Nobody owns this task: that must not open it to her.
+    expect(await save("ben", "bar")).toEqual({ status: 200, data: 1 });
+    expect((await save("ana", "bar", { work_status: "done", seen_version: 1 })).status).toBe(403);
+    expect((await one("bar")).status).toBe("backlog");
+    expect((await save("ben", "bar", { work_owner: id.ana, seen_version: 1 })).data).toBe(2);
+    expect((await save("ana", "bar", { work_owner: id.ana, work_status: "done", seen_version: 2 })).data).toBe(3);
+    // The maker keeps the right, and full access changes what somebody else made.
+    expect((await save("ben", "hall", { work_owner: id.ben, seen_version: 1 })).data).toBe(2);
+    expect((await save("ana", "hall", { work_owner: id.ben, work_title: "Book the big hall", seen_version: 2 })).data).toBe(3);
+    // Whoever gives it away and did not make it loses the right.
+    expect((await save("ana", "bar", { seen_version: 3 })).data).toBe(4);
+    expect((await save("ana", "bar", { seen_version: 4 })).status).toBe(403);
+    for (const who of ["ana", "ben", "boss"]) for (const method of ["PATCH", "DELETE"]) expect((await rest("work?id=eq.hall", key[who], method, method === "PATCH" ? { title: "x" } : undefined)).status, who).toBe(403);
+  });
+
+  it("stops a change on an old version, and lets only one of two win", async () => {
+    expect((await save("ben", "hall", { seen_version: 1 })).status).toBe(409);
+    expect((await save("ben", "hall")).status).toBe(409);
+    expect((await save("ben", "never", { seen_version: 4 })).status).toBe(409);
+    const both = await Promise.all([save("ben", "hall", { seen_version: 3 }), save("boss", "hall", { seen_version: 3 })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const twice = await Promise.all([save("ben", "same"), save("boss", "same")]);
+    expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("writes down every change, for those who run the event", async () => {
+    const lines = await must("record_changes?kind=eq.work&record_id=eq.bar&order=id", key.ben, "GET") as { person_id: string; before: { status: string } | null; after: { status: string } }[];
+    expect(lines.map((x) => [x.person_id, x.before?.status ?? null, x.after.status])).toEqual([[id.ben, null, "backlog"], [id.ben, "backlog", "backlog"], [id.ana, "backlog", "done"], [id.ana, "done", "backlog"]]);
+    expect(await must("record_changes?kind=eq.work", key.ana, "GET")).toEqual([]);
+  });
+
+  it("keeps the tasks of a project with their project", async () => {
+    expect((await save("ana", "t1", { work_project: "p1" })).status).toBe(424);
+    await save("ana", "p1", { work_kind: "project" });
+    await save("ana", "t1", { work_project: "p1", work_scope: "lisbon" });
+    await save("ben", "t2", { work_project: "p1" });
+    expect([(await one("t1")).scope_id, (await one("t2")).scope_id]).toEqual(["club", "club"]);
+    expect((await save("ana", "t1", { seen_version: 1 })).status).toBe(422);
+    expect((await save("ana", "p1", { work_kind: "project", work_scope: "lisbon", seen_version: 1 })).data).toBe(2);
+    expect([await one("t1"), await one("t2")].map((t) => [t.scope_id, t.version, t.updated_by])).toEqual([["lisbon", 2, id.ana], ["lisbon", 2, id.ana]]);
+    expect((await must("record_changes?record_id=eq.t2&order=id.desc&limit=1", SERVICE, "GET"))[0]).toMatchObject({ person_id: id.ana, before: { scope_id: "club" }, after: { scope_id: "lisbon" } });
+    // Ben made t2, but it now belongs to an event he is not in.
+    expect((await save("ben", "t2", { work_project: "p1", seen_version: 2 })).status).toBe(403);
+    // A project moves while one of its tasks is saved: neither may block or undo the other.
+    const both = await Promise.all([save("ana", "p1", { work_kind: "project", seen_version: 2 }), save("ana", "t1", { work_project: "p1", work_scope: "lisbon", work_status: "done", seen_version: 2 })]);
+    expect(both[0].status).toBe(200);
+    expect([200, 409]).toContain(both[1].status);
+    expect([(await one("p1")).scope_id, (await one("t1")).scope_id]).toEqual(["club", "club"]);
+  });
+
+  it("gives work only to people who can open it, in an event that exists", async () => {
+    expect((await save("ana", "l1", { work_scope: "lisbon", work_owner: id.ben })).status).toBe(422);
+    expect((await save("ana", "l1", { work_scope: "lisbon", work_owner: id.boss })).status).toBe(200);
+    expect((await save("ana", "l2", { work_scope: "nowhere" })).status).toBe(424);
+    expect((await save("ana", "l3", { work_title: " " })).status).toBe(400);
+    expect((await save("ana", "l3", { work_status: "later" })).status).toBe(400);
+  });
+
+  it("lets everybody in the event comment once, under their own name", async () => {
+    const comment = randomUUID();
+    expect((await say("ana", "same", comment)).status).toBeLessThan(300);
+    expect((await say("ana", "same", comment)).status).toBeLessThan(300);
+    expect((await say("ben", "same", comment)).status).toBe(422);
+    expect(await must("work_comments?select=id,author_id,text&work_id=eq.same", key.ben, "GET")).toEqual([{ id: comment, author_id: id.ana, text: "Done?" }]);
+    expect((await one("same")).version).toBe(1);
+    expect((await say("ana", "nothing")).status).toBe(424);
+    for (const method of ["PATCH", "DELETE"]) expect((await rest(`work_comments?id=eq.${comment}`, key.ana, method, method === "PATCH" ? { text: "x" } : undefined)).status).toBe(403);
+    expect((await rest("work_comments", key.ana, "POST", { id: randomUUID(), work_id: "same", author_id: id.ben, text: "Not Ben" })).status).toBe(403);
+  });
+});
+
 describe("what people can reach", () => {
   it("shows only your events and your own record", async () => {
     expect((await must("scopes?select=id&order=id", key.ana, "GET"))).toEqual([{ id: "club" }, { id: "lisbon" }]);

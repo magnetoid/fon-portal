@@ -2,9 +2,11 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { closeEventNotice, syncEvents, useEventNotice } from "@/data/events-sync";
+import { syncEvents } from "@/data/events-sync";
 import { signInAs, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
+import { closeSaveNotice, useSaveNotice } from "@/data/record-sync";
+import { syncWork } from "@/data/work-sync";
 
 /** The last person on this device, for Show day without a network. The server still decides everything it is asked. */
 const KEY = "fon-me-v1";
@@ -45,13 +47,17 @@ export function useSignIn(): Me | null {
     return () => { on = false; };
   }, [door, outside]);
   const id = me?.id;
-  useEffect(() => (id ? syncEvents(id) : undefined), [id]);
+  useEffect(() => {
+    if (!id) return;
+    const stops = [syncEvents(id), syncWork(id)];
+    return () => stops.forEach((stop) => stop());
+  }, [id]);
   return me;
 }
 
-/** Says that an event was not saved, until the person has read it. */
-export function EventNotice() {
-  const text = useEventNotice();
+/** Says that something was not saved, until the person has read it. */
+export function SaveNotice() {
+  const text = useSaveNotice();
   if (!text) return null;
-  return <div className="returned" role="alert"><p>{text}</p><button type="button" className="text-button" onClick={closeEventNotice}>Close</button></div>;
+  return <div className="returned" role="alert"><p>{text}</p><button type="button" className="text-button" onClick={closeSaveNotice}>Close</button></div>;
 }

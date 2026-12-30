@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { mayChange } from "@/data/me";
 import { addDays, dueLabel, formatDate, isOverdue, personName, scopeLabel, STATUSES, tasksOf, weekOf, type Status, type WorkItem, type WorkType } from "@/data/work";
 import { useScopes } from "@/data/setup-store";
 import { updateWork } from "@/data/work-store";
@@ -49,7 +50,7 @@ export function BoardView({ items, all, type, today, onAdd }: ViewProps) {
           >
             <header><StatusBadge status={column.id} /> <span>{cards.length}</span></header>
             {cards.map((item) => (
-              <article key={item.id} className="card" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-fon-work", item.id)}>
+              <article key={item.id} className="card" draggable={mayChange(item)} onDragStart={(e) => e.dataTransfer.setData("application/x-fon-work", item.id)}>
                 <h2><Link href={recordHref(item.id)} scroll={false} draggable={false}>{item.title}</Link></h2>
                 <p className="quiet">{scopeLabel(scopes, item.scope)}</p>
                 <Person id={item.ownerId} />

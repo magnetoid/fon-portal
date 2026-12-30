@@ -4,7 +4,7 @@ import { useKeeper } from "@/data/offline-store";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Assistant } from "./assistant/launcher";
-import { EventNotice } from "./signed-in";
+import { SaveNotice } from "./signed-in";
 import { SideMenu } from "./side-menu";
 import { StaffOnly } from "./staff-only";
 import { Toasts } from "./toast";
@@ -23,7 +23,7 @@ export function Frame({ children }: { children: ReactNode }) {
       <SideMenu />
       <div className="main">
         <TopBar />
-        <main id="content" tabIndex={-1} className="page"><EventNotice /><StaffOnly>{children}</StaffOnly></main>
+        <main id="content" tabIndex={-1} className="page"><SaveNotice /><StaffOnly>{children}</StaffOnly></main>
       </div>
       <Assistant />
       <Toasts />

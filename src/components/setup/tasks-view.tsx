@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CATEGORIES, DELIVERABLES, SCALES } from "@/data/catalogue";
+import { mayChange } from "@/data/me";
 import { dueChanges, holderOf, isOurs, missingDependencies, newTasks, taskId, type Pick } from "@/data/setup";
 import { addDays, dueLabel, formatDate, personName, type Department } from "@/data/work";
 import { addItems, moveDeadlines, useToday, useWork } from "@/data/work-store";
@@ -37,7 +38,7 @@ export function TasksView() {
     words.every((w) => `${r.d.name} ${r.d.category.name} ${r.department}`.toLowerCase().includes(w)));
   const choose = (id: string, change: Choice) => { setNote(""); setChoices({ ...choices, [id]: { ...choices[id], ...change } }); };
   const free = seen.filter((r) => !r.made);
-  const moves = dueChanges(work, e);
+  const moves = dueChanges(work, e).filter((m) => mayChange(m.item));
   const missing = missingDependencies(work, e, picks);
 
   function generate(button: HTMLElement) {

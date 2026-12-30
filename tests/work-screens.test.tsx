@@ -6,7 +6,9 @@ import { ProjectsTasks } from "@/components/work/projects-tasks";
 import { WorkRecord } from "@/components/work/work-record";
 import { TopBar } from "@/components/top-bar";
 import { WorkspaceProvider } from "@/components/workspace";
-import { resetWork } from "@/data/work-store";
+import { signInAs } from "@/data/me";
+import { createItem } from "@/data/work";
+import { getWork, resetWork, setWork } from "@/data/work-store";
 
 let search = "";
 vi.mock("next/navigation", () => ({
@@ -19,7 +21,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
   resetWork();
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); signInAs(null); });
 
 const show = (screenElement: React.ReactNode) => render(<WorkspaceProvider><TopBar />{screenElement}</WorkspaceProvider>);
 const region = (name: string) => within(screen.getByRole("region", { name }));
@@ -111,4 +113,16 @@ describe("Projects & Tasks", () => {
     act(() => { window.dispatchEvent(new StorageEvent("storage", { key: "fon-work-v1" })); });
     expect(screen.queryByRole("link", { name: "Episode identity" })).toBeNull();
   });
+});
+
+it("lets somebody who may not change a task read it and comment on it", async () => {
+  signInAs({ id: "ana", name: "Ana", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "creative" }], colleagues: [] });
+  setWork([...getWork(), createItem("theirs", { type: "task", title: "Call the venue", scope: "s2-e03", creatorId: "ben" })]);
+  search = "record=theirs";
+  render(<WorkRecord />);
+  expect(screen.getByText(/Only its owner, the person who made it/)).toBeTruthy();
+  for (const name of ["Title", "Status", "Owner", "Due date", "Brief", "Document link"]) expect(screen.getByLabelText<HTMLInputElement>(name).matches(":disabled"), name).toBe(true);
+  await userEvent.type(screen.getByLabelText("Write a comment"), "Shall I help?");
+  await userEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  expect(screen.getByText("Shall I help?")).toBeTruthy();
 });

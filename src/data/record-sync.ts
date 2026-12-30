@@ -1,0 +1,206 @@
+"use client";
+
+/**
+ * Keeps one kind of record in this browser the same as in the database, for a person who is signed in.
+ * The screens keep reading their own store. Where sign-in is off, nothing here runs.
+ */
+import { createSavedState } from "./saved-state";
+
+/** The version of each record that this browser has seen, and the records it still has to send. */
+export type SyncState = { personId: string; versions: Record<string, number>; waiting: string[] };
+type Saved = { id: string; version: number };
+type Options<T extends { id: string }, S extends Saved> = {
+  key: string; url: string; afterTyping: number; lookAgain: number;
+  all: () => T[]; setAll: (records: T[]) => void;
+  /** Told which record a person changed, or nothing when the store starts again. */
+  onChange: (f: (id?: string) => void) => () => void;
+  name: (record: T) => string;
+  /** False for what belongs to this browser only, such as samples and drafts. */
+  isShared: (record: T) => boolean;
+  toInput: (record: T, version: number) => object;
+  fromSaved: (saved: S, here?: T) => T;
+  /** True when something changed that does not raise the version. */
+  differs?: (saved: S, here: T) => boolean;
+  /** The record that has to be saved before this one. */
+  parent?: (record: T) => string | null;
+  /** Records that belong to this one. */
+  within?: (id: string) => string[];
+  /** What to do with a new record that may not be saved. Answers with a sentence for the person, or nothing. */
+  refusedNew: (record: T) => string;
+  /** Sends whatever else is waiting, before the records are read again. */
+  also?: () => Promise<void>;
+  /** Another person starts here. Answers with what they still had to send. */
+  onSwitch?: (before: SyncState, personId: string) => SyncState;
+};
+
+const notice = createSavedState<string>("fon-event-notice-v1", "", (s) => typeof s === "string", "tab");
+/** What went wrong with saving. It stays until the person closes it. */
+export const useSaveNotice = notice.use;
+export const closeSaveNotice = () => notice.set("");
+export const saySaveProblem = (text: string) => notice.set(text);
+export const TRYING = " is saved only in this browser for now. The portal keeps trying.";
+const worked = () => { if (notice.get().endsWith(TRYING)) closeSaveNotice(); };
+
+/** The same content, in whatever order the database wrote it. */
+const plain = (x: unknown) => JSON.stringify(x, (_key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+export function createRecordSync<T extends { id: string }, S extends Saved>(o: Options<T, S>) {
+  const EMPTY: SyncState = { personId: "", versions: {}, waiting: [] };
+  const state = createSavedState<SyncState>(o.key, EMPTY, (s) => { const x = s as SyncState | null; return !!x && typeof x.personId === "string" && !!x.versions && Array.isArray(x.waiting); });
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const queued = new Set<string>(), sending = new Set<string>();
+  let running = 0, asked = 0;
+  // One at a time and in order, so that a project arrives before its tasks.
+  let line: Promise<unknown> = Promise.resolve();
+  const inLine = (job: () => Promise<unknown>) => { line = line.then(job).catch(() => {}); };
+
+  const find = (id: string) => o.all().find((r) => r.id === id);
+  const change = (next: Partial<SyncState>) => state.set({ ...state.get(), ...next });
+  const isKnown = (id: string) => id in state.get().versions;
+  const isWaiting = (id: string) => state.get().waiting.includes(id);
+  const done = (id: string) => change({ waiting: state.get().waiting.filter((x) => x !== id) });
+  // What is still being sent keeps the text of this person. Its answer decides.
+  const busy = (id: string) => isWaiting(id) || sending.has(id);
+
+  async function load(run: number): Promise<boolean> {
+    const turn = ++asked;
+    const r = await fetch(o.url, { cache: "no-store" });
+    const found: unknown = r.ok ? await r.json() : null;
+    // An answer that left before something was saved is older than what is here.
+    if (!Array.isArray(found) || run !== running || turn !== asked) return false;
+    const saved = found as S[], { versions } = state.get();
+    const here = new Map(o.all().map((x) => [x.id, x]));
+    const fresh = saved.filter((s) => {
+      const seen = versions[s.id] ?? 0, mine = here.get(s.id);
+      return !busy(s.id) && (s.version > seen || (s.version === seen && (!mine || !!o.differs?.(s, mine))));
+    });
+    const ids = new Set(saved.map((s) => s.id));
+    const gone = new Set(Object.keys(versions).filter((id) => !busy(id) && !ids.has(id)));
+    if (!fresh.length && !gone.size) return true;
+    const byId = new Map(fresh.map((s) => [s.id, o.fromSaved(s, here.get(s.id))]));
+    o.setAll([...o.all().filter((x) => !gone.has(x.id)).map((x) => byId.get(x.id) ?? x), ...[...byId.values()].filter((x) => !here.has(x.id))]);
+    change({ versions: { ...Object.fromEntries(Object.entries(versions).filter(([id]) => !gone.has(id))), ...Object.fromEntries(fresh.map((s) => [s.id, s.version])) } });
+    return true;
+  }
+
+  /** Forgets what this browser knew about a record, so that the next answer replaces it. */
+  function takeTheirs(id: string) {
+    done(id);
+    const forget = new Set([id, ...(o.within?.(id) ?? []).filter((x) => !busy(x))]);
+    change({ versions: Object.fromEntries(Object.entries(state.get().versions).filter(([x]) => !forget.has(x))) });
+  }
+
+  async function send(id: string, run: number, closing = false) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    queued.delete(id);
+    // It was refused or replaced while it waited in line.
+    if (!isWaiting(id)) return;
+    const record = find(id);
+    if (!record || !o.isShared(record)) return done(id);
+    const name = o.name(record);
+    // Without a name it cannot be saved. It waits until there is one.
+    if (sending.has(id) || !name.trim() || run !== running) return;
+    const version = state.get().versions[id] ?? 0;
+    sending.add(id);
+    try {
+      const r = await fetch(o.url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o.toInput(record, version)), keepalive: closing, signal: AbortSignal.timeout(20_000) });
+      const answer = (await r.json().catch(() => ({}))) as { version?: number; error?: string };
+      sending.delete(id);
+      if (run !== running) return;
+      asked++;
+      if (r.ok && answer.version) {
+        change({ versions: { ...state.get().versions, [id]: answer.version } });
+        worked();
+        // Something was typed while this was on its way.
+        if (find(id) === record) done(id); else later(id, run);
+      } else if (r.status === 409) {
+        takeTheirs(id);
+        const loaded = await load(run).catch(() => false), theirs = find(id);
+        // The same content means that it was saved before, and only the answer got lost.
+        if (!loaded || !theirs || plain(o.toInput(theirs, 0)) !== plain(o.toInput(record, 0))) notice.set(`Somebody else changed ${name}. You now see their version, and your last change was not saved.`);
+      } else if (r.status === 424) {
+        // What it belongs to is not saved yet. It waits.
+      } else if (r.status >= 400 && r.status < 500 && r.status !== 401) {
+        let more = "";
+        if (version) takeTheirs(id); else { [id, ...(o.within?.(id) ?? [])].forEach(done); more = o.refusedNew(record); }
+        notice.set([`${name} was not saved.`, answer.error, more].filter(Boolean).join(" "));
+      } else notice.set(name + TRYING);
+    } catch {
+      if (run === running) notice.set(name + TRYING);
+    } finally {
+      sending.delete(id);
+    }
+  }
+  /** When nothing is left to send, the rest goes out and the records are read again. */
+  async function settle(run: number) {
+    if (queued.size || run !== running) return;
+    await o.also?.();
+    if (run === running) await load(run);
+  }
+  function enqueue(id: string, run: number) {
+    if (queued.has(id)) return;
+    queued.add(id);
+    inLine(() => send(id, run));
+    inLine(() => settle(run));
+  }
+  function later(id: string, run: number) {
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(() => { timers.delete(id); enqueue(id, run); }, o.afterTyping));
+  }
+  function touch(id: string) {
+    const record = find(id);
+    if (!record) return;
+    if (!o.isShared(record)) {
+      // Others work with it already, so it stays where they see it.
+      if (isKnown(id)) { takeTheirs(id); notice.set(`${o.name(record)} is shared with others, so it cannot move to a draft or sample event.`); poke(); }
+      return;
+    }
+    const parent = o.parent?.(record);
+    if (parent && !isKnown(parent) && !isWaiting(parent)) touch(parent);
+    if (!isWaiting(id)) change({ waiting: [...state.get().waiting, id] });
+    later(id, running);
+  }
+
+  /** Sends what `also` is about, without waiting for the next look. */
+  const poke = () => { const run = running; inLine(() => settle(run)); };
+
+  /** Starts for one person. Call the answer to stop. */
+  function start(personId: string): () => void {
+    const run = ++running;
+    // Unsent changes of somebody else on this computer must not be saved under this name.
+    const before = state.get();
+    if (before.personId !== personId) state.set(o.onSwitch?.(before, personId) ?? { ...EMPTY, personId });
+    const look = () => {
+      if (document.visibilityState === "hidden") return;
+      state.get().waiting.forEach((id) => { if (!timers.has(id)) enqueue(id, run); });
+      inLine(() => settle(run));
+    };
+    const leave = () => { if (document.visibilityState === "hidden") [...timers.keys()].forEach((id) => void send(id, run, true)); };
+    // Another tab of the same person must not make this one send an old version.
+    const unfollow = state.follow();
+    const off = o.onChange((id) => {
+      if (id) return touch(id);
+      change({ versions: {}, waiting: [] });
+      look();
+    });
+    look();
+    const timer = setInterval(look, o.lookAgain);
+    window.addEventListener("focus", look);
+    window.addEventListener("online", look);
+    document.addEventListener("visibilitychange", leave);
+    return () => {
+      if (run === running) running++;
+      off();
+      unfollow();
+      clearInterval(timer);
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+      queued.clear();
+      window.removeEventListener("focus", look);
+      window.removeEventListener("online", look);
+      document.removeEventListener("visibilitychange", leave);
+    };
+  }
+  return { start, touch, poke, isKnown, isWaiting };
+}

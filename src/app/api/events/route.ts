@@ -1,10 +1,9 @@
 import { isEventInput, type SavedEvent } from "@/data/events";
 import type { Episode } from "@/data/setup";
 import type { Plan } from "@/data/plan";
-import { asPerson, PRIVATE as headers } from "@/lib/session";
+import { asPerson, PRIVATE as headers, refused, say } from "@/lib/session";
 import { settings } from "@/lib/supabase";
 
-const say = (error: string, status: number) => Response.json({ error }, { status, headers });
 type Row = { scope_id: string; code: string; version: number; details: Partial<Episode>; scopes: { name: string; archived: boolean }; event_plans: { plan: Plan } | null };
 
 /** The events this person may open. */
@@ -24,8 +23,5 @@ export async function PUT(request: Request) {
   const { data, error, status } = await (await asPerson()).rpc("save_event", {
     event_id: e.id, event_code: e.code, event_name: e.name.trim(), is_archived: e.archived, new_details: e.details, new_plan: e.plan, seen_version: e.version,
   });
-  if (!error) return Response.json({ version: data }, { headers });
-  // The database wrote these sentences for people. Anything else could show how it works inside.
-  if ([401, 403, 409, 422].includes(status)) return say(error.message, status);
-  return status >= 500 || !status ? say("The database does not answer right now.", 503) : say("The database refused this change.", 422);
+  return error ? refused(error, status) : Response.json({ version: data }, { headers });
 }

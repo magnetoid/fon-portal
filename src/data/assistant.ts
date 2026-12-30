@@ -4,6 +4,7 @@
  */
 import { CASE_TYPES } from "./cases";
 import type { StepId } from "./creative";
+import { mayChange, NOT_YOURS } from "./me";
 import type { Ref } from "./media";
 import { conflictOf, lookUp, mayRead, wordsOf, type Audience, type Knowledge } from "./settings";
 import { newBlock, type Block } from "./shared";
@@ -285,6 +286,7 @@ export function problemOf(p: Proposal, w: Pick<World, "work" | "scopes" | "ideas
   if (p.kind === "change") {
     const item = w.work.find((x) => x.id === p.itemId);
     if (!item) return "The task no longer exists.";
+    if (!mayChange(item)) return NOT_YOURS;
     return String(item[p.field] ?? "") === p.from ? "" : `Somebody changed it in the meantime. ${FIELD_LABEL[p.field]} is now ${valueText(p.field, String(item[p.field] ?? ""), w.today)}.`;
   }
   return p.kind === "idea" && !w.ideas ? "Your role may not add ideas here." : "";

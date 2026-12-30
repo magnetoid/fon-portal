@@ -4,8 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { rememberRecord } from "@/data/last-opened-store";
+import { mayChange, NOT_YOURS } from "@/data/me";
 import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Status, type WorkItem } from "@/data/work";
-import { addWork, updateWork, useWork } from "@/data/work-store";
+import { addWork, moveWork, updateWork, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { Icon } from "../icon";
 import { TaskFiles } from "../media/in-place";
@@ -41,6 +42,7 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
   const scopes = useScopes();
   const project = items.find((i) => i.id === item.projectId);
   const [oldTitle, setOldTitle] = useState("");
+  const mine = mayChange(item);
   const change = (patch: Parameters<typeof updateWork>[1]) => updateWork(item.id, patch);
   return (
     <article className="record">
@@ -48,6 +50,8 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
         {project ? <Link href={recordHref(project.id)} scroll={false}>{project.title}</Link> : "Project"} / {scopeLabel(scopes, item.scope)}
       </p>
       <h1 className="sr-only">{item.title}</h1>
+      {mine ? null : <p className="quiet">{NOT_YOURS} You can add a comment.</p>}
+      <fieldset className="bare" disabled={!mine}>
       <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => { setOldTitle(item.title); change({ title }); }} /></div>
       {oldTitle ? <p role="status" className="quiet">Title changed. <button type="button" className="text-button" onClick={() => { change({ title: oldTitle }); setOldTitle(""); }}>Undo</button></p> : null}
       <div className="record-fields">
@@ -56,18 +60,16 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
         <SelectField label="Priority" value={item.priority} options={OPTIONS.priority} onChange={(v) => change({ priority: v as Priority })} />
         <DateField label="Due date" value={item.due} onSave={(due) => change({ due })} />
         <SelectField label="Department" value={item.department} options={OPTIONS.department} onChange={(v) => change({ department: v as Department })} />
-        {project ? null : <SelectField label="Episode" value={item.scope} options={scopes} onChange={(scope) => {
-          // A project's tasks always belong to the same episode as the project.
-          for (const i of [item, ...tasksOf(items, item.id)]) updateWork(i.id, { scope });
-        }} />}
+        {project ? null : <SelectField label="Episode" value={item.scope} options={scopes} onChange={(scope) => moveWork(item.id, scope)} />}
       </div>
       <section className="record-section">
         <h2>Brief</h2>
         <InlineText label="Brief" multiline value={item.brief} placeholder="Write a brief…" onSave={(brief) => change({ brief })} />
       </section>
+      </fieldset>
       {item.type === "project" ? <ActionItems project={item} tasks={tasksOf(items, item.id)} /> : null}
       <TaskFiles item={item} />
-      <Documents item={item} />
+      <fieldset className="bare" disabled={!mine}><Documents item={item} /></fieldset>
       <Comments item={item} />
     </article>
   );

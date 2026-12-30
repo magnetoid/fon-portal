@@ -14,7 +14,7 @@ export function NewWorkForm({ type, status = "backlog", scope, onClose }: { type
   const scopes = useScopes();
   const [work, setWork] = useState<NewWork>({
     type, title: "", status, priority: "Normal", department: "Creative", ownerId: null, due: null, brief: "",
-    scope: scope ?? scopes.find((s) => s.id === episodeId)?.id ?? "company",
+    scope: scope ?? scopes.find((s) => s.id === episodeId)?.id ?? scopes[0]?.id ?? "company",
   });
   const [actions, setActions] = useState("");
   const [error, setError] = useState("");

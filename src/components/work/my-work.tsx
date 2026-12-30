@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { mayChange, NOT_YOURS } from "@/data/me";
 import { CURRENT_PERSON_ID, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
 import { updateWork, useToday, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
@@ -154,15 +155,17 @@ export function MyWork() {
 
 function Details({ task }: { task: WorkItem }) {
   const scopes = useScopes();
+  const mine = mayChange(task);
   return (
     <>
       <p className="quiet">{scopeLabel(scopes, task.scope)} · {task.department}</p>
       <h2 className="details-title">{task.title}</h2>
-      <div className="details-fields">
+      {mine ? null : <p className="quiet">{NOT_YOURS} You can add a comment.</p>}
+      <fieldset className="bare" disabled={!mine}><div className="details-fields">
         <SelectField label="Owner" value={task.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => updateWork(task.id, { ownerId: v || null })} />
         <DateField label="Due" value={task.due} onSave={(due) => updateWork(task.id, { due })} />
         <SelectField label="Status" value={task.status} options={OPTIONS.status} onChange={(v) => updateWork(task.id, { status: v as Status })} />
-      </div>
+      </div></fieldset>
       {task.brief ? <p className="details-brief">{task.brief}</p> : null}
       <Link href={recordHref(task.id)} scroll={false} className="button button-primary">Open full task</Link>
       <Comments item={task} />

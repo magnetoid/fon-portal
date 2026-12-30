@@ -3,7 +3,7 @@
  * This only tidies the screens. The database checks every right itself.
  * Never call signInAs on the server: one server answers many people at once.
  */
-import { setCurrentPerson } from "./work";
+import { setCurrentPerson, type WorkItem } from "./work";
 
 export type Me = {
   id: string; name: string; title: string; isAdmin: boolean;
@@ -18,7 +18,12 @@ export function signInAs(next: Me | null) {
   setCurrentPerson(next, next?.colleagues ?? []);
 }
 
+export const isSignedIn = () => !!me;
 export const maySee = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope);
+
+/** Its owner, the person who made it, and people with full access in its event. Work that is only in this browser stays open to its user. */
+export const mayChange = (item: WorkItem) => !me || me.isAdmin || item.creatorId === undefined || me.id === item.creatorId || me.id === item.ownerId || me.events.some((e) => e.id === item.scope && e.role === "full");
+export const NOT_YOURS = "Only its owner, the person who made it and people with full access can change this.";
 
 /** The role somebody has in the picked place. Across all events it is full access only when they have that everywhere. */
 export function ownRole(person: Me, episodeId: string): string {

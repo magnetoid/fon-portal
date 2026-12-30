@@ -40,5 +40,5 @@ export function createSavedState<T>(key: string, initial: T, isValid: (saved: un
       if (!listeners.size) window.removeEventListener("storage", onStorage);
     };
   }
-  return { get, set, reset: () => set(initial), use: () => useSyncExternalStore(subscribe, get, () => initial) };
+  return { get, set, /** Without a component: follow what other tabs save. */ follow: () => subscribe(() => {}), reset: () => set(initial), use: () => useSyncExternalStore(subscribe, get, () => initial) };
 }
