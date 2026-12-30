@@ -1,13 +1,11 @@
-import { cookies } from "next/headers";
-import { connect, settings, whoIs } from "@/lib/supabase";
+import { asPerson, PRIVATE as headers } from "@/lib/session";
+import { settings, whoIs } from "@/lib/supabase";
 import type { Me } from "@/data/me";
 
 /** Who is signed in, their events and the names of colleagues. Empty while sign-in is not switched on. */
 export async function GET() {
-  const headers = { "Cache-Control": "private, no-store" };
   if (!settings()) return Response.json(null, { headers });
-  const jar = await cookies();
-  const client = connect({ getAll: () => jar.getAll(), set: (n, v, o) => void jar.set(n, v, o) });
+  const client = await asPerson();
   const who = await whoIs(client);
   if (who.state === "down") return Response.json({ error: "Sign-in does not answer right now." }, { status: 503, headers });
   if (who.state !== "in") return Response.json({ error: "Sign in first." }, { status: 401, headers });

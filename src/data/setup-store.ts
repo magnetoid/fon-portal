@@ -1,6 +1,6 @@
 "use client";
 
-/** Keeps Setup in this browser only. The database will replace this file. */
+/** Keeps Setup in this browser. For somebody who is signed in, events-sync.ts also keeps the events in the database. */
 import { useMemo } from "react";
 import { maySee } from "./me";
 import { createSavedState } from "./saved-state";
@@ -18,7 +18,16 @@ export function useSetup(): Setup {
   const setup = store.use();
   return useMemo(() => (setup.episodes.every((e) => maySee(e.id)) ? setup : { ...setup, episodes: setup.episodes.filter((e) => maySee(e.id)) }), [setup]);
 }
-export const resetSetup = store.reset;
+
+/** Told which event a person changed, or nothing when Setup starts again. */
+const watchers = new Set<(id?: string) => void>();
+export const onEpisodeChange = (f: (id?: string) => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+const tell = (id?: string) => watchers.forEach((f) => f(id));
+/** For events-sync.ts: every saved event, and a change that came from the database. */
+export const getEpisodes = () => store.get().episodes;
+export const setEpisodes = (episodes: Episode[]) => updateSetup({ episodes });
+
+export const resetSetup = () => { store.reset(); tell(); };
 export const updateSetup = (change: Partial<Setup>) => store.set({ ...store.get(), ...change });
 
 type Lists = "episodes" | "ideas" | "templates" | "documents";
@@ -26,10 +35,13 @@ type Lists = "episodes" | "ideas" | "templates" | "documents";
 export function saveSetup<K extends Lists>(list: K, record: Setup[K][number]) {
   const all = store.get()[list] as { id: string }[];
   updateSetup({ [list]: all.some((r) => r.id === record.id) ? all.map((r) => (r.id === record.id ? record : r)) : [...all, record] } as Partial<Setup>);
+  if (list === "episodes") tell(record.id);
 }
 /** Changes the latest saved episode, so two quick changes cannot undo each other. */
-export const changeEpisode = (id: string, change: Partial<Episode>) =>
+export function changeEpisode(id: string, change: Partial<Episode>) {
   updateSetup({ episodes: store.get().episodes.map((e) => (e.id === id ? { ...e, ...change } : e)) });
+  tell(id);
+}
 export const removeSetup = (list: Lists, id: string) =>
   updateSetup({ [list]: (store.get()[list] as { id: string }[]).filter((r) => r.id !== id) } as Partial<Setup>);
 

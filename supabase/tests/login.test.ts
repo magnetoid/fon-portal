@@ -95,6 +95,15 @@ describe("signing in", () => {
     expect(person).toMatchObject({ name: "Mila Test", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "creative" }] });
     expect(person.colleagues).toContainEqual({ id: person.id, name: "Mila Test" });
     expect(JSON.stringify(person)).not.toContain("@");
+    expect(await v.go("/api/events")).toMatchObject({ status: 200, text: "[]" });
+    const event = { id: "s2-e03", code: "S2/E03", name: "Lis Be Freaks", archived: false, version: 0, details: { city: "Lisbon" }, plan: {} };
+    const put = (body: object) => v.go("/api/events", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await put(event)).status).toBe(403);
+    expect((await put({ ...event, name: "" })).status).toBe(400);
+    await admin(`${REST_URL}/memberships?scope_id=eq.s2-e03`, "PATCH", { preset_id: "full" });
+    expect(await put(event)).toMatchObject({ status: 200, text: '{"version":1}' });
+    expect((await put(event)).status).toBe(409);
+    expect(JSON.parse((await v.go("/api/events")).text)).toEqual([{ ...event, version: 1 }]);
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

@@ -89,6 +89,45 @@ describe("rights", () => {
   });
 });
 
+describe("events", () => {
+  const save = (who: string, more: object = {}) => rest("rpc/save_event", key[who], "POST", { event_id: "club", event_code: "S2/E11", event_name: "Club", is_archived: false, new_details: { city: "Porto" }, new_plan: { fee: 2 }, seen_version: 0, ...more });
+  const history = async (who: string) => (await must("record_changes?record_id=eq.club&order=id", key[who], "GET")) as { person_id: string; before: { details: object } | null; after: { details: object } }[];
+
+  it("lets the person who runs an event save it, and stops a change made on an old version", async () => {
+    expect(await save("ben")).toEqual({ status: 200, data: 1 });
+    expect((await save("boss", { new_details: { city: "Braga" } })).status).toBe(409);
+    expect(await save("boss", { new_details: { city: "Braga" }, seen_version: 1 })).toEqual({ status: 200, data: 2 });
+    expect((await must("events?select=details,version&scope_id=eq.club", key.ben, "GET"))).toEqual([{ details: { city: "Braga" }, version: 2 }]);
+    const lines = await history("ben");
+    expect(lines.map((x) => [x.person_id, x.before?.details ?? null, x.after.details])).toEqual([[id.ben, null, { city: "Porto" }], [id.boss, { city: "Porto" }, { city: "Braga" }]]);
+  });
+
+  it("keeps two people who save at the same moment from both winning", async () => {
+    const both = await Promise.all([save("ben", { seen_version: 2 }), save("boss", { seen_version: 2 })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("shows staff the event without its money, and lets them change nothing", async () => {
+    expect((await must("events?select=scope_id", key.ana, "GET"))).toEqual([{ scope_id: "club" }]);
+    expect((await must("event_plans?select=scope_id", key.ana, "GET"))).toEqual([]);
+    expect((await must("event_plans?select=scope_id", key.ben, "GET"))).toEqual([{ scope_id: "club" }]);
+    expect(await history("ana")).toEqual([]);
+    expect((await save("ana", { seen_version: 3 })).status).toBe(403);
+    for (const who of ["ana", "ben", "boss"]) expect((await rest("events?scope_id=eq.club", key[who], "PATCH", { version: 9 })).status, who).toBe(403);
+    expect((await save("stranger", { seen_version: 3 })).status).toBe(401);
+    expect((await rest("events", token({ role: "anon" }))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("lets only administrators create an event, and keeps every ID once and forever", async () => {
+    const other = { event_id: "porto", event_name: "Porto" };
+    expect((await save("ben", { ...other, event_code: "S2/E12" })).status).toBe(403);
+    expect((await save("boss", other)).status).toBe(422);
+    expect((await save("boss", { event_code: "S2/E13", seen_version: 3 })).status).toBe(422);
+    expect((await save("boss", { event_id: "company", event_code: "S2/E14" })).status).toBe(403);
+    expect((await must("scopes?id=eq.porto", key.boss, "GET"))).toEqual([]);
+  });
+});
+
 describe("what people can reach", () => {
   it("shows only your events and your own record", async () => {
     expect((await must("scopes?select=id&order=id", key.ana, "GET"))).toEqual([{ id: "club" }, { id: "lisbon" }]);

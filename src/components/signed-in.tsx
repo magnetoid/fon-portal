@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { closeEventNotice, syncEvents, useEventNotice } from "@/data/events-sync";
 import { signInAs, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
 
@@ -43,5 +44,14 @@ export function useSignIn(): Me | null {
     }
     return () => { on = false; };
   }, [door, outside]);
+  const id = me?.id;
+  useEffect(() => (id ? syncEvents(id) : undefined), [id]);
   return me;
+}
+
+/** Says that an event was not saved, until the person has read it. */
+export function EventNotice() {
+  const text = useEventNotice();
+  if (!text) return null;
+  return <div className="returned" role="alert"><p>{text}</p><button type="button" className="text-button" onClick={closeEventNotice}>Close</button></div>;
 }
