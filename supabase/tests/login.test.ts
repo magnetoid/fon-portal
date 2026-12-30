@@ -137,6 +137,23 @@ describe("signing in", () => {
     expect([back.headers.get("content-type"), back.headers.get("x-content-type-options"), Buffer.from(await back.arrayBuffer()).equals(Buffer.from(bytes))]).toEqual(["image/jpeg", "nosniff", true]);
     expect((await v.go(`/api/feedback?id=${report.id}`, { method: "DELETE" })).status).toBe(200);
     expect([(await v.go("/api/feedback")).text, (await v.go(photo)).status]).toEqual(["[]", 404]);
+    // Only administrators see people and rights, and what they change counts at once.
+    const people = async () => v.go("/api/people");
+    expect([(await people()).status, (await new Visitor().go("/api/people")).status]).toEqual([403, 401]);
+    const dora = { id: randomUUID(), name: "Dora", email: "dora@fon.test", title: "", team: "", isAdmin: false, active: true, places: { "s2-e03": "creative" }, version: 0 };
+    expect((await v.go("/api/people", json("PUT", dora))).status).toBe(403);
+    await admin(`${REST_URL}/people?id=eq.${person.id}`, "PATCH", { is_admin: true });
+    expect(await v.go("/api/people", json("PUT", dora))).toMatchObject({ status: 200, text: '{"version":1}' });
+    expect((await v.go("/api/people", json("PUT", { ...dora, places: { "s2-e03": "owner" } }))).status).toBe(400);
+    const right = { scope: "s2-e03", person: null, preset: "creative", fn: "Offers", right: "approve", was: null, allowed: true };
+    expect((await v.go("/api/people/rights", json("PUT", [right]))).status).toBe(200);
+    expect((await v.go("/api/people/rights", json("PUT", [right]))).status).toBe(409);
+    const all = JSON.parse((await people()).text);
+    expect(all.people.find((p: { id: string }) => p.id === dora.id)).toEqual({ ...dora, version: 1, joined: false });
+    expect(all.grants).toEqual({ "s2-e03|role:creative|Offers|approve": "allow" });
+    expect(all.places[0]).toEqual({ id: "company", label: "Company" });
+    expect(JSON.parse((await v.go("/api/me")).text).grants).toEqual(all.grants);
+    await admin(`${REST_URL}/people?id=eq.${person.id}`, "PATCH", { is_admin: false });
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

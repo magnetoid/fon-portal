@@ -8,14 +8,14 @@ import { DefaultsView } from "./defaults-view";
 import { EmailsView, OutboxView } from "./emails-view";
 import { IntegrationsView } from "./integrations-view";
 import { KnowledgeView } from "./knowledge-view";
-import { RolesView } from "./roles-view";
-import { TeamsView, UsersView } from "./people-views";
+import { TeamsView } from "./people-views";
+import { RolesScreen, UsersScreen } from "./real-access";
 
 const VIEWS = [
   { id: "workspace", label: "Workspace defaults", company: true, View: DefaultsView },
-  { id: "users", label: "Users", View: UsersView },
+  { id: "users", label: "Users", View: UsersScreen },
   { id: "teams", label: "Teams", company: true, View: TeamsView },
-  { id: "roles", label: "Roles & permissions", View: RolesView },
+  { id: "roles", label: "Roles & permissions", View: RolesScreen },
   { id: "emails", label: "Lifecycle emails", company: true, View: EmailsView },
   { id: "outbox", label: "Local outbox", View: OutboxView },
   { id: "integrations", label: "Integrations & APIs", View: IntegrationsView },
@@ -39,7 +39,7 @@ export function SettingsScreen() {
         </div>
       </div>
       <p className="sample-note">
-        {isSignedIn() ? "Users, roles and the outbox are samples in this browser only, and they protect and send nothing. The rest is shared." : "Sample settings, saved in this browser only. They protect and send nothing."}{" "}
+        {isSignedIn() ? "The outbox is a sample in this browser only, and nothing is sent. The rest is shared." : "Sample settings, saved in this browser only. They protect and send nothing."}{" "}
         <button type="button" className="text-button" onClick={() => window.confirm(isSignedIn() ? "Remove your changes to the samples? Shared settings stay." : "Remove your changes and bring back the sample settings?") && resetSettings()}>Reset settings</button>
       </p>
     </div>

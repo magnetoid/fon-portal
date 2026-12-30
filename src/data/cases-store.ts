@@ -3,8 +3,9 @@
 /** Keeps the cases in this browser only. The database will replace this file. */
 import { useMemo } from "react";
 import { SAMPLE_CASES, caseType, openCase, type Act, type Case, type NewCase, type Result } from "./cases";
+import { accessOf } from "./me";
 import { createSavedState } from "./saved-state";
-import { accessFor, FUNCTIONS, type Grants, type Right } from "./settings";
+import { FUNCTIONS, type Grants, type Right } from "./settings";
 import { useSettings } from "./settings-store";
 import { CURRENT_PERSON_ID } from "./work";
 
@@ -33,7 +34,7 @@ export function startCase(input: NewCase): Result {
 
 /** Preview only, like every role in the portal: the case follows the permissions of its own function. */
 export const mayUseCase = (grants: Grants, roleId: string, c: Pick<Case, "typeId" | "scope">, right: Right) =>
-  accessFor(grants, c.scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === caseType(c.typeId).fn)!, right).allowed;
+  accessOf(grants, c.scope, roleId, FUNCTIONS.find((f) => f.name === caseType(c.typeId).fn)!, right).allowed;
 export function useCases(roleId: string): Case[] {
   const cases = store.use();
   const { grants } = useSettings();

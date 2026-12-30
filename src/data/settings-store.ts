@@ -1,10 +1,11 @@
 "use client";
 
 /** Keeps the settings in this browser. For somebody who is signed in, settings-sync.ts also keeps most of them in the database. */
+import { accessOf } from "./me";
 import { createSavedState, watched } from "./saved-state";
 import { settingsEntries } from "./shared-records";
 import type { Scope } from "./work";
-import { accessFor, fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
+import { fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
 
 const isSettings = (saved: unknown) => {
   const s = saved as Settings | null;
@@ -13,10 +14,10 @@ const isSettings = (saved: unknown) => {
 const store = createSavedState<Settings>("fon-settings-v1", SAMPLE_SETTINGS, isSettings);
 
 export const useSettings = store.use;
-/** Preview only, like every role in the portal: what the chosen role may do in one place. */
+/** What the person, or the previewed role, may do in one place. It tidies the screens; the database checks for itself. */
 export function useAccess(roleId: string) {
   const { grants } = store.use();
-  return (name: string, scope: Scope, right: Right) => accessFor(grants, scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
+  return (name: string, scope: Scope, right: Right) => accessOf(grants, scope, roleId, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
 }
 /** For settings-sync.ts: all settings, a change that came from the database, and which record a person changed. */
 export const getSettings = store.get;

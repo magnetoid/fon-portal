@@ -3,6 +3,7 @@
  * This only tidies the screens. The database checks every right itself.
  * Never call signInAs on the server: one server answers many people at once.
  */
+import { accessFor, type Access, type Grants, type PortalFunction, type Right } from "./settings";
 import { setCurrentPerson, type WorkItem } from "./work";
 
 export type Me = {
@@ -10,6 +11,8 @@ export type Me = {
   /** The company and the events this person belongs to, each with their role there. */
   events: { id: string; name: string; role: string }[];
   colleagues: { id: string; name: string }[];
+  /** Exceptions to the roles that count for this person. Missing in what a device remembered before they existed. */
+  grants?: Grants;
 };
 
 let me: Me | null = null;
@@ -26,6 +29,18 @@ export const mayChange = (item: WorkItem) => !me || me.isAdmin || item.creatorId
 /** Administrators, and people with full access in this place. */
 export const mayRun = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope && e.role === "full");
 export const NOT_YOURS = "Only its owner, the person who made it and people with full access can change this.";
+
+/**
+ * What somebody may do in one place. Where sign-in is off, the chosen role and the sample exceptions decide.
+ * A signed-in person has their own role in that very place, whatever is picked in the top bar. An administrator may look as another role.
+ */
+export function accessOf(sample: Grants, scope: string, roleId: string, fn: PortalFunction, right: Right): Access {
+  if (!me) return accessFor(sample, scope, { presetId: roleId }, fn, right);
+  const grants = me.grants ?? {};
+  if (me.isAdmin) return accessFor(grants, scope, { presetId: roleId }, fn, right);
+  const presetId = me.events.find((e) => e.id === scope)?.role ?? "";
+  return accessFor(grants, scope, { presetId, user: { id: me.id, name: me.name, email: "", title: "", teamId: "", presetId, scopes: me.events.map((e) => e.id), active: true } }, fn, right);
+}
 
 /** The role somebody has in the picked place. Across all events it is full access only when they have that everywhere. */
 export function ownRole(person: Me, episodeId: string): string {

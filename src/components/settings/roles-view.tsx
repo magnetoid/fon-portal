@@ -1,25 +1,37 @@
 "use client";
 
 import { useState } from "react";
-import { accessFor, AREAS, canOpen, FUNCTIONS, grantKey, MODULE_NAMES, PRESETS, RIGHTS, type Grants, type PortalFunction, type Right } from "@/data/settings";
+import { accessFor, AREAS, canOpen, FUNCTIONS, grantKey, MODULE_NAMES, PRESETS, RIGHTS, type Grants, type PortalFunction, type Right, type User } from "@/data/settings";
 import { updateSettings, useSettings } from "@/data/settings-store";
-import { scopeLabel, type Scope } from "@/data/work";
+import { scopeLabel, type Scope, type ScopeOption } from "@/data/work";
 import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { SelectField } from "../work/fields";
 import { Modal } from "../work/modal";
 
+/** The sample people and rights of this browser. */
 export function RolesView() {
-  const { grants: saved, users } = useSettings();
+  const { grants, users } = useSettings();
+  return <RightsTable saved={grants} scopes={useScopes()} usersIn={() => users} onSave={(next) => updateSettings({ grants: next })} />;
+}
+
+/** `usersIn` gives everybody with their role in one place. `onSave` returns what went wrong, or nothing. */
+export function RightsTable({ saved, scopes, usersIn, onSave }: { saved: Grants; scopes: ScopeOption[]; usersIn: (scope: Scope) => User[]; onSave: (grants: Grants) => string | void | Promise<string | void> }) {
   const { episodeId } = useWorkspace();
-  const scopes = useScopes();
   const [scope, setScope] = useState<Scope>(scopes.find((s) => s.id === episodeId)?.id ?? "company");
   const [preset, setPreset] = useState("creative");
   const [userId, setUserId] = useState("");
-  const [draft, setDraft] = useState<Grants | null>(null);
+  const [edited, setEdited] = useState<{ from: Grants; to: Grants } | null>(null);
+  // Changes count only on top of the rights they were made on.
+  const draft = edited?.from === saved ? edited.to : null;
+  const setDraft = (to: Grants | null) => setEdited(to && { from: saved, to });
   const [open, setOpen] = useState<PortalFunction | null>(null);
   const [reviewing, setReviewing] = useState(false);
 
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const users = usersIn(scope);
   const user = users.find((u) => u.id === userId);
   const presetId = user?.presetId ?? preset;
   const subject = user ? `person:${user.id}` : `role:${presetId}`;
@@ -37,6 +49,14 @@ export function RolesView() {
     setDraft(next);
   }
 
+  function save(dialog: HTMLDialogElement | null) {
+    const finish = (wrong: string | void) => { setProblem(wrong ?? ""); if (!wrong) setEdited(null); dialog?.close(); };
+    const answer = onSave(grants);
+    if (!(answer instanceof Promise)) return finish(answer);
+    setBusy(true);
+    void answer.catch(() => "Nothing was saved. Try again.").then((wrong) => { setBusy(false); finish(wrong); });
+  }
+
   return (
     <section className="panel">
       <h2>Roles &amp; permissions</h2>
@@ -49,6 +69,7 @@ export function RolesView() {
       </div>
       {locked ? <p className="quiet">Full access always has every right, so nobody can be shut out.</p> : null}
       {user && !canOpen(user, scope) ? <p className="field-error">{user.name} cannot open {scopeLabel(scopes, scope)}, so nothing here applies.</p> : null}
+      {problem ? <p role="alert" className="field-error">{problem}</p> : null}
       {changed.length ? (
         <div className="save-bar" role="status">
           <b>{changed.length} unsaved {changed.length === 1 ? "change" : "changes"}</b>
@@ -118,7 +139,7 @@ export function RolesView() {
               return <li key={key}><div><b>{fn} · {RIGHTS.find((r) => r.id === right)?.label}</b><small>{name} · {scopeLabel(scopes, place)}</small></div><span>{word(saved[key])} → {word(grants[key])}</span></li>;
             })}
           </ul>
-          <div className="form-actions"><button type="button" className="button button-primary" onClick={(e) => { updateSettings({ grants }); setDraft(null); e.currentTarget.closest("dialog")?.close(); }}>Save permissions</button></div>
+          <div className="form-actions"><button type="button" className="button button-primary" disabled={busy} onClick={(e) => save(e.currentTarget.closest("dialog"))}>Save permissions</button></div>
         </Modal>
       ) : null}
     </section>

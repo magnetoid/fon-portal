@@ -4,8 +4,9 @@ import { StaffOnly } from "@/components/staff-only";
 import { TopBar } from "@/components/top-bar";
 import { WorkspaceProvider } from "@/components/workspace";
 import { episodeChoices } from "@/data/dashboard";
-import { maySee, ownRole, signInAs, type Me } from "@/data/me";
+import { accessOf, maySee, ownRole, signInAs, type Me } from "@/data/me";
 import { resetPeople, usePeople } from "@/data/people-store";
+import { FUNCTIONS, type Right } from "@/data/settings";
 import { SAMPLE_SETUP } from "@/data/setup";
 import { mentions } from "@/data/shared";
 import { CURRENT_PERSON_ID, PEOPLE, personName, SAMPLE_PERSON_ID, SAMPLE_STAFF, SAMPLE_WORK } from "@/data/work";
@@ -67,4 +68,15 @@ it("remembers the person without a network, and forgets them when they are signe
   answer = () => new Response("", { status: 401 });
   show(); await waitFor(() => expect(localStorage.getItem("fon-me-v1")).toBeNull());
   expect(CURRENT_PERSON_ID).toBe(SAMPLE_PERSON_ID);
+});
+
+it("gives a person the rights of their own role in each place, with their exceptions", () => {
+  const may = (scope: string, name: string, right: Right, roleId = "full") => accessOf({ "a|role:creative|Offers|approve": "allow" }, scope, roleId, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
+  signInAs({ ...ana, events: [{ id: "a", name: "A", role: "creative" }, { id: "b", name: "B", role: "full" }], grants: { "a|person:p-ana|Show day|read": "deny", "a|role:creative|Bookings|edit": "allow" } });
+  // Neither the picked role nor the sample exceptions count.
+  expect([may("a", "Episode DNA", "edit"), may("a", "Offers", "approve"), may("a", "Show day", "read"), may("a", "Bookings", "edit"), may("b", "Offers", "approve"), may("company", "Episode DNA", "read")]).toEqual([true, false, false, true, true, false]);
+  signInAs({ ...ana, isAdmin: true, events: [], grants: { "a|role:creative|Bookings|edit": "allow" } });
+  expect([may("x", "Offers", "approve"), may("a", "Bookings", "edit", "creative"), may("x", "Bookings", "edit", "creative")]).toEqual([true, true, false]);
+  signInAs(null);
+  expect([may("a", "Offers", "approve", "creative"), may("a", "Bookings", "edit", "creative")]).toEqual([true, false]);
 });

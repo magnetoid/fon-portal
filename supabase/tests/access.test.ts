@@ -373,6 +373,57 @@ describe("what people can reach", () => {
   });
 });
 
+describe("managing people and rights", () => {
+  const person = (who: string, target: string, seen_version: number, more: object = {}) => rest("rpc/save_person", key[who], "POST", { target, new_email: "fay@fon.test", new_name: "Fay", new_title: "", new_team: "", new_admin: false, new_active: true, places: {}, seen_version, ...more });
+  const rights = (who: string, ...changes: object[]) => rest("rpc/save_rights", key[who], "POST", { changes: changes.map((c) => ({ scope: "lisbon", person: null, preset: "creative", fn: "Offers", right: "approve", was: null, allowed: true, ...c })) });
+  const places = async (who: string) => Object.fromEntries((await must(`memberships?person_id=eq.${who}`, SERVICE, "GET") as { scope_id: string; preset_id: string }[]).map((m) => [m.scope_id, m.preset_id]));
+  const fay = randomUUID();
+
+  it("lets only administrators add a person, with a role in each place", async () => {
+    for (const who of ["ana", "ben"]) expect((await person(who, fay, 0)).status, who).toBe(403);
+    expect((await person("stranger", fay, 0)).status).toBe(401);
+    expect((await rest("rpc/save_person", token({ role: "anon" }), "POST", {})).status).toBeGreaterThanOrEqual(400);
+    expect(await person("boss", fay, 0, { new_email: " Fay@FoN.test ", places: { club: "creative", lisbon: "full" } })).toEqual({ status: 200, data: 1 });
+    expect((await must(`people?id=eq.${fay}`, SERVICE, "GET"))[0]).toMatchObject({ email: "fay@fon.test", name: "Fay", is_admin: false, version: 1 });
+    expect(await places(fay)).toEqual({ club: "creative", lisbon: "full" });
+    expect((await person("boss", randomUUID(), 0)).status).toBe(422);
+  });
+
+  it("changes a person and their places together, only on what the administrator saw", async () => {
+    expect((await person("boss", fay, 0)).status).toBe(409);
+    // One wrong place: nothing of it is saved.
+    expect((await person("boss", fay, 1, { new_name: "Other", places: { nowhere: "creative" } })).status).toBeGreaterThanOrEqual(400);
+    expect([(await must(`people?id=eq.${fay}`, SERVICE, "GET"))[0].name, await places(fay)]).toEqual(["Fay", { club: "creative", lisbon: "full" }]);
+    const lines = async () => (await must("access_changes?table_name=eq.memberships&select=id", key.boss, "GET")).length;
+    const before = await lines();
+    expect((await person("boss", fay, 1, { places: { club: "local-hero", lisbon: "full" } })).data).toBe(2);
+    expect([await places(fay), await lines() - before]).toEqual([{ club: "local-hero", lisbon: "full" }, 1]);
+    expect((await person("boss", fay, 2)).data).toBe(3);
+    expect(await places(fay)).toEqual({});
+  });
+
+  it("keeps administrators from locking themselves out, and the email of a sign-in as it is", async () => {
+    const boss = (more: object) => person("boss", id.boss, 1, { new_email: "boss@fon.test", new_name: "boss", new_admin: true, ...more });
+    expect([(await boss({ new_admin: false })).status, (await boss({ new_active: false })).status, (await boss({ new_email: "new@fon.test" })).status]).toEqual([422, 422, 422]);
+    expect((await must(`people?id=eq.${id.boss}`, SERVICE, "GET"))[0]).toMatchObject({ is_admin: true, active: true, email: "boss@fon.test", version: 1 });
+  });
+
+  it("saves reviewed rights at once or not at all, and only by administrators", async () => {
+    for (const who of ["ana", "ben"]) expect((await rights(who, { scope: "club" })).status, who).toBe(403);
+    expect((await rights("boss", {}, { fn: "Show day", was: true })).status).toBe(409);
+    expect((await access("ana")).has("lisbon|Offers|approve")).toBe(false);
+    expect((await rights("boss", {}, { person: id.ana, preset: null, fn: "Show day", right: "read", allowed: false })).status).toBeLessThan(300);
+    const now = await access("ana");
+    expect([now.has("lisbon|Offers|approve"), now.has("lisbon|Show day|read")]).toEqual([true, false]);
+    expect((await rights("boss", { preset: "full" })).status).toBe(422);
+    expect((await rights("boss", { was: true, allowed: false })).status).toBeLessThan(300);
+    const mine = async (who: string) => (await must("rpc/my_grants", key[who], "POST")).length;
+    expect([await mine("ana"), await mine("ben"), await mine("boss"), await mine("stranger")]).toEqual([2, 0, 1, 0]);
+    expect((await rights("boss", { was: false, allowed: null }, { person: id.ana, preset: null, fn: "Show day", right: "read", was: false, allowed: null })).status).toBeLessThan(300);
+    expect(await must("grants", key.boss, "GET")).toEqual([]);
+  });
+});
+
 describe("sign-in", () => {
   it("joins only a confirmed email, also when the account came first", async () => {
     const user = async (name: string) => (await must(`people?email=eq.${name}@fon.test&select=user_id`, SERVICE, "GET"))[0].user_id;
