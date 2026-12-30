@@ -1,12 +1,20 @@
 "use client";
 
+import { MAX_PICTURE } from "@/data/shared-feedback";
+
 const WIDEST = 1600;
-const toJpeg = (from: CanvasImageSource, w: number, h: number) => new Promise<Blob>((done, fail) => {
+async function toJpeg(from: CanvasImageSource, w: number, h: number): Promise<Blob> {
   const scale = Math.min(1, WIDEST / w), canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
   canvas.getContext("2d")!.drawImage(from, 0, 0, canvas.width, canvas.height);
-  canvas.toBlob((b) => (b ? done(b) : fail(new Error("No picture."))), "image/jpeg", 0.82);
-});
+  // A busy screen gets a little less sharp, so that it still fits.
+  for (const quality of [0.82, 0.6, 0.4, 0.2]) {
+    const b = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
+    if (!b) break;
+    if (b.size <= MAX_PICTURE) return b;
+  }
+  throw new Error("No picture.");
+}
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const canCapture = () => !!navigator.mediaDevices?.getDisplayMedia;

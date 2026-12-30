@@ -113,7 +113,30 @@ describe("signing in", () => {
     const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
     expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
     expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
-    expect((await new Visitor().go("/api/work")).status).toBe(401);
+    for (const path of ["/api/work", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
+    const json = (method: string, body: object) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const fact = { id: "f-1", scope: "s2-e03", access: "staff", rights: "internal", owner: "Mila", source: "Venue", reviewBy: null, title: "Doors", text: "At ten", version: 1, released: null };
+    const record = { kind: "knowledge", recordId: "f-1", scope: "s2-e03", version: 0, data: fact };
+    expect(await v.go("/api/records", json("PUT", record))).toMatchObject({ status: 200, text: '{"version":1}' });
+    expect((await v.go("/api/records", json("PUT", { ...record, data: { ...fact, secret: 1 } }))).status).toBe(400);
+    expect((await v.go("/api/records", json("PUT", { ...record, recordId: "f-2", scope: "company", data: { ...fact, id: "f-2", scope: "company", released: { title: "Doors", text: "At ten", version: 1 } } }))).status).toBe(403);
+    // The other tests left records of the company in the same database, and staff may see those.
+    expect(JSON.parse((await v.go("/api/records")).text).filter((r: { scope: string }) => r.scope === "s2-e03")).toEqual([{ ...record, version: 1, id: "knowledge:f-1", creatorId: person.id, at: expect.any(String) }]);
+    const context = { path: "/budget", title: "Budget", episode: "", role: "", person: "", dialog: "", browser: "", screen: "", language: "", zone: "", errors: [], steps: [] };
+    const report = { id: randomUUID(), kind: "idea", text: "Bigger letters", done: false, version: 0, context }, photo = `/api/feedback/picture?id=${report.id}`;
+    // As large as the portal lets through, because every server on the way has to take it.
+    const bytes = new Uint8Array(700_000).fill(7); bytes.set([0xff, 0xd8, 0xff]);
+    const sendPhoto = (body: Uint8Array<ArrayBuffer>) => v.go(photo, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body });
+    expect((await sendPhoto(bytes)).status).toBe(424);
+    expect((await v.go("/api/feedback", json("PUT", report))).status).toBe(200);
+    expect((await sendPhoto(new Uint8Array([1, 2, 3, 4]))).status).toBe(400);
+    expect((await sendPhoto(new Uint8Array(700_001))).status).toBe(413);
+    expect((await sendPhoto(bytes)).status).toBe(200);
+    expect(JSON.parse((await v.go("/api/feedback")).text)).toEqual([{ ...report, version: 1, context: { ...context, person: "Mila Test" }, picture: true, by: person.id, at: expect.any(String) }]);
+    const back = await fetch(PORTAL_URL + photo, { headers: { Cookie: [...v.cookies].map(([k, x]) => `${k}=${x}`).join("; ") } });
+    expect([back.headers.get("content-type"), back.headers.get("x-content-type-options"), Buffer.from(await back.arrayBuffer()).equals(Buffer.from(bytes))]).toEqual(["image/jpeg", "nosniff", true]);
+    expect((await v.go(`/api/feedback?id=${report.id}`, { method: "DELETE" })).status).toBe(200);
+    expect([(await v.go("/api/feedback")).text, (await v.go(photo)).status]).toEqual(["[]", 404]);
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

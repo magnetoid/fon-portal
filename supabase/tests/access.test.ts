@@ -225,6 +225,110 @@ describe("work", () => {
   });
 });
 
+describe("settings and company knowledge", () => {
+  const save = (who: string, record_kind: string, record_id: string, new_data: object = {}, more: object = {}) => rest("rpc/save_record", key[who], "POST", { record_kind, record_id, record_scope: "company", new_data, seen_version: 0, ...more });
+  const seen = async (who: string, kind: string) => ((await must(`records?select=id&kind=eq.${kind}&order=id`, key[who], "GET")) as { id: string }[]).map((r) => r.id);
+  const one = async (record: string) => (await must(`records?id=eq.${record}`, SERVICE, "GET"))[0];
+  const fact = (more: object = {}) => ({ access: "staff", rights: "internal", title: "Doors", text: "At ten", released: { title: "Doors", text: "At ten", version: 1 }, ...more });
+  const idea = (more: object = {}) => ({ recordId: "", title: "Doors", text: "At nine", state: "waiting", until: null, reason: "", ...more });
+  const club = { record_scope: "club" }, lisbon = { record_scope: "lisbon" };
+
+  it("lets only those who run the company change its settings, and its staff read them", async () => {
+    expect(await save("boss", "defaults", "workspace", { organisation: "FoN" })).toEqual({ status: 200, data: 1 });
+    for (const who of ["ana", "ben"]) for (const kind of ["defaults", "team", "email-rule"]) expect((await save(who, kind, "workspace", {}, { seen_version: 1 })).status, `${who} ${kind}`).toBe(403);
+    expect((await save("ben", "team", "bar", {}, club)).status).toBe(422);
+    expect([await seen("ana", "defaults"), await seen("ben", "defaults"), await seen("stranger", "defaults")]).toEqual([["workspace"], ["workspace"], []]);
+    expect((await save("boss", "defaults", "workspace")).status).toBe(409);
+    expect((await save("stranger", "team", "x")).status).toBe(401);
+    expect((await save("boss", "secret", "x")).status).toBe(400);
+    for (const method of ["PATCH", "DELETE"]) expect((await rest("records?id=eq.workspace", key.boss, method, method === "PATCH" ? { version: 9 } : undefined)).status).toBe(403);
+    expect((await rest("records", token({ role: "anon" }))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("shows a connection only to those who run its event, and nobody fills in another event's", async () => {
+    expect((await save("ben", "connection", "club|Gmail", { account: "x" }, club)).status).toBe(200);
+    expect((await save("ben", "connection", "lisbon|Gmail", {}, club)).status).toBe(422);
+    expect((await save("ben", "connection", "lisbon|Gmail", {}, lisbon)).status).toBe(403);
+    expect([await seen("ana", "connection"), await seen("ben", "connection"), await seen("boss", "connection")]).toEqual([[], ["club|Gmail"], ["club|Gmail"]]);
+  });
+
+  it("keeps knowledge for administrators, on hold or of another event away from the rest", async () => {
+    await save("boss", "knowledge", "c-staff", fact()); await save("boss", "knowledge", "c-admin", fact({ access: "admin" })); await save("boss", "knowledge", "c-hold", fact({ rights: "hold" }));
+    await save("boss", "knowledge", "l-staff", fact(), lisbon); await save("ben", "knowledge", "x-club", fact(), club);
+    expect(await seen("boss", "knowledge")).toEqual(["c-admin", "c-hold", "c-staff", "l-staff", "x-club"]);
+    // Ana is staff in Lisbon, but only a Local Hero in the club.
+    expect(await seen("ana", "knowledge")).toEqual(["c-staff", "l-staff"]);
+    expect(await seen("ben", "knowledge")).toEqual(["c-staff", "x-club"]);
+    expect((await save("ben", "knowledge", "l-staff", fact(), { ...club, seen_version: 1 })).status).toBe(403);
+    expect(await must("record_changes?kind=eq.knowledge", key.ana, "GET")).toEqual([]);
+  });
+
+  it("lets staff write a draft of a fact, but not release or change it", async () => {
+    expect((await save("ana", "knowledge", "draft", fact({ released: null }), lisbon)).status).toBe(200);
+    expect((await save("ana", "knowledge", "draft", fact(), { ...lisbon, seen_version: 1 })).status).toBe(403);
+    expect((await save("ana", "knowledge", "draft2", fact(), lisbon)).status).toBe(403);
+    expect((await save("ana", "knowledge", "draft2", { title: "No word about release" }, lisbon)).status).toBe(403);
+    expect((await save("ana", "knowledge", "draft2", fact({ released: null }), club)).status).toBe(403);
+  });
+
+  it("takes suggestions from staff, and a decision only from those who run the place", async () => {
+    expect((await save("ana", "suggestion", "s1", idea({ recordId: "l-staff" }), lisbon)).status).toBe(200);
+    expect((await save("ana", "suggestion", "s2", idea({ state: "approved" }), lisbon)).status).toBe(422);
+    expect((await save("ana", "suggestion", "s2", idea({ recordId: "c-admin" }))).status).toBe(403);
+    expect((await save("ana", "suggestion", "s2", idea({ recordId: "c-staff" }), lisbon)).status).toBe(403);
+    expect((await save("ana", "suggestion", "s2", idea({ recordId: "nothing" }), lisbon)).status).toBe(424);
+    expect((await save("ana", "suggestion", "s2", idea(), club)).status).toBe(403);
+    expect((await save("ana", "suggestion", "s1", idea({ state: "rejected" }), { ...lisbon, seen_version: 1 })).status).toBe(403);
+    expect([await seen("ana", "suggestion"), await seen("ben", "suggestion"), await seen("boss", "suggestion")]).toEqual([["s1"], [], ["s1"]]);
+  });
+
+  it("approves a suggestion only together with the knowledge, and decides once", async () => {
+    const yes = idea({ recordId: "l-staff", state: "approved", title: "Other words" });
+    expect((await save("boss", "suggestion", "s1", yes, { ...lisbon, seen_version: 1 })).status).toBe(422);
+    await save("boss", "knowledge", "l-staff", fact({ text: "At nine", released: { title: "Doors", text: "At nine", version: 2 } }), { ...lisbon, seen_version: 1 });
+    expect((await save("boss", "suggestion", "s1", { ...yes, recordId: "c-staff" }, { ...lisbon, seen_version: 1 })).status).toBe(422);
+    expect((await save("boss", "suggestion", "s1", yes, { ...lisbon, seen_version: 1 })).data).toBe(2);
+    expect((await one("s1"))).toMatchObject({ created_by: id.ana, data: { state: "approved", title: "Doors", decided: { by: id.boss } } });
+    expect((await save("boss", "suggestion", "s1", idea({ state: "rejected" }), { ...lisbon, seen_version: 2 })).status).toBe(422);
+  });
+});
+
+describe("feedback", () => {
+  const f1 = randomUUID(), jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
+  const save = (who: string, feedback_id: string, more: object = {}) => rest("rpc/save_feedback", key[who], "POST", { feedback_id, feedback_kind: "problem", feedback_text: "It broke", new_context: { person: "Somebody else", path: "/" }, is_done: false, seen_version: 0, ...more });
+  const picture = (who: string, picture_base64: string, feedback_id = f1) => rest("rpc/add_feedback_picture", key[who], "POST", { feedback_id, picture_base64 });
+  const seen = async (who: string) => (await must("feedback?select=id,has_picture,done,version,context", key[who], "GET"));
+
+  it("shows a report to its writer and to those who run the company, under the real name", async () => {
+    expect(await save("ana", f1)).toEqual({ status: 200, data: 1 });
+    const line = { id: f1, has_picture: false, done: false, version: 1, context: { person: "ana", path: "/" } };
+    // Ben runs an event, not the company.
+    expect([await seen("ana"), await seen("ben"), await seen("boss"), await seen("stranger")]).toEqual([[line], [], [line], []]);
+    expect((await save("stranger", randomUUID())).status).toBe(401);
+  });
+
+  it("takes one picture, only from the writer, and only a real one", async () => {
+    expect((await picture("ana", jpeg, randomUUID())).status).toBe(424);
+    expect((await picture("ben", jpeg)).status).toBe(403);
+    expect((await picture("ana", Buffer.from("<svg>").toString("base64"))).status).toBe(400);
+    for (let i = 0; i < 2; i++) expect((await picture("ana", jpeg)).status).toBeLessThan(300);
+    expect((await picture("ana", Buffer.from([0xff, 0xd8, 0xff, 9]).toString("base64"))).status).toBe(422);
+    expect((await must(`feedback?id=eq.${f1}&select=picture`, key.boss, "GET"))[0].picture).toBe("\\xffd8ffe00102");
+    expect(await must(`feedback?id=eq.${f1}&select=picture`, key.ben, "GET")).toEqual([]);
+  });
+
+  it("is marked as done by those who run the company, and deleted by them or the writer", async () => {
+    expect((await save("ana", f1, { is_done: true, seen_version: 1 })).status).toBe(403);
+    expect((await save("boss", f1, { is_done: true, feedback_text: "Other words", seen_version: 1 })).data).toBe(2);
+    expect((await must(`feedback?id=eq.${f1}&select=text,done`, key.ana, "GET"))).toEqual([{ text: "It broke", done: true }]);
+    expect((await rest("rpc/remove_feedback", key.ben, "POST", { feedback_id: f1 })).status).toBe(403);
+    expect((await rest(`feedback?id=eq.${f1}`, key.ana, "DELETE")).status).toBe(403);
+    expect((await rest("rpc/remove_feedback", key.ana, "POST", { feedback_id: f1 })).status).toBeLessThan(300);
+    expect(await seen("boss")).toEqual([]);
+    expect((await must("record_changes?kind=eq.feedback&order=id.desc&limit=1", key.boss, "GET"))[0]).toMatchObject({ person_id: id.ana, record_id: f1, before: { created_by: id.ana }, after: null });
+  });
+});
+
 describe("what people can reach", () => {
   it("shows only your events and your own record", async () => {
     expect((await must("scopes?select=id&order=id", key.ana, "GET"))).toEqual([{ id: "club" }, { id: "lisbon" }]);

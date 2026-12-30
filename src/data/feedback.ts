@@ -6,7 +6,7 @@ export type FeedbackKind = "problem" | "idea";
 export const KINDS: { id: FeedbackKind; label: string }[] = [{ id: "problem", label: "Something is wrong" }, { id: "idea", label: "An idea" }];
 /** Taken when the form opens, before anything on the screen changes. */
 export type Context = { path: string; title: string; episode: string; role: string; person: string; dialog: string; browser: string; screen: string; language: string; zone: string; errors: Logged[]; steps: Step[] };
-export type Feedback = { id: string; at: string; kind: FeedbackKind; text: string; picture: boolean; done: boolean; context: Context };
+export type Feedback = { id: string; at: string; kind: FeedbackKind; text: string; picture: boolean; done: boolean; context: Context; /** Who sent it. Missing for what is only in this browser. */ by?: string; pictureUnsent?: true };
 
 export const feedbackProblem = (text: string) => (text.trim() ? "" : "Write what is wrong, or what you would like.");
 /** The newest `max`, so a screen that fails again and again cannot fill the browser. */

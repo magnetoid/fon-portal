@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { decline, isOpen, isWaiting, postpone, type Suggestion } from "@/data/knowledge-review";
 import { actNow, approveSuggestion, decide, useSuggestions } from "@/data/knowledge-review-store";
+import { mayRun } from "@/data/me";
 import { isPublic } from "@/data/settings";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -56,7 +57,7 @@ function Item({ s }: { s: Suggestion }) {
         {open && record && isPublic(record) ? <small className="loss">Visitors see this record. Approving changes what they are told.</small> : null}
         {s.state === "later" && s.until ? <small>Postponed until {formatDate(s.until, today)}.</small> : null}
         {s.decided ? <small>{s.state === "approved" ? "Approved" : `Rejected: ${s.reason}`} · {personName(s.decided.by)}, <When at={s.decided.at} /></small> : null}
-        {open ? <div className="inline-actions wrap stacked"><button type="button" className="button button-small button-primary" onClick={() => setForm("approve")}>Approve or edit</button><button type="button" className="button button-small" onClick={() => setForm("later")}>Decide later</button><button type="button" className="text-button" onClick={() => setForm("reject")}>Reject</button></div> : null}
+        {open && mayRun(s.scope) ? <div className="inline-actions wrap stacked"><button type="button" className="button button-small button-primary" onClick={() => setForm("approve")}>Approve or edit</button><button type="button" className="button button-small" onClick={() => setForm("later")}>Decide later</button><button type="button" className="text-button" onClick={() => setForm("reject")}>Reject</button></div> : null}
       </div>
       {form === "approve" ? (
         <FormModal title={`Approve: ${s.title}`} saveLabel="Approve" initial={{ text: s.text, owner: "" }} onClose={close} onSave={(r) => approveSuggestion(knowledge, s, r.text, r.owner)}>

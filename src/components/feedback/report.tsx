@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { feedbackProblem, KINDS, type Context, type FeedbackKind } from "@/data/feedback";
 import { addFeedback } from "@/data/feedback-store";
+import { isSignedIn } from "@/data/me";
 import { fileProblem, TYPES } from "@/data/photo";
 import { toast } from "../toast";
 import { SelectField } from "../work/fields";
@@ -71,7 +72,7 @@ export function Report({ context, first, onClose }: { context: Context; first: B
         </div>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label="Picture file" accept={TYPES.join(",")} onChange={(e) => void choose(e.target.files?.[0])} />
         <details className="finance-more stacked"><summary>What is saved with it</summary><ContextView c={context} /></details>
-        <p className="quiet stacked">Saved in this browser only. Remove the picture if it shows something private.</p>
+        <p className="quiet stacked">{isSignedIn() ? "You, administrators and people with full access to the company can see it." : "Saved in this browser only."} Remove the picture if it shows something private.</p>
         {problem ? <p role="alert" className="field-error">{problem}</p> : null}
         <div className="form-actions"><button className="button button-primary" disabled={busy}>Save feedback</button></div>
       </form>

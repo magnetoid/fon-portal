@@ -3,9 +3,11 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { syncEvents } from "@/data/events-sync";
+import { syncFeedback } from "@/data/feedback-sync";
 import { signInAs, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
 import { closeSaveNotice, useSaveNotice } from "@/data/record-sync";
+import { syncSettings } from "@/data/settings-sync";
 import { syncWork } from "@/data/work-sync";
 
 /** The last person on this device, for Show day without a network. The server still decides everything it is asked. */
@@ -49,7 +51,7 @@ export function useSignIn(): Me | null {
   const id = me?.id;
   useEffect(() => {
     if (!id) return;
-    const stops = [syncEvents(id), syncWork(id)];
+    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
   return me;

@@ -2,6 +2,12 @@
 
 import { useSyncExternalStore } from "react";
 
+/** Tells others that something happened, and what. */
+export function watched<T extends unknown[]>() {
+  const watchers = new Set<(...x: T) => void>();
+  return { on: (f: (...x: T) => void) => { watchers.add(f); return () => { watchers.delete(f); }; }, tell: (...x: T) => watchers.forEach((f) => f(...x)) };
+}
+
 /** A value kept in this browser and shared by every component and tab that reads it. With "tab" each tab keeps its own, until it is closed. */
 export function createSavedState<T>(key: string, initial: T, isValid: (saved: unknown) => boolean, keep: "browser" | "tab" = "browser") {
   const storage = () => (keep === "tab" ? sessionStorage : localStorage);

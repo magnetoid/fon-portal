@@ -45,7 +45,8 @@ failed=0; pids=(); logs=$(mktemp -d)
 part() { ( set -e; "${@:2}" ) > "$logs/$1" 2>&1 & pids+=("$!:$1"); }
 [ "$what" = app ] || part database database
 if [ "$what" != db ]; then
-  part tests run 'npx vitest run --maxWorkers=3'
+  part tests-1 run 'npx vitest run --maxWorkers=3 --shard=1/2'
+  part tests-2 run 'npx vitest run --maxWorkers=3 --shard=2/2'
   part build run 'npm run typecheck && npm run build'
 fi
 report() { for p in "${pids[@]}"; do if wait "${p%%:*}"; then echo "ok      ${p#*:}"; else echo "FAILED  ${p#*:}"; failed=1; fi; done; }

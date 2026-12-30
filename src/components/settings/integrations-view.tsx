@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { connectionKey, connectionStatus, EMPTY_CONNECTION, isSecretRef, PROVIDERS, type Connection } from "@/data/settings";
+import { mayRun } from "@/data/me";
 import { updateSettings, useSettings } from "@/data/settings-store";
 import { safeLink, type Scope } from "@/data/work";
 import { useScopes } from "@/data/setup-store";
@@ -21,7 +22,7 @@ export function IntegrationsView() {
   function save(c: Connection): string | void {
     if (c.baseUrl && !safeLink(c.baseUrl)) return "The address must start with https://";
     if (c.secretRef && !isSecretRef(c.secretRef)) return "Enter only where the secret is kept, such as vault/gmail/staging. Never paste the secret itself.";
-    updateSettings({ connections: { ...connections, [connectionKey(scope, editing!)]: c } });
+    updateSettings({ connections: { ...connections, [connectionKey(scope, editing!)]: { ...c } } });
   }
 
   return (
@@ -39,7 +40,7 @@ export function IntegrationsView() {
             <li key={p.id}>
               <div><b>{p.id}</b><small>{p.use}{connection?.owner ? ` · ${connection.owner}` : ""}</small></div>
               <span className="badge">{connectionStatus(connection)}</span>
-              <button type="button" className="button button-small" aria-label={`Configure ${p.id}`} onClick={() => setEditing(p.id)}>Configure</button>
+              <button type="button" className="button button-small" disabled={!mayRun(scope)} aria-label={`Configure ${p.id}`} onClick={() => setEditing(p.id)}>Configure</button>
             </li>
           );
         })}

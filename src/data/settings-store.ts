@@ -1,7 +1,8 @@
 "use client";
 
-/** Keeps the settings in this browser only. The database will replace this file. */
-import { createSavedState } from "./saved-state";
+/** Keeps the settings in this browser. For somebody who is signed in, settings-sync.ts also keeps most of them in the database. */
+import { createSavedState, watched } from "./saved-state";
+import { settingsEntries } from "./shared-records";
 import type { Scope } from "./work";
 import { accessFor, fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
 
@@ -17,8 +18,18 @@ export function useAccess(roleId: string) {
   const { grants } = store.use();
   return (name: string, scope: Scope, right: Right) => accessFor(grants, scope, { presetId: roleId }, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
 }
-export const resetSettings = store.reset;
-export const updateSettings = (change: Partial<Settings>) => store.set({ ...store.get(), ...change });
+/** For settings-sync.ts: all settings, a change that came from the database, and which record a person changed. */
+export const getSettings = store.get;
+export const setSettings = store.set;
+const changes = watched<[id?: string]>();
+export const onSettingsChange = changes.on;
+/** Brings back the sample. What is shared with others comes back from the database. */
+export function resetSettings() { store.reset(); changes.tell(); }
+export function updateSettings(change: Partial<Settings>) {
+  const before = new Set(settingsEntries(store.get()));
+  store.set({ ...store.get(), ...change });
+  settingsEntries(store.get()).filter((e) => !before.has(e)).forEach((e) => changes.tell(e.id));
+}
 
 type Lists = "teams" | "users" | "rules" | "knowledge";
 /** Replaces the record with the same id, or adds it. */

@@ -23,6 +23,8 @@ export const maySee = (scope: string) => !me || me.isAdmin || me.events.some((e)
 
 /** Its owner, the person who made it, and people with full access in its event. Work that is only in this browser stays open to its user. */
 export const mayChange = (item: WorkItem) => !me || me.isAdmin || item.creatorId === undefined || me.id === item.creatorId || me.id === item.ownerId || me.events.some((e) => e.id === item.scope && e.role === "full");
+/** Administrators, and people with full access in this place. */
+export const mayRun = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope && e.role === "full");
 export const NOT_YOURS = "Only its owner, the person who made it and people with full access can change this.";
 
 /** The role somebody has in the picked place. Across all events it is full access only when they have that everywhere. */

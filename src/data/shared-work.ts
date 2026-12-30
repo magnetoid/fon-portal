@@ -29,9 +29,9 @@ export function toWorkItem(s: SavedWork): WorkItem {
   return createItem(s.id, { ...details, ...rest, ownerId: s.ownerId ?? role ?? null });
 }
 
-const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const isText = (x: unknown, max: number): x is string => typeof x === "string" && x.length <= max;
-const isDay = (x: unknown) => x === null || (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x));
+export const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+export const isText = (x: unknown, max: number): x is string => typeof x === "string" && x.length <= max;
+export const isDay = (x: unknown) => x === null || (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x));
 const isId = (x: unknown) => typeof x === "string" && /^[A-Za-z0-9-]{1,200}$/.test(x);
 
 function isDetails(d: unknown): d is Details {

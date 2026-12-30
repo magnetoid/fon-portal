@@ -1,8 +1,7 @@
 "use client";
 
 /** Keeps the projects, tasks and comments of work-store.ts the same as in the database. */
-import { createRecordSync, saySaveProblem, TRYING, type SyncState } from "./record-sync";
-import { createSavedState } from "./saved-state";
+import { createRecordSync, keepApart, saySaveProblem, TRYING } from "./record-sync";
 import { getEpisodes } from "./setup-store";
 import { isSharedWork, toWorkInput, toWorkItem, type SavedWork } from "./shared-work";
 import { tasksOf, type WorkItem } from "./work";
@@ -12,20 +11,7 @@ const isShared = (i: WorkItem) => isSharedWork(i, getWork(), getEpisodes());
 const hasUnsent = (i: WorkItem) => i.comments.some((c) => c.unsent);
 const sentIds = (i: Pick<WorkItem, "comments">) => i.comments.filter((c) => !c.unsent).map((c) => c.id).join();
 
-/** What somebody could not send yet, while another person uses this computer. */
-type Kept = Record<string, { items: WorkItem[]; versions: SyncState["versions"]; waiting: string[] }>;
-const kept = createSavedState<Kept>("fon-work-kept-v1", {}, (s) => !!s && typeof s === "object" && !Array.isArray(s));
-
-function onSwitch(before: SyncState, personId: string): SyncState {
-  const theirs = (i: WorkItem) => i.id in before.versions || before.waiting.includes(i.id);
-  const { [personId]: back, ...others } = kept.get();
-  const items = getWork().filter((i) => before.waiting.includes(i.id) || (theirs(i) && hasUnsent(i)));
-  const versions = Object.fromEntries(items.flatMap((i) => (i.id in before.versions ? [[i.id, before.versions[i.id]]] : [])));
-  kept.set(before.personId && items.length ? { ...others, [before.personId]: { items, versions, waiting: before.waiting } } : others);
-  const returning = back?.items ?? [];
-  setWork([...getWork().filter((i) => !theirs(i) && !returning.some((x) => x.id === i.id)), ...returning]);
-  return { personId, versions: back?.versions ?? {}, waiting: back?.waiting ?? [] };
-}
+const onSwitch = keepApart("fon-work-kept-v1", getWork, setWork, hasUnsent);
 
 async function sendComments() {
   for (const item of getWork().filter((i) => hasUnsent(i) && isShared(i))) {

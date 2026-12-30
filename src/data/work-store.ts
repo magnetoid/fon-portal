@@ -3,7 +3,7 @@
 /** Keeps the work records in this browser. For somebody who is signed in, work-sync.ts also keeps them in the database. */
 import { useMemo, useSyncExternalStore } from "react";
 import { isSignedIn, maySee } from "./me";
-import { createSavedState } from "./saved-state";
+import { createSavedState, watched } from "./saved-state";
 import { getEpisodes, useSetup } from "./setup-store";
 import { isSharedWork } from "./shared-work";
 import { createItem, CURRENT_PERSON_ID, SAMPLE_WORK, type NewWork, type Scope, type WorkItem } from "./work";
@@ -24,10 +24,6 @@ export function useWork(): WorkItem[] {
 export const getWork = current;
 export const setWork = save;
 /** Tells which work a person changed, and when somebody wrote a comment. */
-function watched<T extends unknown[]>() {
-  const watchers = new Set<(...x: T) => void>();
-  return { on: (f: (...x: T) => void) => { watchers.add(f); return () => { watchers.delete(f); }; }, tell: (...x: T) => watchers.forEach((f) => f(...x)) };
-}
 const changes = watched<[id?: string]>(), said = watched<[]>();
 export const onWorkChange = changes.on;
 export const onComment = said.on;

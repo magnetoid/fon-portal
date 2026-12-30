@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { conflictOf, inForce, isPublic, KNOWLEDGE_ACCESS, KNOWLEDGE_KINDS, KNOWLEDGE_RIGHTS, lookUp, releaseRecord, type Answer, type Audience, type Knowledge } from "@/data/settings";
+import { mayRun } from "@/data/me";
 import { saveRecord, useSettings } from "@/data/settings-store";
 import { formatDate, scopeLabel, type Scope } from "@/data/work";
 import { useToday } from "@/data/work-store";
@@ -11,11 +12,12 @@ import { draftFrom } from "@/data/knowledge-review";
 import { FormModal } from "./form-modal";
 import { KnowledgeReview } from "./knowledge-review";
 
-const newRecord = (): Knowledge => ({ id: crypto.randomUUID(), scope: "company", access: "staff", rights: "internal", owner: "", source: "", reviewBy: null, title: "", text: "", version: 0, released: null, kind: "", from: null, until: null, replaces: "" });
+const newRecord = (scope: Scope): Knowledge => ({ id: crypto.randomUUID(), scope, access: "staff", rights: "internal", owner: "", source: "", reviewBy: null, title: "", text: "", version: 0, released: null, kind: "", from: null, until: null, replaces: "" });
 
 export function KnowledgeView() {
   const { knowledge } = useSettings();
   const scopes = useScopes();
+  const own = scopes.filter((s) => mayRun(s.id));
   const today = useToday();
   const [editing, setEditing] = useState<Knowledge | null>(null);
   const [kind, setKind] = useState("");
@@ -33,7 +35,7 @@ export function KnowledgeView() {
       <section className="panel">
         <header>
           <div><h2>Company knowledge</h2><p>The facts that staff, the assistant and visitors may be given. Do not enter confidential information.</p></div>
-          <button type="button" className="button button-primary" onClick={() => setEditing(newRecord())}>New record</button>
+          {own.length ? <button type="button" className="button button-primary" onClick={() => setEditing(newRecord(own.some((s) => s.id === "company") ? "company" : own[0].id))}>New record</button> : null}
         </header>
         <div className="view-options"><SelectField label="Kind" value={kind} empty="All" options={KNOWLEDGE_KINDS} onChange={setKind} /></div>
         <ul className="rows">
@@ -43,10 +45,10 @@ export function KnowledgeView() {
             const doubt = other ? `“${other.title}” from ${other.owner} says something else. Visitors get neither, and a person answers.` : k.released && !inForce(knowledge, k, today) ? (k.from && k.from > today ? `Used from ${formatDate(k.from, today)}.` : k.until && k.until < today ? "Its last day has passed. It is no longer used." : "Replaced by a newer record. It is no longer used.") : k.reviewBy && today && k.reviewBy < today ? `Should have been checked by ${formatDate(k.reviewBy, today)}.` : "";
             return (
               <li key={k.id}>
-                <div><b>{k.title}</b><small>{k.kind ? `${k.kind} · ` : ""}{scopeLabel(scopes, k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small>{doubt ? <small className="loss">{doubt}</small> : null}{k.past?.length ? <details><summary>Earlier versions</summary>{k.past.toReversed().map((r) => <p key={r.version}>Version {r.version}: {r.text} <button type="button" className="text-button" aria-label={`Use version ${r.version} of ${k.title} again`} onClick={() => { if (!draft || window.confirm("This replaces the draft that is not released yet. Go on?")) saveRecord("knowledge", draftFrom(k, r.version)); }}>Use again</button></p>)}</details> : null}</div>
+                <div><b>{k.title}</b><small>{k.kind ? `${k.kind} · ` : ""}{scopeLabel(scopes, k.scope)} · {k.owner} · version {k.version}{k.released && draft ? ` · version ${k.released.version} is still in use` : ""}</small>{doubt ? <small className="loss">{doubt}</small> : null}{k.past?.length ? <details><summary>Earlier versions</summary>{k.past.toReversed().map((r) => <p key={r.version}>Version {r.version}: {r.text} {mayRun(k.scope) ? <button type="button" className="text-button" aria-label={`Use version ${r.version} of ${k.title} again`} onClick={() => { if (!draft || window.confirm("This replaces the draft that is not released yet. Go on?")) saveRecord("knowledge", draftFrom(k, r.version)); }}>Use again</button> : null}</p>)}</details> : null}</div>
                 <span className="badge">{isPublic(k) ? "Public" : k.released ? "Staff only" : "Draft"}</span>
-                {draft ? <button type="button" className="button button-small" aria-label={`Release ${k.title}`} onClick={() => saveRecord("knowledge", releaseRecord(k))}>Release</button> : null}
-                <button type="button" className="button button-small" aria-label={`Edit ${k.title}`} onClick={() => setEditing(k)}>Edit</button>
+                {draft && mayRun(k.scope) ? <button type="button" className="button button-small" aria-label={`Release ${k.title}`} onClick={() => saveRecord("knowledge", releaseRecord(k))}>Release</button> : null}
+                {mayRun(k.scope) ? <button type="button" className="button button-small" aria-label={`Edit ${k.title}`} onClick={() => setEditing(k)}>Edit</button> : null}
               </li>
             );
           })}
@@ -58,7 +60,7 @@ export function KnowledgeView() {
                 <TextField label="Title or question" value={k.title} onChange={(title) => set({ title })} />
                 <label className="field stacked"><span>Approved wording, in English</span><textarea rows={5} value={k.text} onChange={(e) => set({ text: e.target.value })} /></label>
                 <div className="record-fields stacked">
-                  <SelectField label="Belongs to" value={k.scope} options={scopes} onChange={(scope) => set({ scope })} />
+                  <SelectField label="Belongs to" value={k.scope} options={own} onChange={(scope) => set({ scope })} />
                   <SelectField label="Who may see it" value={k.access} options={KNOWLEDGE_ACCESS} onChange={(access) => set({ access })} />
                   <SelectField label="Use rights" value={k.rights} options={KNOWLEDGE_RIGHTS} onChange={(rights) => set({ rights })} />
                   <TextField label="Owner" value={k.owner} onChange={(owner) => set({ owner })} />

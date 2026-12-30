@@ -2,7 +2,7 @@
 
 Staff sign-in and the database side of staff access. **The portal asks for a sign-in only where `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set.** Without them it is open, as before.
 
-People, events, projects, tasks and comments are in the database. Everything else is still saved only in the browser, beside the same sample data for everybody, so keep other real company data out for now. Samples and drafts never go to the database.
+People, events, projects, tasks, comments, workspace defaults, teams, lifecycle emails, integrations, company knowledge and feedback are in the database. The Users and Roles screens in Settings are not connected to the real people and rights yet. Everything else is still saved only in the browser, beside the same sample data for everybody, so keep other real company data out for now. Samples and drafts never go to the database.
 
 - `migrations/`: people, events, memberships, rights, and a history of every change to them. `private.has_right(scope, function, right)` is the one question that the policies of all later tables ask.
 - `tests/`: signs in as real people and checks what each of them can reach. One test compares the rights with `accessFor` in `src/data/settings.ts`, so the two cannot drift apart.

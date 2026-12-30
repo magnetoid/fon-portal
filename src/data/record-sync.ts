@@ -44,6 +44,22 @@ const worked = () => { if (notice.get().endsWith(TRYING)) closeSaveNotice(); };
 /** The same content, in whatever order the database wrote it. */
 const plain = (x: unknown) => JSON.stringify(x, (_key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
+/** What somebody could not send yet, while another person uses this computer. The answer is an `onSwitch`. */
+export function keepApart<T extends { id: string }>(key: string, all: () => T[], setAll: (records: T[]) => void, isUnsent: (record: T) => boolean = () => false) {
+  type Kept = Record<string, { items: T[]; versions: SyncState["versions"]; waiting: string[] }>;
+  const kept = createSavedState<Kept>(key, {}, (s) => !!s && typeof s === "object" && !Array.isArray(s));
+  return (before: SyncState, personId: string): SyncState => {
+    const theirs = (i: T) => i.id in before.versions || before.waiting.includes(i.id);
+    const { [personId]: back, ...others } = kept.get();
+    const items = all().filter((i) => before.waiting.includes(i.id) || (theirs(i) && isUnsent(i)));
+    const versions = Object.fromEntries(items.flatMap((i) => (i.id in before.versions ? [[i.id, before.versions[i.id]]] : [])));
+    kept.set(before.personId && items.length ? { ...others, [before.personId]: { items, versions, waiting: before.waiting } } : others);
+    const returning = back?.items ?? [];
+    setAll([...all().filter((i) => !theirs(i) && !returning.some((x) => x.id === i.id)), ...returning]);
+    return { personId, versions: back?.versions ?? {}, waiting: back?.waiting ?? [] };
+  };
+}
+
 export function createRecordSync<T extends { id: string }, S extends Saved>(o: Options<T, S>) {
   const EMPTY: SyncState = { personId: "", versions: {}, waiting: [] };
   const state = createSavedState<SyncState>(o.key, EMPTY, (s) => { const x = s as SyncState | null; return !!x && typeof x.personId === "string" && !!x.versions && Array.isArray(x.waiting); });
@@ -123,7 +139,7 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
         // What it belongs to is not saved yet. It waits.
       } else if (r.status >= 400 && r.status < 500 && r.status !== 401) {
         let more = "";
-        if (version) takeTheirs(id); else { [id, ...(o.within?.(id) ?? [])].forEach(done); more = o.refusedNew(record); }
+        if (version) takeTheirs(id); else { done(id); (o.within?.(id) ?? []).forEach((x) => (isKnown(x) ? takeTheirs(x) : done(x))); more = o.refusedNew(record); }
         notice.set([`${name} was not saved.`, answer.error, more].filter(Boolean).join(" "));
       } else notice.set(name + TRYING);
     } catch {
