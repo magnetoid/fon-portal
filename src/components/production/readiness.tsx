@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { changeProduction } from "@/data/production-store";
 import { addUsual, deadlineOf, decideGate, emptyRequirement, endsSoon, forGate, GATES, gateLabel, gateState, reviewEvidence, reviewText, saveDeadline, saveRequirement, sendEvidence, STATE_LABEL, stateOf, unwaive, waive, type Deadline, type Gate, type Requirement } from "@/data/readiness";
+import { ownerOr } from "@/data/me";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
@@ -45,7 +46,7 @@ export function ReadinessScreen() {
               return (
                 <section key={g.id} className="panel" aria-label={g.label}>
                   <header>
-                    <div><h2>{g.label}</h2><p>{total ? open.length ? `${open.length} of ${total} still open` : `All ${total} are proven` : "Nothing on the list yet"}{last ? <>. {last.go ? "Yes" : "Not yet"}, {personName(last.by)} <When at={last.at} />{last.note ? `: ${last.note}` : ""}</> : null}</p><p>{by ? <>Decide by <b className={(!last?.go || stale) && today && by.by < today ? "loss" : undefined}>{dayText(by.by)}</b>, {personName(by.ownerId)}</> : "No day for the decision yet"}{canEdit ? <> <button type="button" className="text-button" aria-label={`Decision day: ${g.label}`} onClick={() => setDeadline(by ?? { scope, gate: g.id, by: "", ownerId: "production-lead" })}>{by ? "Change" : "Set a day"}</button></> : null}</p></div>
+                    <div><h2>{g.label}</h2><p>{total ? open.length ? `${open.length} of ${total} still open` : `All ${total} are proven` : "Nothing on the list yet"}{last ? <>. {last.go ? "Yes" : "Not yet"}, {personName(last.by)} <When at={last.at} />{last.note ? `: ${last.note}` : ""}</> : null}</p><p>{by ? <>Decide by <b className={(!last?.go || stale) && today && by.by < today ? "loss" : undefined}>{dayText(by.by)}</b>, {personName(by.ownerId)}</> : "No day for the decision yet"}{canEdit ? <> <button type="button" className="text-button" aria-label={`Decision day: ${g.label}`} onClick={() => setDeadline(by ?? { scope, gate: g.id, by: "", ownerId: ownerOr("production-lead") })}>{by ? "Change" : "Set a day"}</button></> : null}</p></div>
                     {stale ? <Badge colour="blocked">Decide again</Badge> : last ? <Badge colour={last.go ? "done" : "blocked"}>{last.go ? "Yes" : "Not yet"}</Badge> : <Badge>Not decided</Badge>}
                   </header>
                   {list.length ? <ul className="rows">{list.map((r) => { const state = stateOf(r, today); return (

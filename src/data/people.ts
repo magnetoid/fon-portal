@@ -3,7 +3,9 @@
  * Accounts and permissions live in settings.ts. Nothing here gives anybody access.
  * Every change returns a new list, or a sentence that says why nothing changed.
  */
+import { isSignedIn } from "./me";
 import { isTimeZone } from "./settings";
+import { isUuid } from "./shared-work";
 import { SAMPLE_PERSON_ID, type Scope } from "./work";
 
 /** A place in one chart. An assistant helps the person above and leads nobody. */
@@ -26,6 +28,7 @@ const replace = (people: People, next: Person) => people.map((p) => (p.id === ne
 export function checkPlace(people: People, id: string, to: Place): string {
   const name = (x: string) => people.find((p) => p.id === x)?.name ?? "This person";
   if (to.assistant && !to.managerId) return "Choose whom the assistant helps.";
+  if (isSignedIn() && to.managerId && isUuid(id) !== isUuid(to.managerId)) return isUuid(id) ? "This is a sample card. Choose a real person, or put them at the top of the chart." : "A sample card cannot report to a real person.";
   if (to.assistant && under(people, id, to.scope).length) return `${name(id)} leads other people here. Move them first.`;
   const seen = new Set<string>();
   for (let above = to.managerId; above && !seen.has(above); ) {

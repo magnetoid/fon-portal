@@ -22,6 +22,8 @@ export function signInAs(next: Me | null) {
 }
 
 export const isSignedIn = () => !!me;
+/** Who looks after something new: the person who makes it. Where sign-in is off, a role of the sample. */
+export const ownerOr = (role: string) => me?.id ?? role;
 export const colleagues = () => me?.colleagues ?? [];
 /** After an administrator changed somebody, so names, teams and owners are right without a reload. */
 export function keepColleague({ active, ...person }: Me["colleagues"][number] & { active: boolean }) {

@@ -1,5 +1,6 @@
 /** What has to be proven before a gate opens. A reviewed document clears its requirement, a sent one does not. */
 import type { Act } from "./cases";
+import { isSignedIn, ownerOr } from "./me";
 import { nextId, swap, type Production, type R } from "./production";
 import { addDays, personName, safeLink, type Scope } from "./work";
 
@@ -15,7 +16,7 @@ export type Requirement = {
   /** What happens on the night when this never arrives. */
   without?: string;
 };
-export type Deadline = { scope: Scope; gate: Gate; by: string; ownerId: string };
+export type Deadline = { /** Only in shared ones: one for each event and opening. */ id?: string; removed?: Act; scope: Scope; gate: Gate; by: string; ownerId: string };
 export type Decision = { id: string; scope: Scope; gate: Gate; go: boolean; note: string; by: string; at: string };
 
 export type State = "missing" | "submitted" | "returned" | "reviewed" | "expired" | "waived";
@@ -36,7 +37,7 @@ export function stateOf(r: Requirement, today: string): State {
 /** Ends within 30 days, and nothing newer was sent. */
 export const endsSoon = (r: Requirement, today: string) => { const e = r.evidence.at(-1); return stateOf(r, today) === "reviewed" && !!today && !!e?.until && e.until <= addDays(today, 30); };
 
-export const emptyRequirement = (scope: Scope): Requirement => ({ id: "", scope, title: "", gate: "doors", place: "", ownerId: "production-lead", reviewerId: "production-lead", due: null, needed: null, evidence: [], waived: null });
+export const emptyRequirement = (scope: Scope): Requirement => ({ id: "", scope, title: "", gate: "doors", place: "", ownerId: ownerOr("production-lead"), reviewerId: ownerOr("production-lead"), due: null, needed: null, evidence: [], waived: null });
 export function saveRequirement(s: Production, input: Requirement): R {
   if (!input.title.trim()) return "Enter what has to be proven.";
   const old = s.requirements.find((r) => r.id === input.id);
@@ -55,7 +56,7 @@ const USUAL: [string, Gate, string, string][] = [
 export function addUsual(s: Production, scope: Scope): R {
   const next = USUAL.reduce<Production>((all, [title, gate, ownerId, reviewerId]) => {
     if (all.requirements.some((r) => r.scope === scope && r.gate === gate && r.title === title)) return all;
-    const r = saveRequirement(all, { ...emptyRequirement(scope), title, gate, ownerId, reviewerId }); return typeof r === "string" ? all : r;
+    const r = saveRequirement(all, { ...emptyRequirement(scope), title, gate, ownerId: ownerOr(ownerId), reviewerId: ownerOr(reviewerId) }); return typeof r === "string" ? all : r;
   }, s);
   return next === s ? "The usual requirements are already on the list." : next;
 }
@@ -97,7 +98,7 @@ export const deadlineOf = (s: Production, scope: Scope, gate: Gate) => s.deadlin
 export function saveDeadline(s: Production, input: Deadline): R {
   const rest = (s.deadlines ?? []).filter((d) => !(d.scope === input.scope && d.gate === input.gate));
   if (!input.by) return { ...s, deadlines: rest };
-  return input.ownerId ? { ...s, deadlines: [...rest, input] } : "Choose who decides.";
+  return input.ownerId ? { ...s, deadlines: [...rest, isSignedIn() ? { ...input, id: `d-${input.gate}-${input.scope}` } : input] } : "Choose who decides.";
 }
 /** `stale`: something stopped being cleared after the yes, so the yes no longer counts. */
 export function gateState(s: Production, scope: Scope, gate: Gate, today: string) {

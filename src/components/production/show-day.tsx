@@ -7,6 +7,7 @@ import { useHiring } from "@/data/people-store";
 import { handOver, inControl, lastRelease, nowAndNext, openIncident, openIncidents, pendingHandover, recallHandover, showDay, takeOver, timeText, unreleased, updateIncident, type Incident, type Item, type NewIncident } from "@/data/production";
 import { changeProduction, useNow } from "@/data/production-store";
 import { cleared, forGate } from "@/data/readiness";
+import { isSignedIn } from "@/data/me";
 import { CURRENT_PERSON_ID, personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { Pickups } from "../artists/pickups";
@@ -65,7 +66,7 @@ export function ShowDayScreen() {
         ) : null}
       </div>
       {form === "handover" ? (
-        <FormModal title={holder ? "Hand over control" : "Who starts"} saveLabel={holder ? "Hand over" : "Save"} initial={{ to: holder ? "production-lead" : CURRENT_PERSON_ID, note: "" }} onClose={() => setForm(null)} onSave={(r) => changeProduction((x, act) => handOver(x, scope, r.to, r.note, act))}>
+        <FormModal title={holder ? "Hand over control" : "Who starts"} saveLabel={holder ? "Hand over" : "Save"} initial={{ to: holder && !isSignedIn() ? "production-lead" : CURRENT_PERSON_ID, note: "" }} onClose={() => setForm(null)} onSave={(r) => changeProduction((x, act) => handOver(x, scope, r.to, r.note, act))}>
           {(r, set) => <><SelectField label="Next person" value={r.to} options={OPTIONS.people} onChange={(to) => set({ to })} />{open.length ? <ul className="rows">{open.map((i) => <li key={i.id}><div><b>{i.code} {i.title}</b></div></li>)}</ul> : <p className="quiet stacked">No open incidents.</p>}<Area label="What the next person has to know" value={r.note} onChange={(note) => set({ note })} /></>}
         </FormModal>
       ) : form && "incident" in form ? (

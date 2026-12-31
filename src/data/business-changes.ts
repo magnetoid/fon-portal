@@ -7,9 +7,9 @@ import type { BusinessKind } from "./shared-business";
 const changes = watched<[id?: string]>();
 export const onBusinessChange = changes.on;
 /** A changed record is always a new object, so what is the same object did not change. */
-export function tellChanges(kind: BusinessKind, before: { id: string }[], after: { id: string }[]) {
+export function tellChanges(kind: BusinessKind, before: object[], after: object[], idOf: (x: object) => string = (x) => (x as { id: string }).id) {
   if (before === after) return;
   const old = new Set(before);
-  after.filter((x) => !old.has(x)).forEach((x) => changes.tell(`${kind}:${x.id}`));
+  after.filter((x) => !old.has(x)).forEach((x) => changes.tell(`${kind}:${idOf(x)}`));
 }
 export const keepShared = <T extends { id: string }>(samples: T[], now: T[]) => (isSignedIn() ? [...samples, ...now.filter((x) => isSharedId(x.id))] : samples);

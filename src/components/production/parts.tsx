@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
+import { isSignedIn } from "@/data/me";
 import { conflicts, timetable, type Item } from "@/data/production";
 import { resetProduction, useProduction } from "@/data/production-store";
 import type { State } from "@/data/readiness";
@@ -19,8 +20,8 @@ export const PRODUCTION_LINKS: [string, string, ProductionFunction][] = [["Produ
 export function ProductionPage(props: { title: string; note?: string; needs: ProductionFunction; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} module="Production" links={PRODUCTION_LINKS} onReset={resetProduction} resetLabel="Reset production"
-      sample="Sample production records, saved in this browser only. No timetable, pass or document is sent to anyone."
-      resetQuestion="Remove your changes to production and bring back the samples? Bookings, crew and suppliers stay as they are." />
+      sample={isSignedIn() ? "Production records that you add are shared with colleagues who may see them. The samples are in this browser only, and step aside in an event once it has records of its own. No timetable, pass or document is sent to anyone." : "Sample production records, saved in this browser only. No timetable, pass or document is sent to anyone."}
+      resetQuestion={isSignedIn() ? "Bring back the sample production records? What you share with others stays." : "Remove your changes to production and bring back the samples? Bookings, crew and suppliers stay as they are."} />
   );
 }
 

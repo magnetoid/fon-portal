@@ -3,6 +3,8 @@
  * A shape only points at a plot or zone by id, so moving or resizing it never changes which one it is.
  */
 import type { Act } from "./cases";
+import { isSignedIn } from "./me";
+import { isSharedId } from "./numbering";
 import type { Production, R } from "./production";
 import type { Scope } from "./work";
 
@@ -14,11 +16,14 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Shape = Box & { kind: Kind; id: string };
 /** A registered revision is frozen, with the names as they were that day. */
 export type MapRevision = { n: number; act: Act; note: string; shapes: Shape[]; names: Record<string, string> };
-export type SiteMap = { scope: Scope; shapes: Shape[]; revisions: MapRevision[] };
+export type SiteMap = { /** Only in shared ones: one map for each event. */ id?: string; scope: Scope; shapes: Shape[]; revisions: MapRevision[] };
 
 export const keyOf = (x: { kind: Kind; id: string }) => `${x.kind}:${x.id}`;
 export const mapOf = (s: Production, scope: Scope): SiteMap => s.maps?.find((m) => m.scope === scope) ?? { scope, shapes: [], revisions: [] };
-const put = (s: Production, m: SiteMap): Production => ({ ...s, maps: [...(s.maps ?? []).filter((x) => x.scope !== m.scope), m] });
+const put = (s: Production, m: SiteMap): Production => {
+  const id = m.id ?? (isSignedIn() && m.shapes.every((x) => isSharedId(x.id)) ? `m-${m.scope}` : undefined);
+  return { ...s, maps: [...(s.maps ?? []).filter((x) => x.scope !== m.scope), id ? { ...m, id } : m] };
+};
 /** Names from the operating tables. A shape without a name here points at nothing and is left out. */
 export const namesOf = (s: Production, scope: Scope): Record<string, string> => Object.fromEntries([
   ...s.plots.filter((p) => p.scope === scope).map((p) => [`plot:${p.id}`, p.label]),

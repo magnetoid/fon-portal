@@ -6,6 +6,8 @@
 import { bookingById, caseOf, clashes, cueState, hasSlot, lastRun, riderChanged, riderOf, runLabel, statusOf, type Artists } from "./artists";
 import type { Act, Case } from "./cases";
 import { momentOf } from "./hiring";
+import { isSignedIn, ownerOr } from "./me";
+import { codeOf, isSharedId, nextId } from "./numbering";
 import type { Deadline, Decision, Requirement } from "./readiness";
 import type { Batch, Category, Nomination, Organisation, Plot, SiteDeal, Zone } from "./site";
 import { addDays, formatDate, personName, type Scope } from "./work";
@@ -20,14 +22,14 @@ export const kindLabel = (kind: Kind) => (kind === "set" ? "Set" : kind === "cha
 const isPoint = (kind: Kind) => kind === "doors" || kind === "curfew";
 
 /** Everything in the timetable except the sets. An empty stage means the whole site. */
-export type Block = { id: string; scope: Scope; kind: Exclude<Kind, "set" | "changeover">; stage: string; title: string; start: string; end: string; zone: string; ownerId: string; equipment: string };
+export type Block = { id: string; scope: Scope; kind: Exclude<Kind, "set" | "changeover">; stage: string; title: string; start: string; end: string; zone: string; ownerId: string; equipment: string; /** Only until the database knows. */ removed?: Act };
 /** What production adds to a booked set. `changeover` is in minutes, before the set. */
 export type SetPlan = { bookingId: string; ownerId: string; equipment: string; changeover: number; /** The version of the rider that this plan was last checked against. */ rider?: number };
 export type Item = Omit<Block, "kind"> & { kind: Kind; bookingId: string | null; tentative: boolean; /** The operators of its cues, who have to read a change as well. */ also?: string[] };
 export type Release = { id: string; scope: Scope; n: number; at: string; by: string; note: string; items: Item[]; changes: Change[]; acks: { by: string; at: string }[] };
 export type Change = { id: string; title: string; text: string[]; people: string[] };
 export type Incident = { id: string; code: string; scope: Scope; title: string; stage: string; seen: string; by: string; ownerId: string; updates: { by: string; at: string; text: string }[]; closed: { by: string; at: string; text: string } | null };
-export type Handover = { id: string; scope: Scope; from: string | null; to: string; at: string; note: string; open: string[]; taken: string | null };
+export type Handover = { id: string; scope: Scope; from: string | null; to: string; at: string; note: string; open: string[]; taken: string | null; removed?: Act };
 export type Production = {
   /** Changes written down while there was no network. Missing in older saves. */
   offline?: import("./offline").OfflineNote[]; maps?: import("./sitemap").SiteMap[];
@@ -40,7 +42,7 @@ export type Production = {
 export type R = Production | string;
 
 export const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-export const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
+export { nextId };
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /* ---------- Timetable ---------- */
@@ -49,11 +51,21 @@ export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim(
 export const shiftTime = (local: string, minutes: number) => new Date(Date.parse(`${local}:00Z`) + minutes * 60_000).toISOString().slice(0, 16);
 /** A show day lasts until six in the morning, so a set at 00:30 belongs to the evening before. */
 export const showDay = (local: string) => (local.slice(11) < "06:00" ? addDays(local.slice(0, 10), -1) : local.slice(0, 10));
-export const planFor = (s: Production, bookingId: string): SetPlan => s.plans.find((p) => p.bookingId === bookingId) ?? { bookingId, ownerId: "production-lead", equipment: "", changeover: 0 };
+export const planFor = (s: Production, bookingId: string): SetPlan => s.plans.find((p) => p.bookingId === bookingId) ?? { bookingId, ownerId: ownerOr("production-lead"), equipment: "", changeover: 0 };
+
+/** Whether an event has production records or bookings that people made who were signed in. */
+export const isReal = (s: Partial<Production>, bookings: { id: string; scope: string }[], scope: Scope) => bookings.some((b) => b.scope === scope && isSharedId(b.id))
+  || [s.blocks, s.requirements, s.plots, s.zones, s.incidents].some((list) => list?.some((x) => x.scope === scope && isSharedId(x.id)))
+  || !!s.deadlines?.some((d) => d.scope === scope && d.id) || !!s.deals?.some((d) => d.scope === scope && isSharedId(d.id) && isSharedId(d.vendorId));
+/** For somebody signed in, sample artists never get into the timetable of an event that has its own. */
+const bookingsIn = (s: Production, artists: Artists, scope: Scope) => {
+  const here = artists.bookings.filter((b) => b.scope === scope && !b.ended);
+  return isSignedIn() && isReal(s, here, scope) ? here.filter((b) => isSharedId(b.id)) : here;
+};
 
 /** The working timetable of one episode. Sets without agreed terms are tentative and are never released. */
 export function timetable(s: Production, artists: Artists, cases: Case[], today: string, scope: Scope): Item[] {
-  const sets = artists.bookings.filter((b) => b.scope === scope && !b.ended && hasSlot(b.slot)).flatMap((b): Item[] => {
+  const sets = bookingsIn(s, artists, scope).filter((b) => hasSlot(b.slot)).flatMap((b): Item[] => {
     const status = statusOf(b, cases, today);
     if (["enquiry", "hold-expired", "offer-expired"].includes(status)) return [];
     const plan = planFor(s, b.id);
@@ -107,7 +119,7 @@ export function savePlan(s: Production, plan: SetPlan): R {
 
 /* ---------- Releases ---------- */
 
-export const releasesOf = (s: Production, scope: Scope) => s.releases.filter((r) => r.scope === scope);
+export const releasesOf = (s: Production, scope: Scope) => s.releases.filter((r) => r.scope === scope).sort((a, b) => a.n - b.n);
 export const lastRelease = (s: Production, scope: Scope) => releasesOf(s, scope).at(-1);
 export const timeText = (x: Pick<Item, "start" | "end">) => `${formatDate(x.start.slice(0, 10))}, ${x.start.slice(11)}${x.end === x.start ? "" : ` to ${x.end.slice(11)}`}`;
 export function changesBetween(before: Item[], now: Item[]): Change[] {
@@ -183,7 +195,7 @@ export function openIncident(s: Production, input: NewIncident, act: Act): R {
   const seen = momentOf(input.seen, input.zone);
   if (seen > Date.parse(act.at) + 60_000) return "That time has not come yet.";
   const id = nextId("i", s.incidents);
-  return { ...s, incidents: [...s.incidents, { id, code: `I-${id.slice(1).padStart(3, "0")}`, scope: input.scope, title: input.title.trim(), stage: input.stage.trim(), seen: new Date(seen).toISOString(), by: act.by, ownerId: input.ownerId, updates: [], closed: null }] };
+  return { ...s, incidents: [...s.incidents, { id, code: codeOf("I", id), scope: input.scope, title: input.title.trim(), stage: input.stage.trim(), seen: new Date(seen).toISOString(), by: act.by, ownerId: input.ownerId, updates: [], closed: null }] };
 }
 export function updateIncident(s: Production, id: string, text: string, ownerId: string, close: boolean, act: Act): R {
   const i = s.incidents.find((x) => x.id === id)!;
@@ -224,7 +236,7 @@ export function recallHandover(s: Production, id: string, act: Act): R {
 }
 
 /** Sets whose rider changed after production last looked at it. */
-export const changedRiders = (s: Production, artists: Artists, cases: Case[], scope: Scope) => artists.bookings.filter((b) => b.scope === scope && !b.ended && b.dealN !== null && !caseOf(b, cases)?.outcome).flatMap((b) => {
+export const changedRiders = (s: Production, artists: Artists, cases: Case[], scope: Scope) => bookingsIn(s, artists, scope).filter((b) => b.dealN !== null && !caseOf(b, cases)?.outcome).flatMap((b) => {
   const n = riderOf(b, cases), plan = planFor(s, b.id);
   return riderChanged(n, plan.rider) ? [{ booking: b, n, seen: Math.max(1, plan.rider ?? 1), ownerId: plan.ownerId }] : [];
 });

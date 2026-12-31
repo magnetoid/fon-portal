@@ -6,6 +6,7 @@ import { workerOn } from "@/data/hiring";
 import { acknowledge, changedRiders, checkedRider, conflictText, kindLabel, KINDS, lastRelease, planFor, release, releasesOf, removeBlock, saveBlock, savePlan, same, showDay, timeText, unreleased, waitingAcks, type Block, type Change, type Item, type SetPlan } from "@/data/production";
 import { changeProduction } from "@/data/production-store";
 import { useHiring } from "@/data/people-store";
+import { ownerOr } from "@/data/me";
 import { CURRENT_PERSON_ID, formatDate, personName } from "@/data/work";
 import { bookingHref } from "../artists/parts";
 import { caseHref, When } from "../cases/parts";
@@ -43,7 +44,7 @@ export function ScheduleScreen() {
     const own = s.blocks.find((b) => b.id === x.id);
     if (own) setBlock(own);
   };
-  const fresh = (): Block => ({ id: "", scope, kind: "soundcheck", stage: stages[0] ?? "", title: "", start: today ? `${today}T12:00` : d.episode?.date ? `${d.episode.date}T12:00` : "", end: today ? `${today}T13:00` : "", zone: d.zone, ownerId: "production-lead", equipment: "" });
+  const fresh = (): Block => ({ id: "", scope, kind: "soundcheck", stage: stages[0] ?? "", title: "", start: today ? `${today}T12:00` : d.episode?.date ? `${d.episode.date}T12:00` : "", end: today ? `${today}T13:00` : "", zone: d.zone, ownerId: ownerOr("production-lead"), equipment: "" });
   return (
     <ProductionPage title="Stage scheduling" note={`Times are local, ${d.zone}. A day ends at six in the morning.`} needs="Stage scheduling" action={canEdit ? <button type="button" className="button button-primary" onClick={() => setBlock(fresh())}>Add to the timetable</button> : undefined}>
       <div className="view-tabs" role="group" aria-label="Show">

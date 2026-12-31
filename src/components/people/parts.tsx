@@ -4,6 +4,7 @@ import { Avatar } from "./photo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { stageLabel, type Stage } from "@/data/hiring";
+import { isSignedIn } from "@/data/me";
 import { teamCard, type Person } from "@/data/people";
 import { resetPeople, type PeopleFunction } from "@/data/people-store";
 import { ModulePage } from "../module-page";
@@ -13,8 +14,8 @@ const LINKS: [string, string, PeopleFunction?][] = [["People & organisation", "/
 export function PeoplePage(props: { title: string; note?: string; needs?: PeopleFunction; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} module="People" links={LINKS} onReset={resetPeople} resetLabel="Reset people"
-      sample="Sample people with invented names, saved in this browser only. Nothing is sent and nobody outside has access."
-      resetQuestion="Remove your changes to people, hiring and shifts and bring back the samples? Cases stay as they are." />
+      sample={isSignedIn() ? "People, roles, shifts and hours that you add are shared with colleagues who may see them. The samples are in this browser only, and step aside in a chart with real people. Nothing is sent to anyone." : "Sample people with invented names, saved in this browser only. Nothing is sent and nobody outside has access."}
+      resetQuestion={isSignedIn() ? "Bring back the sample people, roles and shifts? What you share with others stays." : "Remove your changes to people, hiring and shifts and bring back the samples? Cases stay as they are."} />
   );
 }
 

@@ -3,6 +3,7 @@
  * When the network is back each of them is settled once: it went into a released timetable, or it is not needed.
  */
 import type { Act } from "./cases";
+import { nextId } from "./numbering";
 import { inControl, lastRelease, type Production } from "./production";
 import { personName, type Scope } from "./work";
 
@@ -22,7 +23,7 @@ export function logOffline(s: Production, scope: Scope, text: string, act: Act):
   if (no) return no;
   if (!text.trim()) return "Write what changed.";
   const all = s.offline ?? [];
-  return { ...s, offline: [...all, { id: `n${all.length + 1}`, scope, text: text.trim(), n: lastRelease(s, scope)?.n ?? 0, settled: null, ...act }] };
+  return { ...s, offline: [...all, { id: nextId("n", all), scope, text: text.trim(), n: lastRelease(s, scope)?.n ?? 0, settled: null, ...act }] };
 }
 /** A change counts as passed on only when a timetable was released after it, so everybody hears of it once and from one place. */
 export function settle(s: Production, id: string, how: "timetable" | "dropped", text: string, act: Act): R {

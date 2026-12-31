@@ -1,78 +1,69 @@
 /** Cases, bookings, approvals, screens, suppliers, purchases and orders between the portal and its database: what is sent, and what may change in it. */
 import { APPROVAL_TYPES, CHANNELS, CUE_RUNS, MONEY, type Approval, type Artists, type Booking, type Cue, type Output } from "./artists";
-import { CASE_TYPES, PARTY, type Case } from "./cases";
+import { CASE_TYPES, type Case } from "./cases";
+import { act, amount, changeRules, day, decision, FIXED, hidden, history, link, list, localTime, LONG, maybe, maybeDay, name, NAME, note, oneOf, orNull, realLink, same, shape, side, text, time, who, whole, without, yes, zone, type Check } from "./checks";
 import { isShared as isSharedEvent } from "./events";
 import { codeOf, isSharedId } from "./numbering";
 import { FIXES, VENDOR_CATEGORIES, type Order, type Purchase, type Purchasing, type Vendor } from "./purchases";
+import type { Hiring } from "./hiring";
+import type { Production } from "./production";
 import type { Episode } from "./setup";
-import { isDay, isRecord, isText } from "./shared-work";
-import { DEPARTMENTS, safeLink } from "./work";
+import { HIRING_LISTS, isOwn, isSiteKind, listOf, PRODUCTION_LISTS, SITE_CHECKS, siteId, siteScope, whySiteNotSaved, type SiteKind, type SiteRecords } from "./shared-production";
+import { isRecord, isText } from "./shared-work";
+import { DEPARTMENTS } from "./work";
 
 type Records = { vendor: Vendor; case: Case; booking: Booking; approval: Approval; output: Output; cue: Cue; purchase: Purchase; order: Order };
-export type BusinessKind = keyof Records;
+type OldKind = keyof Records;
+type AllRecords = Records & SiteRecords;
+export type BusinessKind = keyof AllRecords;
 /** One record of any kind. The same record always gives the same entry, so a change is a new entry. */
-export type BusinessEntry = { [K in BusinessKind]: { id: string; kind: K; record: Records[K] } }[BusinessKind];
+export type BusinessEntry = { [K in BusinessKind]: { id: string; kind: K; record: AllRecords[K] } }[BusinessKind];
 export type SavedBusiness = BusinessEntry & { version: number };
 export type BusinessInput = { kind: BusinessKind; version: number; record: Record<string, unknown> };
-export type Business = { cases: Case[]; artists: Artists; purchasing: Purchasing };
+export type Business = { cases: Case[]; artists: Artists; purchasing: Purchasing; production: Production; hiring: Hiring };
 
 export const businessId = (kind: BusinessKind, id: string) => `${kind}:${id}`;
 const known = new WeakMap<object, BusinessEntry>();
-function entry<K extends BusinessKind>(kind: K, record: Records[K]): BusinessEntry {
-  const next = known.get(record) ?? ({ id: businessId(kind, record.id), kind, record } as unknown as BusinessEntry);
+function entry<K extends BusinessKind>(kind: K, record: AllRecords[K]): BusinessEntry {
+  const next = known.get(record) ?? ({ id: businessId(kind, siteId(kind, record)), kind, record } as unknown as BusinessEntry);
   known.set(record, next);
   return next;
 }
 export const toBusinessEntry = (s: SavedBusiness) => entry(s.kind, s.record as never);
-export const businessEntries = ({ cases, artists, purchasing }: Business): BusinessEntry[] => [
+export const businessEntries = ({ cases, artists, purchasing, production, hiring }: Business): BusinessEntry[] => [
   ...purchasing.vendors.map((x) => entry("vendor", x)), ...cases.map((x) => entry("case", x)), ...artists.bookings.map((x) => entry("booking", x)), ...artists.approvals.map((x) => entry("approval", x)),
   ...artists.outputs.map((x) => entry("output", x)), ...artists.cues.map((x) => entry("cue", x)), ...purchasing.purchases.map((x) => entry("purchase", x)), ...purchasing.orders.map((x) => entry("order", x)),
+  ...(Object.keys(PRODUCTION_LISTS) as SiteKind[]).flatMap((k) => listOf(production, k).map((x) => entry(k, x as never))), ...(Object.keys(HIRING_LISTS) as SiteKind[]).flatMap((k) => listOf(hiring, k).map((x) => entry(k, x as never))),
 ];
-const of = <K extends BusinessKind>(all: BusinessEntry[], kind: K) => all.filter((e) => e.kind === kind).map((e) => e.record as Records[K]);
+const of = <K extends BusinessKind>(all: BusinessEntry[], kind: K) => all.filter((e) => e.kind === kind).map((e) => e.record as AllRecords[K]);
+const lists = (all: BusinessEntry[], names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([kind, key]) => [key, of(all, kind as SiteKind)]));
 export const toBusiness = (all: BusinessEntry[]): Business => ({
+  production: lists(all, PRODUCTION_LISTS) as unknown as Production, hiring: lists(all, HIRING_LISTS) as unknown as Hiring,
   cases: of(all, "case"), artists: { bookings: of(all, "booking"), approvals: of(all, "approval"), outputs: of(all, "output"), cues: of(all, "cue") },
   purchasing: { vendors: of(all, "vendor"), purchases: of(all, "purchase"), orders: of(all, "order") },
 });
 
 /** Everything that a signed-in person made. Samples, what belongs to them, and drafts stay in this browser. */
 export function isSharedBusiness(e: BusinessEntry, all: Business, episodes: Episode[]): boolean {
+  const place = (scope: string) => scope === "company" || episodes.some((x) => x.id === scope && isSharedEvent(x));
+  if (isSiteKind(e.kind)) {
+    const s = { ...all.production, ...all.hiring };
+    return isOwn(s, e.kind, e.record) && place(siteScope(s, e.kind, e.record, all.artists.bookings));
+  }
+  const old = e as Extract<BusinessEntry, { kind: OldKind }>;
+  return isSharedOld(old, all, episodes) && (!("scope" in old.record) || place(old.record.scope));
+}
+function isSharedOld(e: Extract<BusinessEntry, { kind: OldKind }>, all: Business, episodes: Episode[]): boolean {
   if (!isSharedId(e.record.id)) return false;
   if (e.kind === "vendor") return true;
   if (e.kind === "approval" || e.kind === "cue") { const b = all.artists.bookings.find((x) => x.id === e.record.bookingId); return !!b && isSharedBusiness(entry("booking", b), all, episodes); }
   if (e.kind === "order") { const p = all.purchasing.purchases.find((x) => x.id === e.record.purchaseId); return !!p && isSharedBusiness(entry("purchase", p), all, episodes); }
-  const { scope } = e.record;
-  return scope === "company" || episodes.some((x) => x.id === scope && isSharedEvent(x));
+  return true;
 }
-export const toBusinessInput = (e: BusinessEntry, version: number): BusinessInput => ({ kind: e.kind, version, record: { ...e.record } });
+export const toBusinessInput = (e: BusinessEntry, version: number): BusinessInput => ({ kind: e.kind, version, record: { ...e.record, id: siteId(e.kind, e.record) } });
 
 /* ---------- What the portal's server accepts ---------- */
 
-type Check = (x: unknown) => boolean;
-const text = (max = 500): Check => (x) => isText(x, max);
-const name: Check = (x) => isText(x, 500) && !!x.trim();
-const oneOf = (list: readonly unknown[]): Check => (x) => list.includes(x);
-const orNull = (check: Check): Check => (x) => x === null || check(x);
-const maybe = (check: Check): Check => (x) => x === undefined || check(x);
-const list = (check: Check, max = 2000): Check => (x) => Array.isArray(x) && x.length <= max && x.every(check);
-/** Exactly these fields, so that nothing unknown is saved. */
-const shape = (fields: Record<string, Check>): Check => (x) => isRecord(x) && Object.keys(x).every((k) => Object.hasOwn(fields, k)) && Object.entries(fields).every(([k, check]) => check(x[k]));
-const LONG = text(50_000);
-const yes: Check = (x) => typeof x === "boolean";
-const amount: Check = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x < 1e12;
-const whole: Check = (x) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 1e6;
-const time: Check = (x) => typeof x === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/.test(x) && !Number.isNaN(Date.parse(x));
-/** Other people click these links. */
-const link: Check = (x) => x === "" || (isText(x, 2000) && safeLink(x) !== null);
-const realLink: Check = (x) => x !== "" && link(x);
-const day: Check = (x) => x !== null && isDay(x);
-const maybeDay: Check = isDay;
-const who = text(200);
-const side = oneOf(["fon", "them"]);
-const act = { by: who, at: time };
-const note = shape({ id: text(200), ...act, text: LONG });
-const history = list(shape({ id: text(200), ...act, text: LONG, notify: maybe(side), signed: maybe(shape({ n: whole, name, role: text() })), swap: maybe(text(80)) }), 10_000);
-const zone: Check = (x) => { try { return isText(x, 80) && !!new Intl.DateTimeFormat("en", { timeZone: x }); } catch { return false; } };
-const localTime: Check = (x) => x === "" || (typeof x === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) && !Number.isNaN(Date.parse(`${x}Z`)));
 const slot = shape({ stage: text(), start: localTime, end: localTime, zone });
 const trip = shape({ id: text(80), way: oneOf(["in", "out"]), by: text(), number: text(), place: text(), at: localTime, people: whole, pickup: localTime, from: text(), to: text(), driver: text() });
 const currency = oneOf(MONEY.map((m) => m.id));
@@ -80,14 +71,12 @@ const offerTerms = shape({
   fee: orNull(amount), currency, deposit: amount, depositDue: maybeDay, balanceDue: maybeDay, expires: maybeDay, announceFrom: maybeDay,
   tax: LONG, billing: LONG, travel: LONG, inclusions: LONG, exclusivity: LONG, capture: LONG,
 });
-const hidden = maybe(text(200));
 const price = shape({ lineId: text(80), quantity: amount, price: amount });
 const fix = oneOf(FIXES.map((f) => f.id));
 const use = shape({ channels: list(oneOf(CHANNELS), 20), territory: text(), from: maybeDay, until: maybeDay });
 
-const decision = shape({ ok: yes, note: LONG, ...act });
-
 const CHECKS: Record<BusinessKind, Check> = {
+  ...SITE_CHECKS,
   case: shape({
     id: isSharedId, code: text(20), typeId: oneOf(CASE_TYPES.map((t) => t.id)), scope: text(80), party: name, contact: text(), ownerId: who, stage: whole,
     outcome: orNull(shape({ kind: oneOf(["completed", "cancelled"]), reason: LONG, at: time })),
@@ -132,39 +121,19 @@ const CHECKS: Record<BusinessKind, Check> = {
     invoices: list(shape({ id: text(80), number: name, ...act, link, freight: amount, lines: list(price, 500), credits: list(shape({ number: name, amount, at: time }), 200), cancelled: maybe(shape({ reason: LONG, ...act })), replaces: maybe(text(80)) })),
   }),
 };
-const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO" };
+const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO", vacancy: "J", application: "A", incident: "I", batch: "ACC" };
 export const isBusinessInput = (x: unknown): x is BusinessInput => isRecord(x) && typeof x.kind === "string" && Object.hasOwn(CHECKS, x.kind) && Number.isInteger(x.version) && (x.version as number) >= 0 && CHECKS[x.kind as BusinessKind](x.record)
   && (!LETTER[x.kind as BusinessKind] || (x.record as Booking).code === codeOf(LETTER[x.kind as BusinessKind]!, (x.record as Booking).id));
 
 /* ---------- What may change ---------- */
-
-/** The same content in whatever order the database wrote it. */
-const same = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
-  if (!isRecord(a) || !isRecord(b)) return false;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k]));
-};
-const without = (x: object, ...keys: string[]) => Object.fromEntries(Object.entries(x).filter(([k]) => !keys.includes(k)));
 
 /**
  * What was sent, signed, delivered and written down stays as it is. New entries carry the name of whoever is signed in, or the outside party.
  * `before` is what this person was shown. Answers with a sentence when something may not change, and with "" when all is well.
  */
 export function whyNotSaved(kind: BusinessKind, before: unknown, after: unknown, me: string): string {
-  const FIXED = "What was already sent or written down cannot change.", NAME = "This was written under another name.";
-  let problem = "";
-  const need = (ok: boolean, text: string) => { if (!ok && !problem) problem = text; };
-  /** The old entries are still there, in order. Every new one gets `added`. */
-  function kept<T extends object>(old: T[] | undefined, next: T[], alike: (a: T, b: T) => boolean = same, added: (x: T) => void = () => {}) {
-    const was = old ?? [];
-    need(next.length >= was.length && was.every((x, i) => alike(x, next[i])), FIXED);
-    next.slice(was.length).forEach((x) => { need(!("by" in x) || x.by === me || x.by === PARTY, NAME); added(x); });
-  }
-  const numbered = (list: { n: number }[]) => need(list.every((x, i) => x.n === i + 1), FIXED);
-  /** Once it is there, it stays. */
-  const once = (a: unknown, b: unknown) => need(a === undefined || a === null || same(a, b), FIXED);
-
+  if (isSiteKind(kind)) return whySiteNotSaved(kind, before, after, me);
+  const { need, kept, numbered, once, answer } = changeRules(me);
   if (kind === "case") {
     const old = before as Case | null, x = after as Case;
     kept(old?.history, x.history); kept(old?.notes, x.notes); kept(old?.messages, x.messages);
@@ -211,5 +180,5 @@ export function whyNotSaved(kind: BusinessKind, before: unknown, after: unknown,
     kept(old?.problems, x.problems, (p, q) => { once(p.resolution, q.resolution); need(!q.resolution || !!p.resolution || q.resolution.by === me, NAME); return same(without(p, "proposal", "resolution", "ownerId", "due"), without(q, "proposal", "resolution", "ownerId", "due")); });
     if (old?.cancelled) need(old.cancelled === x.cancelled, FIXED);
   }
-  return problem;
+  return answer();
 }

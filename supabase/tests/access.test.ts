@@ -3,8 +3,16 @@ import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, swapSets, type Artists, type Booking } from "@/data/artists";
 import { CASE_TYPES, isPrivate, itemState, openCase, PARTY, type Act, type Case } from "@/data/cases";
+import { answerOffer, apply, makeOffer, moveTo, newVacancy, saveVacancy, type Hiring } from "@/data/hiring";
 import { signInAs } from "@/data/me";
+import { nextId } from "@/data/numbering";
+import type { Person } from "@/data/people";
+import { release, saveBlock, timetable } from "@/data/production";
+import { EMPTY_PRODUCTION } from "@/data/production-sample";
 import { cancelInvoice, decideVendor, addInvoice, award, commitment, decidePurchase, emptyVendor, invite, receive, savePurchase, saveVendor, sendQuote, submitPurchase, type Order, type Purchase, type Purchasing } from "@/data/purchases";
+import { emptyRequirement, reviewEvidence, saveRequirement, sendEvidence } from "@/data/readiness";
+import { siteId } from "@/data/shared-production";
+import { decidePass, emptyDeal, emptyPlot, emptyZone, exportBatch, nominate, replacePass, saveCategory, saveDeal, saveOrganisation, savePlot, saveZone } from "@/data/site";
 import { accessFor, FUNCTIONS, grantKey, PRESETS, RIGHTS, type Grants } from "@/data/settings";
 
 const { AUTH_URL, REST_URL, JWT_SECRET } = process.env as Record<string, string>;
@@ -820,5 +828,217 @@ describe("cases, bookings and purchases", () => {
     await forget();
     const lines = await must(`record_changes?kind=eq.purchase&record_id=eq.${full.id}&order=id`, key.fern, "GET") as { person_id: string }[];
     expect(lines.map((x) => x.person_id)).toEqual([id.gil, id.gil, id.fern, id.gil]);
+  });
+});
+
+describe("production, show day and crew", () => {
+  // Hana runs the yard. Ivo is creative there and gets single rights. Hana and Ivo also work in the dock.
+  const TODAY = new Date().toISOString().slice(0, 10), at = (n: number) => new Date(Date.now() + n * 1000).toISOString();
+  let tick = 0;
+  const act = (who: string): Act => ({ by: who === PARTY ? PARTY : id[who], at: at(tick++) });
+  const ok = <T,>(x: T | string): T => { if (typeof x === "string") throw new Error(x); return x; };
+  const put = (kind: string, record: object, version = 0) => ({ kind, version, record: { ...record, id: siteId(kind, record) } });
+  const save = (who: string, ...entries: object[]) => rest("rpc/save_business", key[who], "POST", { entries });
+  type Saved = { id: string; kind: string; version: number; record: Record<string, unknown> };
+  const see = async (who: string) => new Map((await must("rpc/my_business", key[who], "POST") as Saved[]).map((x) => [x.id, x]));
+  const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
+  const allow = (fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "yard", person_id: id.ivo, preset_id: null, function_name: fn, right, allowed: true })));
+  const forget = () => must(`grants?person_id=eq.${id.ivo}`, SERVICE, "DELETE");
+  const says = (r: { status: number; data: { message?: string } }) => [r.status, r.data.message];
+  const block = (title: string) => ok(saveBlock(EMPTY_PRODUCTION, { id: "", scope: "yard", kind: "build", stage: "Main", title, start: "2027-03-12T08:00", end: "2027-03-12T16:00", zone: "Europe/Lisbon", ownerId: id.hana, equipment: "" })).blocks[0];
+  const no = { bookings: [], approvals: [], outputs: [], cues: [] };
+
+  beforeAll(async () => {
+    await must("scopes", SERVICE, "POST", [{ id: "yard", name: "Yard" }, { id: "dock", name: "Dock" }]);
+    for (const [name, preset_id] of [["hana", "full"], ["ivo", "creative"], ["jon", "local-hero"]]) { id[name] = await addPerson(name); await must("memberships", SERVICE, "POST", [{ person_id: id[name], scope_id: "yard", preset_id }, ...(name === "hana" ? [{ person_id: id[name], scope_id: "dock", preset_id }] : [])]); await account(`${name}@fon.test`); key[name] = await signIn(`${name}@fon.test`); }
+    signInAs({ id: id.hana, name: "Hana", title: "", isAdmin: false, events: [], colleagues: [] });
+  });
+
+  it("releases each version once, keeps it, and adds everybody's confirmation", async () => {
+    const b = block("Stage build"), s = { ...EMPTY_PRODUCTION, blocks: [b] };
+    expect((await save("hana", put("block", b))).data).toEqual({ [`block:${b.id}`]: 1 });
+    const one = ok(release(s, "yard", timetable(s, no, [], TODAY, "yard"), 0, "First", act("hana"))), r = one.releases[0];
+    expect((await save("hana", put("release", r))).status).toBe(200);
+    expect(says(await save("hana", put("release", { ...r, id: "rabcdef" })))).toEqual([422, "Version 1 was already released. Read it first."]);
+    expect((await save("hana", put("release", { ...r, note: "Other" }, 1))).status).toBe(422);
+    // Both read version 1 and confirm in the same moment. The database puts its own name and time on it.
+    const both = await Promise.all(["hana", "ivo"].map((who) => save(who, put("release", { ...r, acks: [act(who)] }, 1))));
+    expect(both.map((x) => x.status)).toEqual([200, 200]);
+    expect((await save("ivo", put("release", { ...r, acks: [{ ...act("hana") }] }, 1))).status).toBe(200);
+    expect(((await see("ivo")).get(`release:${r.id}`)!.record.acks as Act[]).map((a) => a.by).sort()).toEqual([id.hana, id.ivo].sort());
+    // Local partners read what was released, and never the plan in progress.
+    expect(await kinds("jon")).toEqual(["release"]);
+    expect((await kinds("ivo")).filter((k) => k !== "vendor")).toEqual(["block", "release"]);
+    expect((await save("ivo", put("block", { ...b, title: "Mine" }, 1))).status).toBe(403);
+    // Deleted for everybody. A later change does not bring it back.
+    const gone = { ...b, removed: act("hana") };
+    expect((await save("hana", put("block", gone, 1))).data).toEqual({ [`block:${b.id}`]: 2 });
+    expect((await save("hana", put("block", gone, 1))).data).toEqual({ [`block:${b.id}`]: 2 });
+    expect([(await see("hana")).has(`block:${b.id}`), (await save("hana", put("block", { ...b, title: "Back" }, 1))).status]).toEqual([false, 410]);
+  });
+
+  it("gives control to one person at a time", async () => {
+    await allow("Show day", "edit");
+    const h = (from: string | null, to: string, who: string) => ({ id: nextId("h", []), scope: "yard", from: from && id[from], to: id[to], at: act(who).at, note: "All good", open: [], taken: null as string | null });
+    const first = { ...h(null, "hana", "hana"), taken: act("hana").at };
+    expect(says(await save("hana", put("offline", { id: "nabcdef", scope: "yard", text: "Late", n: 0, settled: null, ...act("hana") })))).toEqual([422, "Only the person in control logs changes without a network."]);
+    const race = await Promise.all([save("hana", put("handover", first)), save("ivo", put("handover", { ...h(null, "ivo", "ivo"), taken: act("ivo").at }))]);
+    expect(race.map((x) => x.status).sort()).toEqual([200, 422]);
+    const holder = race[0].status === 200 ? "hana" : "ivo", other = holder === "hana" ? "ivo" : "hana";
+    expect(says(await save(other, put("handover", h(holder, other, other))))).toEqual([422, "Somebody else has control now."]);
+    const next = h(holder, other, holder);
+    expect((await save(holder, put("handover", next))).status).toBe(200);
+    expect(says(await save(holder, put("handover", h(holder, other, holder))))).toEqual([422, "A handover is already waiting."]);
+    expect(says(await save(holder, put("handover", { ...next, taken: act(holder).at }, 1)))).toEqual([422, "This handover is for somebody else."]);
+    expect((await save(other, put("handover", { ...next, removed: act(other) }, 1))).status).toBe(422);
+    expect((await save(other, put("handover", { ...next, taken: act(other).at }, 1))).status).toBe(200);
+    expect((await save(other, put("offline", { id: nextId("n", []), scope: "yard", text: "Late", n: 0, settled: null, ...act(other) }))).status).toBe(200);
+    expect((await save(holder, put("offline", { id: nextId("n", []), scope: "yard", text: "Old", n: 0, settled: null, ...act(holder) }))).status).toBe(200);
+    await forget();
+  });
+
+  it("opens only when everything is proven, and keeps sending and reviewing apart", async () => {
+    let s = ok(saveRequirement(EMPTY_PRODUCTION, { ...emptyRequirement("yard"), title: "Permit", needed: "2027-03-14" }));
+    const q = s.requirements[0], yes = { id: "gabcdef", scope: "yard", gate: "doors", go: true, note: "", ...act("hana") };
+    expect(says(await save("hana", put("decision", yes)))).toEqual([422, "Add what has to be proven first."]);
+    await save("hana", put("requirement", q));
+    expect(says(await save("hana", put("decision", yes)))).toEqual([422, "Still open: Permit."]);
+    await allow("Readiness & documents", "edit");
+    s = ok(sendEvidence(s, q.id, 0, { link: "https://files.test/permit", until: "2027-04-01" }, act("ivo")));
+    expect((await save("ivo", put("requirement", s.requirements[0], 1))).status).toBe(200);
+    s = ok(reviewEvidence(s, q.id, 1, true, "", TODAY, act("ivo")));
+    expect((await save("ivo", put("requirement", s.requirements[0], 2))).status).toBe(403);
+    expect((await save("ivo", put("requirement", { ...s.requirements[0], evidence: [{ ...s.requirements[0].evidence[0], review: null }], waived: { reason: "No", ...act("ivo") } }, 2))).status).toBe(403);
+    expect((await save("hana", put("requirement", s.requirements[0], 2))).status).toBe(200);
+    expect((await save("ivo", put("decision", yes))).status).toBe(403);
+    expect((await save("hana", put("decision", yes))).status).toBe(200);
+    // A document that ends before the event does not count.
+    const early = { ...s.requirements[0], evidence: [{ ...s.requirements[0].evidence[0], until: "2027-03-01" }], id: "qabcdef", title: "Insurance" };
+    await save("hana", put("requirement", early));
+    expect(says(await save("hana", put("decision", { ...yes, id: "gabcdeg" })))).toEqual([422, "Still open: Insurance."]);
+    // The day of a decision can go away and come back.
+    const d = { id: "d-doors-yard", scope: "yard", gate: "doors", by: "2027-03-10", ownerId: id.hana };
+    expect([(await save("hana", put("deadline", d))).status, (await save("hana", put("deadline", { ...d, removed: act("hana") }, 1))).status, (await save("hana", put("deadline", d))).data, (await save("hana", put("deadline", { ...d, id: "d-show-yard" }))).status]).toEqual([200, 200, { "deadline:d-doors-yard": 3 }, 422]);
+    await forget();
+  });
+
+  it("never gives more passes than agreed, and sends each one once", async () => {
+    let s = ok(saveZone(EMPTY_PRODUCTION, { ...emptyZone("yard"), name: "Backstage", date: "2027-03-13", gate: "B" }));
+    s = ok(saveCategory(s, { id: "", scope: "yard", name: "Crew", zoneIds: [s.zones[0].id] }));
+    s = ok(saveOrganisation(s, { id: "", scope: "yard", name: "Lights", contact: "", categoryId: s.categories[0].id, quota: 1 }));
+    s = ok(nominate(s, s.organisations[0].id, "Kim Vale\nLee Moss", "Rigger"));
+    expect((await save("hana", put("organisation", s.organisations[0]))).status).toBe(424);
+    expect((await save("hana", put("zone", s.zones[0]), put("category", s.categories[0]), put("organisation", s.organisations[0]), ...s.nominations.map((n) => put("nomination", n)))).status).toBe(200);
+    const [a, b] = s.nominations, pass = (n: { id: string }) => ok(decidePass(s, n.id, 1, "approved", "")).nominations.find((x) => x.id === n.id)!;
+    expect(says(await save("hana", put("nomination", pass(a), 1), put("nomination", pass(b), 1)))).toEqual([422, "Lights already uses every pass it has (1)."]);
+    await allow("Accreditation planning", "edit");
+    expect((await save("ivo", put("nomination", pass(a), 1))).status).toBe(403);
+    expect((await save("hana", put("nomination", pass(a), 1))).status).toBe(200);
+    expect(says(await save("hana", put("organisation", { ...s.organisations[0], quota: 0 }, 1)))).toEqual([422, "1 passes are already approved."]);
+    s = ok(decidePass(s, a.id, 1, "approved", ""));
+    const file = ok(exportBatch(s, "yard", act("hana"))).batches[0], again = ok(exportBatch(s, "yard", act("hana"))).batches[0];
+    expect((await save("ivo", put("batch", file))).status).toBe(403);
+    expect((await save("hana", put("batch", file))).status).toBe(200);
+    expect(says(await save("hana", put("batch", again)))).toEqual([422, "The pass of Kim Vale is already in another file."]);
+    // Somebody else comes: the old pass ends in the same step.
+    const swapped = ok(replacePass(s, a.id, 1, { name: "Noa Reed", role: "Rigger" }, "Broken arm")), [old, , next] = swapped.nominations;
+    expect(says(await save("hana", put("nomination", next)))).toEqual([422, "The earlier pass has to end in the same step."]);
+    expect((await save("hana", put("nomination", old, 2), put("nomination", next))).status).toBe(200);
+    await forget();
+    const seen = (await see("ivo")).get(`nomination:${old.id}`)!.record;
+    expect([seen.state, seen.note, seen.hidden]).toEqual(["revoked", "", "note"]);
+  });
+
+  it("holds a plot for one trader, and shows no money without the right", async () => {
+    const vendor = { ...emptyVendor(), id: nextId("v", []), name: `Food ${randomUUID()}` };
+    let s = ok(savePlot(EMPTY_PRODUCTION, { ...emptyPlot("yard"), label: "P1" }));
+    s = ok(saveDeal(s, { ...emptyDeal("yard", vendor.id), sells: "Food", rent: 700, basis: "Net sales", agreed: true }));
+    expect((await save("hana", put("vendor", vendor), put("plot", s.plots[0]), put("deal", s.deals[0]))).status).toBe(200);
+    const hold = { plotId: s.plots[0].id, from: "2027-03-13", to: "2027-03-14" }, d = s.deals[0], two = { ...d, id: "dabcdef" };
+    expect((await save("hana", put("deal", { ...d, hold }, 1))).status).toBe(200);
+    expect(says(await save("hana", put("deal", { ...two, hold })))).toEqual([422, `${vendor.name} has this plot in these days.`]);
+    expect((await save("hana", put("deal", { ...two, hold: { ...hold, from: "2027-03-15", to: "2027-03-15" } }))).status).toBe(200);
+    expect((await save("hana", put("deal", { ...d, hold, signed: { ...act("hana"), note: "" } }, 2))).status).toBe(422);
+    const seen = (await see("ivo")).get(`deal:${d.id}`)!.record;
+    expect([seen.rent, seen.basis, seen.hidden, JSON.stringify(seen).includes("700")]).toEqual([0, "", "money", false]);
+    await allow("Vendors & venue", "edit");
+    expect([(await save("ivo", put("deal", { ...seen, phone: "1" }, 2))).status, (await save("ivo", put("deal", { ...seen, phone: "1", rent: 5 }, 3))).status]).toEqual([200, 403]);
+    expect((await see("hana")).get(`deal:${d.id}`)!.record).toMatchObject({ rent: 700, phone: "1" });
+    await forget();
+  });
+
+  it("fills a place once, keeps fees with finance, and opens the case with the accepted offer", async () => {
+    const empty: Hiring = { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] };
+    let h = ok(saveVacancy(empty, { ...newVacancy(empty, "yard", id.hana), title: "Rigger", description: "Rig", start: "2027-03-12", end: "2027-03-14", closes: "2027-03-01", fee: 210, state: "open" }));
+    const v = h.vacancies[0], one = (name: string) => { h = ok(apply(h, { vacancyId: v.id, name, email: `${name}@crew.test`, phone: "", availability: "All days", experience: "", portfolio: "", answers: [] }, TODAY, act("hana"))); return h.applications.at(-1)!.id; };
+    const a = one("omar"), b = one("pia"), of = (x: Hiring, k: string) => x.applications.find((y) => y.id === k)!;
+    expect((await save("hana", put("application", of(h, a)))).status).toBe(424);
+    expect((await save("hana", put("vacancy", v), ...h.candidates.map((c) => put("candidate", c)), ...h.applications.map((x) => put("application", x)))).status).toBe(200);
+    // Two people select somebody for the last place.
+    const race = await Promise.all([a, b].map((k) => save("hana", put("application", of(ok(moveTo(h, k, "selected", act("hana"))), k), 1))));
+    expect(race.map((x) => x.status).sort()).toEqual([200, 422]);
+    const won = race[0].status === 200 ? a : b;
+    h = ok(moveTo(h, won, "selected", act("hana"))); h = ok(makeOffer(h, won, { start: "2027-03-12", end: "2027-03-14", fee: 220, per: "day", terms: "30 days" }, act("hana")));
+    expect((await save("hana", put("application", (await see("hana")).get(`application:${won}`)!.record, 2))).status).toBe(200);
+    expect((await save("hana", put("application", of(h, won), 2))).status).toBe(200);
+    expect(await kinds("ivo")).not.toContain("application");
+    await allow("Crew & freelancers", "read", "edit");
+    const mine = await see("ivo"), seen = mine.get(`application:${won}`)!.record;
+    expect([JSON.stringify([...mine.values()].filter((x) => ["vacancy", "application"].includes(x.kind))).match(/210|220|30 days/), seen.hidden, mine.get(`vacancy:${v.id}`)!.record.fee]).toEqual([null, "money", null]);
+    expect((await save("ivo", put("application", { ...seen, offers: [{ ...(seen.offers as object[])[0], fee: 900 }] }, 3))).status).toBe(422);
+    const done = ok(answerOffer(h, [], won, 1, "accepted", "", act(PARTY))), hired = of(done.hiring, won);
+    expect((await save("hana", put("application", hired, 3))).status).toBe(424);
+    expect((await save("hana", put("case", done.cases[0]), put("application", hired, 3))).status).toBe(200);
+    // The same person in two events cannot work the same hour.
+    const shift = (scope: string, caseId: string | null, from: string, to: string) => ({ id: nextId("t", []), scope, role: "Rigger", teamId: "", worksite: "", start: `2027-03-13T${from}`, end: `2027-03-13T${to}`, zone: "Europe/Lisbon", caseId });
+    const other = ok(openCase([], { typeId: "crew", scope: "dock", party: done.cases[0].party, contact: "", ownerId: id.hana }, act("hana")));
+    const t = shift("yard", done.cases[0].id, "08:00", "16:00");
+    expect((await save("hana", put("shift", t))).status).toBe(200);
+    expect(says(await save("hana", put("shift", shift("yard", done.cases[0].id, "15:00", "20:00"))))).toEqual([422, `${done.cases[0].party} already works then.`]);
+    expect((await save("hana", put("case", other), put("shift", shift("dock", other.id, "16:00", "20:00")))).status).toBe(200);
+    const hours = { shiftId: t.id, caseId: t.caseId, version: 1, start: t.start, end: t.end, pause: 30, expenses: 0, receipt: "", note: "", state: "submitted", reason: "", ...act("ivo") };
+    expect((await save("ivo", put("hours", hours))).status).toBe(200);
+    expect((await save("ivo", put("hours", { ...hours, state: "approved" }, 1))).status).toBe(403);
+    expect((await save("hana", put("hours", { ...hours, state: "approved" }, 1))).status).toBe(200);
+    expect(says(await save("hana", put("shift", { ...t, removed: act("hana") }, 1)))).toEqual([422, "Hours were already entered for this shift."]);
+    await forget();
+  });
+
+  it("shows a card with only what somebody shares, and keeps the chart without circles", async () => {
+    type Card = { id: string; version: number; record: Person };
+    const cards = async (who: string) => new Map((await must("rpc/my_profiles", key[who], "POST") as Card[]).map((x) => [x.id, x]));
+    const keep = (who: string, record: object, seen_version: number) => rest("rpc/save_profile", key[who], "POST", { record, seen_version });
+    const own = (await cards("ivo")).get(id.ivo)!;
+    expect(own).toMatchObject({ version: 0, record: { name: "ivo", places: [], shareEmail: false } });
+    const mine = { ...own.record, name: "Ivo K.", zone: "Europe/Belgrade", email: "ivo@crew.test", whatsapp: "+351912345678", shareEmail: true };
+    const saved = await keep("ivo", mine, 0);
+    expect(saved.status).toBe(200);
+    expect((await keep("ivo", { ...mine, title: "Boss" }, saved.data)).status).toBe(403);
+    expect((await keep("ivo", mine, 0)).status).toBe(409);
+    const seen = (await cards("hana")).get(id.ivo)!;
+    expect(seen.record).toMatchObject({ name: "Ivo K.", email: "ivo@crew.test", whatsapp: "", shareWhatsapp: false });
+    // Local partners get names for chat and nothing else.
+    expect((await cards("jon")).get(id.ivo)!.record).toMatchObject({ name: "Ivo K.", email: "", zone: "", places: [] });
+    const at = (managerId: string | null, assistant = false) => ({ places: [{ scope: "yard", managerId, assistant }] });
+    const hana = (await cards("hana")).get(id.hana)!;
+    expect((await keep("ivo", { ...mine, ...at(null) }, saved.data)).status).toBe(403);
+    expect((await keep("hana", { ...seen.record, ...at(id.hana) }, seen.version)).status).toBe(424);
+    expect((await keep("hana", { ...hana.record, ...at(null) }, hana.version)).status).toBe(200);
+    const moved = await keep("hana", { ...seen.record, ...at(id.hana) }, seen.version);
+    expect(moved.status).toBe(200);
+    expect(says(await keep("hana", { ...hana.record, ...at(id.ivo) }, hana.version + 1))).toEqual([422, "This would go in a circle."]);
+    expect(says(await keep("hana", hana.record, hana.version + 1))).toEqual([422, "This person leads other people here. Move them first."]);
+    // The number that was never shown is still there, and nobody else decides about it.
+    expect((await cards("ivo")).get(id.ivo)!.record).toMatchObject({ whatsapp: "+351912345678", ...at(id.hana) });
+    expect((await keep("hana", { ...seen.record, ...at(id.hana), email: "x@y.test" }, moved.data)).status).toBe(403);
+    // Taken back means gone for everybody at once, and not kept in the history.
+    expect((await keep("ivo", { ...mine, ...at(id.hana), shareEmail: false }, moved.data)).status).toBe(200);
+    expect((await cards("hana")).get(id.ivo)!.record.email).toBe("");
+    expect(JSON.stringify(await must("record_changes?kind=eq.profile", SERVICE, "GET"))).not.toMatch(/ivo@crew|912345678/);
+    const open = { ...own.record, id: randomUUID(), name: "Rigger", vacant: true, ...at(id.hana) };
+    expect([(await keep("ivo", open, 0)).status, (await keep("hana", open, 0)).data]).toEqual([403, 1]);
+    // Somebody in the chart gets no rights from it.
+    expect((await access("ivo")).has("yard|People & organisation|edit")).toBe(false);
+    expect([(await rest("profiles", key.boss)).status, (await rest("rpc/my_profiles", token({ role: "anon" }), "POST")).status >= 400]).toEqual([403, true]);
   });
 });

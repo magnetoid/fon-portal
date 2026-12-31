@@ -4,6 +4,8 @@
  * Every change returns a new record, or a sentence that says why nothing changed.
  */
 import { decide, finish, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Entry, type HistoryEntry, type Side } from "./cases";
+import { isSignedIn, ownerOr } from "./me";
+import { codeOf, isSharedId, nextId } from "./numbering";
 import { formatDate, safeLink, type Scope } from "./work";
 
 export const PER = [{ id: "hour", label: "per hour" }, { id: "day", label: "per day" }, { id: "fixed", label: "for the whole job" }] as const;
@@ -14,6 +16,8 @@ export type Vacancy = {
   start: string | null; end: string | null; closes: string | null; places: number; fee: number | null; per: Per; ownerId: string; questions: string[]; state: "draft" | "open" | "closed";
   /** Shown on the job page: who answers questions about the role. */
   contact?: string;
+  /** What was left out for this person: the fee. */
+  hidden?: string;
 };
 export type Candidate = { id: string; name: string; email: string; phone: string };
 export type Stage = "received" | "shortlist" | "interview" | "selected" | "hired" | "reserve" | "declined" | "withdrawn";
@@ -31,18 +35,18 @@ export type Application = {
   reviews: Review[]; offers: Offer[]; caseId: string | null; history: HistoryEntry[];
   /** Between the hiring team and the candidate. Both read them. */
   messages?: Entry[];
+  /** What was left out for this person: the money in the offers. */
+  hidden?: string;
 };
-export type Slot = { id: string; vacancyId: string; at: string; applicationId: string | null };
+export type Slot = { id: string; vacancyId: string; at: string; applicationId: string | null; /** Only until the database knows. */ removed?: Act };
 /** `start` and `end` are local times at the worksite, in `zone`. `caseId` is the crew case of the person who works it. */
-export type Shift = { id: string; scope: Scope; role: string; teamId: string; worksite: string; start: string; end: string; zone: string; caseId: string | null };
+export type Shift = { id: string; scope: Scope; role: string; teamId: string; worksite: string; start: string; end: string; zone: string; caseId: string | null; removed?: Act };
 /** One record for each shift, so a corrected one can never be paid twice. */
 export type Hours = { shiftId: string; caseId: string; version: number; start: string; end: string; pause: number; expenses: number; receipt: string; note: string; state: "submitted" | "approved" | "returned"; reason: string; by: string; at: string };
 export type Hiring = { vacancies: Vacancy[]; candidates: Candidate[]; applications: Application[]; slots: Slot[]; shifts: Shift[]; hours: Hours[] };
 type R = Hiring | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextNumber = (codes: string[]) => Math.max(0, ...codes.map((c) => Number(c.slice(2)))) + 1;
-const code = (letter: string, n: number) => `${letter}-${String(n).padStart(3, "0")}`;
 export const appById = (h: Hiring, id: string) => h.applications.find((a) => a.id === id)!;
 export const vacancyOf = (h: Hiring, a: Pick<Application, "vacancyId">) => h.vacancies.find((v) => v.id === a.vacancyId)!;
 export const candidateOf = (h: Hiring, a: Pick<Application, "candidateId">) => h.candidates.find((c) => c.id === a.candidateId)!;
@@ -55,8 +59,8 @@ const log = (a: Application, act: Act, text: string, notify?: Side): Application
 export const placesHeld = (h: Hiring, vacancyId: string) => h.applications.filter((a) => a.vacancyId === vacancyId && ["selected", "hired"].includes(a.stage)).length;
 export const isOpen = (v: Vacancy, today: string) => v.state === "open" && (!v.closes || v.closes >= today);
 export const newVacancy = (h: Hiring, scope: Scope, ownerId: string): Vacancy => {
-  const n = nextNumber(h.vacancies.map((v) => v.code));
-  return { id: `v${n}`, code: code("J", n), scope, teamId: "production", title: "", description: "", requirements: "", location: "", contract: "Freelance", start: null, end: null, closes: null, places: 1, fee: null, per: "day", ownerId, questions: [], state: "draft" };
+  const id = nextId("v", h.vacancies);
+  return { id, code: codeOf("J", id), scope, teamId: "production", title: "", description: "", requirements: "", location: "", contract: "Freelance", start: null, end: null, closes: null, places: 1, fee: null, per: "day", ownerId, questions: [], state: "draft" };
 };
 export function saveVacancy(h: Hiring, input: Vacancy): R {
   const v = { ...input, title: input.title.trim(), questions: input.questions.map((q) => q.trim()).filter(Boolean) };
@@ -67,7 +71,7 @@ export function saveVacancy(h: Hiring, input: Vacancy): R {
   if (v.fee !== null && !(v.fee >= 0)) return "The fee cannot be below 0.";
   if (v.start && v.end && v.end < v.start) return "The last day is before the first day.";
   if (v.state === "open") {
-    const missing = [[v.description.trim(), "a description"], [v.start && v.end, "the working dates"], [v.closes, "a closing date"], [v.fee !== null, "the fee"]].filter(([ok]) => !ok).map(([, name]) => name);
+    const missing = [[v.description.trim(), "a description"], [v.start && v.end, "the working dates"], [v.closes, "a closing date"], [v.fee !== null || v.hidden, "the fee"]].filter(([ok]) => !ok).map(([, name]) => name);
     if (missing.length) return `Before it opens, add ${missing.join(", ")}.`;
   }
   const old = h.vacancies.find((x) => x.id === v.id);
@@ -96,12 +100,13 @@ export function apply(h: Hiring, input: NewApplication, today: string, act: Act)
   if (v.questions.some((_, i) => !input.answers[i]?.trim())) return "Answer every question.";
   const portfolio = input.portfolio.trim() ? safeLink(input.portfolio) : "";
   if (portfolio === null) return "Paste a full link that starts with https://";
-  const known = h.candidates.find((c) => c.email === email);
+  // A sample person never gets a real application.
+  const known = h.candidates.find((c) => c.email === email && (!isSignedIn() || isSharedId(c.id) === isSharedId(v.id)));
   const same = known && h.applications.find((a) => a.candidateId === known.id && a.vacancyId === v.id && !over(a));
   if (same) return `${known.name} already applied for this role: ${same.code}.`;
-  const candidate = known ?? { id: `p${h.candidates.length + 1}`, name: input.name.trim(), email, phone: input.phone.trim() };
-  const n = nextNumber(h.applications.map((a) => a.code));
-  const made: Application = { id: `a${n}`, code: code("A", n), vacancyId: v.id, candidateId: candidate.id, at: act.at, stage: "received", availability: input.availability.trim(), experience: input.experience.trim(), portfolio, answers: input.answers.map((a) => a.trim()), reviews: [], offers: [], caseId: null, history: [] };
+  const candidate = known ?? { id: nextId("p", h.candidates), name: input.name.trim(), email, phone: input.phone.trim() };
+  const id = nextId("a", h.applications);
+  const made: Application = { id, code: codeOf("A", id), vacancyId: v.id, candidateId: candidate.id, at: act.at, stage: "received", availability: input.availability.trim(), experience: input.experience.trim(), portfolio, answers: input.answers.map((a) => a.trim()), reviews: [], offers: [], caseId: null, history: [] };
   return withApp({ ...h, candidates: known ? h.candidates : [...h.candidates, candidate] }, log(made, act, `Applied for ${v.title}`, "fon"));
 }
 
@@ -152,7 +157,7 @@ export function addSlot(h: Hiring, vacancyId: string, at: string, act: Act): R {
   if (!at || Number.isNaN(Date.parse(at))) return "Pick a day and a time.";
   if (at <= act.at) return "Pick a time that has not passed.";
   if (h.slots.some((s) => s.vacancyId === vacancyId && s.at === at)) return "This time is already on the list.";
-  return { ...h, slots: [...h.slots, { id: `s${Math.max(0, ...h.slots.map((s) => Number(s.id.slice(1)))) + 1}`, vacancyId, at, applicationId: null }] };
+  return { ...h, slots: [...h.slots, { id: nextId("s", h.slots), vacancyId, at, applicationId: null }] };
 }
 export function removeSlot(h: Hiring, slotId: string): R {
   if (h.slots.find((s) => s.id === slotId)?.applicationId) return "Somebody booked this time. Move the interview first.";
@@ -207,7 +212,7 @@ export function answerOffer(h: Hiring, cases: Case[], id: string, n: number, ans
     return typeof freed === "string" ? freed : { hiring: freed, cases };
   }
   const person = candidateOf(h, a);
-  const input = { typeId: "crew", scope: v.scope, party: person.name, contact: v.title, ownerId: "people-lead" };
+  const input = { typeId: "crew", scope: v.scope, party: person.name, contact: v.title, ownerId: ownerOr("people-lead") };
   const staff = { by: last.by, at: act.at };
   let made = openCase(cases, input, staff);
   // The same person, or a namesake, may already work in this episode in another role.
@@ -285,6 +290,7 @@ export function saveShift(h: Hiring, cases: Case[], input: Shift): R {
   if (h.hours.some((x) => x.shiftId === input.id)) return "Hours were already entered for this shift.";
   const worker = input.caseId ? workerOn(input, cases) : undefined;
   if (input.caseId && !worker) return "This person has no active agreement in this episode.";
+  if (worker && isSignedIn() && isSharedId(input.id) !== isSharedId(worker.id)) return "This is a sample person. Choose somebody with a real agreement, or leave the shift open.";
   const clash = worker && h.shifts.find((s) => {
     const other = s.id !== input.id && workerOn(s, cases);
     return other && whoIs(h, other) === whoIs(h, worker) && momentOf(s.start, s.zone) < to && momentOf(s.end, s.zone) > from;
@@ -292,7 +298,7 @@ export function saveShift(h: Hiring, cases: Case[], input: Shift): R {
   if (clash) return `${worker.party} already works then: ${clash.role}, ${clash.start.replace("T", " ")}.`;
   return { ...h, shifts: swap(h.shifts, { ...input, role: input.role.trim(), worksite: input.worksite.trim() }) };
 }
-export const newShiftId = (h: Hiring) => `t${Math.max(0, ...h.shifts.map((s) => Number(s.id.slice(1)))) + 1}`;
+export const newShiftId = (h: Hiring) => nextId("t", h.shifts);
 export const removeShift = (h: Hiring, id: string): R => (h.hours.some((x) => x.shiftId === id) ? "Hours were already entered for this shift." : { ...h, shifts: h.shifts.filter((s) => s.id !== id) });
 
 /** Each part has its own state. A signed contract says nothing about the badge. */

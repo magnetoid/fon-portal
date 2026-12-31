@@ -8,6 +8,7 @@ import { syncEvents } from "@/data/events-sync";
 import { syncFeedback } from "@/data/feedback-sync";
 import { signInAs, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
+import { forgetPeople, syncPeople } from "@/data/people-sync";
 import { syncPages } from "@/data/pages-sync";
 import { closeSaveNotice, useSaveNotice } from "@/data/record-sync";
 import { syncSettings } from "@/data/settings-sync";
@@ -39,7 +40,7 @@ export function useSignIn(): Me | null {
       if (next) keepProfile(next);
       setMe(next);
     };
-    if (door) { remember(null); forgetChat(); forgetBusiness(); now(null); }
+    if (door) { remember(null); forgetChat(); forgetBusiness(); forgetPeople(); now(null); }
     else if (!outside) {
       fetch("/api/me").then(async (r) => {
         if (!r.ok && r.status !== 401) throw new Error("no answer");
@@ -54,7 +55,7 @@ export function useSignIn(): Me | null {
   const id = me?.id;
   useEffect(() => {
     if (!id) return;
-    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id)];
+    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
   return me;

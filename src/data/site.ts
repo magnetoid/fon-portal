@@ -1,5 +1,7 @@
 /** The site: places for traders, and who may enter which zone. The provider prints passes and runs the gates, not the portal. */
 import type { Act } from "./cases";
+import { isSignedIn } from "./me";
+import { codeOf, isSharedId } from "./numbering";
 import { nextId, same, swap, type Production, type R } from "./production";
 import { formatDate, type Scope } from "./work";
 
@@ -12,6 +14,8 @@ export type SiteDeal = {
   hold: { plotId: string; from: string; to: string } | null; sales: number | null; expenses: number; ended: string;
   /** Who answers on the site, the organisation whose passes they use, and the yes of production before they open. */
   contact?: string; phone?: string; organisationId?: string; signed?: { by: string; at: string; note: string } | null;
+  /** What was left out for this person: the money. */
+  hidden?: string;
 };
 export const emptyPlot = (scope: Scope): Plot => ({ id: "", scope, label: "", location: "", size: "", needs: "" });
 export function savePlot(s: Production, input: Plot): R {
@@ -25,6 +29,7 @@ export function saveDeal(s: Production, input: SiteDeal): R {
   const old = s.deals.find((d) => d.id === input.id);
   if (old?.ended) return "This agreement has ended.";
   if (!input.vendorId) return "Choose the trader.";
+  if (isSignedIn() && isSharedId(input.vendorId) !== (!input.id || isSharedId(input.id))) return "This is a sample supplier. Add the real one in Purchases first.";
   if (![input.rent, input.share, input.minimum, input.expenses, input.sales ?? 0].every((n) => n >= 0) || input.share > 100) return "Amounts cannot be below zero, and a share is up to 100%.";
   if (input.agreed && !input.rent && !input.share && !input.minimum && !input.basis.trim()) return "Enter the price, or say why the plot is free.";
   if (input.sales !== null && !input.agreed) return "Agree the terms before you enter the sales.";
@@ -72,7 +77,7 @@ export type Category = { id: string; scope: Scope; name: string; zoneIds: string
 export type Organisation = { id: string; scope: Scope; name: string; contact: string; categoryId: string; quota: number };
 export type PassState = "submitted" | "returned" | "approved" | "revoked";
 /** `zoneIds` is a copy from the moment of approval, so a later change of the category does not widen a pass. */
-export type Nomination = { id: string; organisationId: string; name: string; role: string; version: number; state: PassState; note: string; zoneIds: string[]; /** The pass that this one took the place of. */ replaces?: string };
+export type Nomination = { id: string; organisationId: string; name: string; role: string; version: number; state: PassState; note: string; zoneIds: string[]; /** The pass that this one took the place of. */ replaces?: string; /** What was left out for this person: the reason. */ hidden?: string };
 export type Row = { key: string; nominationId: string; version: number; action: "issue" | "revoke"; name: string; organisation: string; category: string; zone: string; date: string; gate: string; answer: "waiting" | "accepted" | "rejected"; reason: string };
 export type Batch = { id: string; scope: Scope; code: string; at: string; by: string; rows: Row[] };
 
@@ -187,7 +192,7 @@ export function exportBatch(s: Production, scope: Scope, act: Act): R {
   const rows = rowsToExport(s, scope);
   if (!rows.length) return "The provider already has everything.";
   const id = nextId("b", s.batches);
-  return { ...s, batches: [...s.batches, { id, scope, code: `ACC-${id.slice(1).padStart(3, "0")}`, ...act, rows }] };
+  return { ...s, batches: [...s.batches, { id, scope, code: codeOf("ACC", id), ...act, rows }] };
 }
 /** Nothing counts as accepted until the provider said so, row by row or for the whole file. */
 export function recordAnswer(s: Production, batchId: string, keys: string[], answer: "accepted" | "rejected", reason: string): R {
