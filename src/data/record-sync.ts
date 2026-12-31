@@ -27,6 +27,8 @@ type Options<T extends { id: string }, S extends Saved> = {
   parent?: (record: T) => string | null;
   /** Records that belong to this one. */
   within?: (id: string) => string[];
+  /** Records that a new one may only be saved with, all or none. Then `url` takes a list and answers with `versions`. */
+  together?: (id: string) => string[];
   /** What to do with a new record that may not be saved. Answers with a sentence for the person, or nothing. */
   refusedNew: (record: T) => string;
   /** Sends whatever else is waiting, before the records are read again. */
@@ -120,25 +122,35 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     // Without a name it cannot be saved. It waits until there is one.
     if (sending.has(id) || !name.trim() || run !== running) return;
     const version = state.get().versions[id] ?? 0;
-    sending.add(id);
+    // Only when something in it is new. Two old records are saved one by one.
+    const others = (o.together?.(id) ?? []).flatMap((x) => { const r = x === id || !isWaiting(x) || sending.has(x) ? null : find(x); return r && o.isShared(r) ? [r] : []; });
+    const group = others.length && [record, ...others].some((r) => !isKnown(r.id)) ? [record, ...others] : [record];
+    const before = new Map(group.map((r) => [r.id, state.get().versions[r.id] ?? 0]));
+    const inputs = group.map((r) => o.toInput(r, before.get(r.id)!));
+    const newOnes = group.length > 1 ? group.filter((r) => !before.get(r.id)).map((r) => r.id) : [];
+    group.forEach((r) => { clearTimeout(timers.get(r.id)); timers.delete(r.id); sending.add(r.id); });
     try {
-      const r = await fetch(o.url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o.toInput(record, version)), keepalive: closing, signal: AbortSignal.timeout(20_000) });
-      const answer = (await r.json().catch(() => ({}))) as { version?: number; error?: string };
-      sending.delete(id);
+      const r = await fetch(o.url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o.together ? inputs : inputs[0]), keepalive: closing, signal: AbortSignal.timeout(20_000) });
+      const answer = (await r.json().catch(() => ({}))) as { version?: number; versions?: Record<string, number>; error?: string };
+      group.forEach((x) => sending.delete(x.id));
       if (run !== running) return;
       asked++;
-      if (r.ok && answer.version) {
-        change({ versions: { ...state.get().versions, [id]: answer.version } });
+      const saved = answer.versions ?? (answer.version ? { [id]: answer.version } : null);
+      if (r.ok && saved) {
+        change({ versions: { ...state.get().versions, ...saved } });
         closeWorkedNotice();
         // Something was typed while this was on its way.
-        if (find(id) === record) done(id); else later(id, run);
+        for (const x of group) if (find(x.id) === x) done(x.id); else later(x.id, run);
       } else if (r.status === 409) {
-        takeTheirs(id);
-        const loaded = await load(run).catch(() => false), theirs = find(id);
+        group.forEach((x) => takeTheirs(x.id));
+        // Without the other half, a new one means nothing. If it was saved after all, it comes back at once.
+        if (newOnes.length) o.setAll(o.all().filter((x) => !newOnes.includes(x.id)));
+        const loaded = await load(run).catch(() => false);
         // The same content means that it was saved before, and only the answer got lost.
-        if (!loaded || !theirs || plain(o.toInput(theirs, 0)) !== plain(o.toInput(record, 0))) notice.set(`Somebody else changed ${name}. You now see their version, and your last change was not saved.`);
+        const lost = group.find((x) => { const theirs = find(x.id); return !loaded || !theirs || plain(o.toInput(theirs, 0)) !== plain(o.toInput(x, 0)); });
+        if (lost) notice.set(`Somebody else changed ${o.name(group.find((x) => before.get(x.id)) ?? record)}. You now see their version, and your last change was not saved.`);
       } else if (r.status === 410) {
-        const gone = new Set([id, ...(o.within?.(id) ?? [])]), { versions, waiting } = state.get();
+        const gone = new Set(group.flatMap((x) => [x.id, ...(o.within?.(x.id) ?? [])])), { versions, waiting } = state.get();
         change({ versions: Object.fromEntries(Object.entries(versions).filter(([x]) => !gone.has(x))), waiting: waiting.filter((x) => !gone.has(x)) });
         o.setAll(o.all().filter((x) => !gone.has(x.id)));
         notice.set(`Somebody deleted ${name}, so your last change was not saved.`);
@@ -146,13 +158,14 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
         // What it belongs to is not saved yet. It waits.
       } else if (r.status >= 400 && r.status < 500 && r.status !== 401) {
         let more = "";
-        if (version) takeTheirs(id); else { done(id); (o.within?.(id) ?? []).forEach((x) => (isKnown(x) ? takeTheirs(x) : done(x))); more = o.refusedNew(record); }
+        if (group.length > 1) { group.forEach((x) => takeTheirs(x.id)); o.setAll(o.all().filter((x) => !newOnes.includes(x.id))); }
+        else if (version) takeTheirs(id); else { done(id); (o.within?.(id) ?? []).forEach((x) => (isKnown(x) ? takeTheirs(x) : done(x))); more = o.refusedNew(record); }
         notice.set([`${name} was not saved.`, answer.error, more].filter(Boolean).join(" "));
       } else notice.set(name + TRYING);
     } catch {
       if (run === running) notice.set(name + TRYING);
     } finally {
-      sending.delete(id);
+      group.forEach((x) => sending.delete(x.id));
     }
   }
   /** When nothing is left to send, the rest goes out and the records are read again. */
@@ -225,5 +238,13 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
       document.removeEventListener("visibilitychange", leave);
     };
   }
-  return { start, touch, poke, isKnown, isWaiting };
+  /** After signing out. What was saved leaves this device, and what was not waits for the same person. */
+  function forget() {
+    running++;
+    const { versions, waiting } = state.get(), saved = new Set(Object.keys(versions).filter((id) => !waiting.includes(id)));
+    if (!saved.size) return;
+    o.setAll(o.all().filter((r) => !saved.has(r.id)));
+    change({ versions: Object.fromEntries(Object.entries(versions).filter(([id]) => !saved.has(id))) });
+  }
+  return { start, touch, poke, isKnown, isWaiting, forget };
 }

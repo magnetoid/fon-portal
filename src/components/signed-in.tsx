@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { forgetBusiness, syncBusiness } from "@/data/business-sync";
 import { forgetChat, syncChat } from "@/data/chat-sync";
 import { syncEvents } from "@/data/events-sync";
 import { syncFeedback } from "@/data/feedback-sync";
@@ -38,7 +39,7 @@ export function useSignIn(): Me | null {
       if (next) keepProfile(next);
       setMe(next);
     };
-    if (door) { remember(null); forgetChat(); now(null); }
+    if (door) { remember(null); forgetChat(); forgetBusiness(); now(null); }
     else if (!outside) {
       fetch("/api/me").then(async (r) => {
         if (!r.ok && r.status !== 401) throw new Error("no answer");
@@ -53,7 +54,7 @@ export function useSignIn(): Me | null {
   const id = me?.id;
   useEffect(() => {
     if (!id) return;
-    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id), syncPages(id), syncChat(id)];
+    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
   return me;

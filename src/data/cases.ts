@@ -3,6 +3,7 @@
  * Staff and the outside party read the same record; `outsideView` is the only thing the party may ever receive.
  * Every change returns a new case, or a sentence that says why nothing changed.
  */
+import { codeOf, nextId } from "./numbering";
 import { SAMPLE_PERSON_ID, personName, safeLink, type Scope } from "./work";
 
 export type Side = "fon" | "them";
@@ -90,7 +91,10 @@ export type Case = {
   items: CaseItem[]; documents: CaseDocument[];
   /** Kept apart on purpose: notes are staff only, messages are seen by the party. */
   notes: Entry[]; messages: Entry[]; history: HistoryEntry[];
+  hidden?: Hidden;
 };
+/** What the database left out, because this person may not see it. */
+export type Hidden = string;
 export type Act = { by: string; at: string };
 export type Result = Case | string;
 /** The author of anything the outside party did. */
@@ -151,13 +155,12 @@ export function openCase(cases: Case[], input: NewCase, act: Act): Result {
   if (!party) return "Enter the name of the person or organisation.";
   const same = cases.find((c) => !c.outcome && c.typeId === input.typeId && c.scope === input.scope && c.party.toLowerCase() === party.toLowerCase());
   if (same) return `${party} already has an open case in this episode: ${same.code}.`;
-  const number = Math.max(0, ...cases.map((c) => Number(c.code.slice(2)))) + 1;
-  const id = `c${number}`;
+  const id = nextId("c", cases);
   const type = caseType(input.typeId);
   const items = type.items.map(([title, stage, side, criteria, after, more], i): CaseItem => ({
     id: `${id}-${i + 1}`, title, criteria, stage, side, ownerId: more?.ownerId ?? type.stages[stage][1], due: null, afterId: after === undefined ? null : `${id}-${after + 1}`, waived: "", revisions: [],
   }));
-  return log({ ...input, party, contact: input.contact.trim(), id, code: `C-${String(number).padStart(3, "0")}`, stage: 0, outcome: null, items, documents: [], notes: [], messages: [], history: [] }, act, "Opened the case");
+  return log({ ...input, party, contact: input.contact.trim(), id, code: codeOf("C", id), stage: 0, outcome: null, items, documents: [], notes: [], messages: [], history: [] }, act, "Opened the case");
 }
 
 /** `seen` is the number of versions the sender saw. A second send of the same form is refused, so it cannot create a second version. */

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CASE_TYPES, caseType, nextSteps, type Case } from "@/data/cases";
+import { isSignedIn } from "@/data/me";
 import { mayUseCase, resetCases, startCase, useCases } from "@/data/cases-store";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -29,8 +30,8 @@ export function CasesScreen() {
         : asked ? <div className="notice"><h1>Case not available</h1><p>It does not exist here, or your role cannot open it.</p><Link href="/cases" className="button">All cases</Link></div>
         : <List cases={cases} askedType={params.get("type") ?? ""} startNew={params.has("new")} />}
       <p className="sample-note">
-        Sample cases with invented names, saved in this browser only. Nothing is sent and nobody outside has access.{" "}
-        <button type="button" className="text-button" onClick={() => window.confirm("Remove your changes to cases and bring back the samples?") && resetCases()}>Reset cases</button>
+        {isSignedIn() ? "Cases that you open are shared with colleagues who may see them. The samples are in this browser only. Nothing is sent and nobody outside has access." : "Sample cases with invented names, saved in this browser only. Nothing is sent and nobody outside has access."}{" "}
+        <button type="button" className="text-button" onClick={() => window.confirm(isSignedIn() ? "Bring back the sample cases? What you share with others stays." : "Remove your changes to cases and bring back the samples?") && resetCases()}>Reset cases</button>
       </p>
     </div>
   );

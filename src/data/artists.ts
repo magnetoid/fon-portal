@@ -3,8 +3,9 @@
  * An agreed offer opens an artist case (cases.ts), which holds the contract and the advancing. A set is confirmed only when that contract is accepted.
  * Every change returns a new record, or a sentence that says why nothing changed.
  */
-import { decide, finish, isDone, itemNamed, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type HistoryEntry, type Side } from "./cases";
+import { decide, finish, isDone, itemNamed, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Hidden, type HistoryEntry, type Side } from "./cases";
 import { momentOf } from "./hiring";
+import { codeOf, nextId } from "./numbering";
 import { formatDate, personName, safeLink, type Scope } from "./work";
 
 export const MONEY = ["EUR", "GBP", "USD"].map((c) => ({ id: c, label: c }));
@@ -23,6 +24,7 @@ export type Booking = {
   ended: { kind: "declined" | "cancelled"; reason: string; at: string } | null;
   /** Staff only. */
   notes: { id: string; by: string; at: string; text: string }[]; history: HistoryEntry[];
+  hidden?: Hidden;
 };
 export const CHANNELS = ["Website", "Social media", "Press", "Print", "Event screens", "Paid ads"];
 export type Use = { channels: string[]; territory: string; from: string | null; until: string | null };
@@ -37,7 +39,6 @@ export type Artists = { bookings: Booking[]; approvals: Approval[]; outputs: Out
 type R = Artists | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
 export const bookingById = (s: Artists, id: string) => s.bookings.find((b) => b.id === id)!;
 const withBooking = (s: Artists, b: Booking): Artists => ({ ...s, bookings: swap(s.bookings, b) });
 const log = (b: Booking, act: Act, text: string, notify?: Side): Booking => ({ ...b, history: [...b.history, { id: `h${b.history.length + 1}`, ...act, text, ...(notify ? { notify } : {}) }] });
@@ -90,7 +91,7 @@ export function startBooking(s: Artists, input: NewBooking, act: Act): R {
   const same = s.bookings.find((b) => !b.ended && b.scope === input.scope && named(b.artist) === named(artist) && b.slot.start.slice(0, 10) === input.slot.start.slice(0, 10));
   if (same) return `${artist} already has a booking for this day: ${same.code}.`;
   const id = nextId("b", s.bookings);
-  return withBooking(s, log({ ...input, artist, email: input.email.trim(), id, code: `B-${id.slice(1).padStart(3, "0")}`, hold: null, draft: null, offers: [], dealN: null, caseId: null, day: { pickup: "", loadIn: "", soundcheck: "", contact: "" }, ended: null, notes: [], history: [] }, act, "Opened the booking"));
+  return withBooking(s, log({ ...input, artist, email: input.email.trim(), id, code: codeOf("B", id), hold: null, draft: null, offers: [], dealN: null, caseId: null, day: { pickup: "", loadIn: "", soundcheck: "", contact: "" }, ended: null, notes: [], history: [] }, act, "Opened the booking"));
 }
 const ENDED = "This booking has ended.";
 /** An open offer names a stage and a time, so moving the set withdraws it. */

@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
 import { fromLocalHero } from "@/data/portal";
 import { caseHref, DueText, StateBadge } from "../cases/parts";
 import { FileLink } from "../purchases/parts";
 
 /** Read from the case, so an accepted plan shows here at once and nobody types it again. */
 export function LocalHeroPapers({ scope }: { scope: string }) {
-  const list = fromLocalHero(useCases("full"), scope);
+  const list = fromLocalHero(useAllCases(), scope);
   if (!list.length) return null;
   return (
     <section className="panel" aria-label="From the Local Hero">

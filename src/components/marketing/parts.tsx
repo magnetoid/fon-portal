@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useArtists } from "@/data/artists-store";
 import { peopleOf, type Orders } from "@/data/audience";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
 import { useConsent } from "@/data/commercial-store";
 import { ordersOf } from "@/data/credit";
 import { useFinance } from "@/data/finance-store";
@@ -20,7 +20,7 @@ const LINKS = ([["Performance", "/performance"], ["Customer journey", "/customer
 
 export function useMarketingData(fn: MarketingFunction) {
   const one = useOneEpisode(fn);
-  const names: Names = { bookings: useArtists().bookings, cases: useCases("full") };
+  const names: Names = { bookings: useArtists().bookings, cases: useAllCases() };
   return { ...one, fn, s: useMarketing(), m: useMedia(), names, today: useToday(), canEdit: one.can("edit"), canApprove: one.can("approve"), seesMoney: one.can("finance") };
 }
 export type MarketingData = ReturnType<typeof useMarketingData>;

@@ -4,14 +4,15 @@
  * Every change returns a new state, or a sentence that says why nothing changed.
  */
 import { money } from "./artists";
-import { PARTY, type Act, type HistoryEntry, type Side } from "./cases";
+import { PARTY, type Act, type Hidden, type HistoryEntry, type Side } from "./cases";
+import { codeOf, nextId } from "./numbering";
 import { formatDate, personName, safeLink, type Department, type Scope } from "./work";
 
 /* ---------- Records ---------- */
 
 /** One supplier for every episode. Prices and terms live in the purchase. */
 export type VendorDocument = { id: string; title: string; link: string; until: string | null };
-export type Vendor = { id: string; name: string; category: string; contact: string; email: string; city: string; documents: VendorDocument[] };
+export type Vendor = { id: string; name: string; category: string; contact: string; email: string; city: string; documents: VendorDocument[]; hidden?: Hidden };
 export const VENDOR_CATEGORIES = ["Sound and light", "Staging", "Print and signage", "Merchandise", "Food and drinks", "Transport", "Security", "Other"].map((c) => ({ id: c, label: c }));
 
 export type Line = { id: string; item: string; quantity: number; unit: string; spec: string; criteria: string };
@@ -27,6 +28,7 @@ export type Purchase = {
   /** Grows with every change of the specification. Approvals and quotes belong to one version. */
   spec: number; state: "draft" | "submitted" | "approved" | "returned"; note: string; approved: { spec: number; budget: number; by: string; at: string } | null;
   invites: Invite[]; rates: Record<string, number>; closed: string; history: HistoryEntry[];
+  hidden?: Hidden;
 };
 
 export type OrderLine = QuoteLine & { item: string; unit: string };
@@ -40,7 +42,7 @@ export type Problem = {
 export type Fix = "replacement" | "later" | "credit";
 export const FIXES: { id: Fix; label: string }[] = [{ id: "replacement", label: "Replacement" }, { id: "later", label: "Later delivery" }, { id: "credit", label: "Credit, no delivery" }];
 export type Invoice = { id: string; number: string; at: string; by: string; link: string; freight: number; lines: QuoteLine[]; credits: { number: string; amount: number; at: string }[] };
-export type Order = { id: string; code: string; purchaseId: string; scope: Scope; vendorId: string; quoteN: number; currency: string; reason: string; versions: OrderVersion[]; receipts: Receipt[]; problems: Problem[]; invoices: Invoice[]; cancelled: string; history: HistoryEntry[] };
+export type Order = { id: string; code: string; purchaseId: string; scope: Scope; vendorId: string; quoteN: number; currency: string; reason: string; versions: OrderVersion[]; receipts: Receipt[]; problems: Problem[]; invoices: Invoice[]; cancelled: string; history: HistoryEntry[]; hidden?: Hidden };
 export type Purchasing = { vendors: Vendor[]; purchases: Purchase[]; orders: Order[] };
 type R = Purchasing | string;
 
@@ -51,13 +53,15 @@ const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100 + 0;
 const sum = (list: number[]) => cents(list.reduce((a, b) => a + b, 0));
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
 const nextNumber = (list: { id: string }[]) => Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1;
-const code = (letter: string, n: number) => `${letter}-${String(n).padStart(3, "0")}`;
 const log = <T extends { history: HistoryEntry[] }>(x: T, act: Act, text: string, notify?: Side): T => ({ ...x, history: [...x.history, { id: `h${x.history.length + 1}`, ...act, text, ...(notify ? { notify } : {}) }] });
 const wrongLink = (link: string) => (link.trim() && !safeLink(link) ? "Paste a full link that starts with https://" : "");
 const whole = (n: number) => Number.isFinite(n) && n >= 0;
 export const purchaseById = (s: Purchasing, id: string) => s.purchases.find((p) => p.id === id)!;
 export const orderById = (s: Purchasing, id: string) => s.orders.find((o) => o.id === id)!;
-export const vendorById = (s: Purchasing, id: string) => s.vendors.find((v) => v.id === id)!;
+/** A supplier who was added before sign-in exists only in the browser of whoever added them. */
+export const vendorById = (s: Purchasing, id: string): Vendor => s.vendors.find((v) => v.id === id) ?? { ...emptyVendor(), id, name: "Unknown supplier" };
+/** Without the financial right, amounts arrive as zero. */
+const noMoney = (x: { hidden?: Hidden }) => !!x.hidden?.includes("money");
 export const inviteOf = (p: Purchase, vendorId: string) => p.invites.find((i) => i.vendorId === vendorId);
 export const current = (o: Order) => o.versions.at(-1)!;
 export const ordersOf = (s: Purchasing, purchaseId: string) => s.orders.filter((o) => o.purchaseId === purchaseId);
@@ -73,7 +77,7 @@ export function saveVendor(s: Purchasing, v: Vendor): R {
   if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return "Enter a full email address.";
   const same = s.vendors.find((x) => x.id !== v.id && (x.name.trim().toLowerCase() === v.name.trim().toLowerCase() || (!!v.email.trim() && x.email.toLowerCase() === v.email.trim().toLowerCase())));
   if (same) return `${same.name} is already a supplier. Use the same record for every episode.`;
-  return { ...s, vendors: swap(s.vendors, { ...v, name: v.name.trim(), email: v.email.trim(), id: v.id || `v${nextNumber(s.vendors)}` }) };
+  return { ...s, vendors: swap(s.vendors, { ...v, name: v.name.trim(), email: v.email.trim(), id: v.id || nextId("v", s.vendors) }) };
 }
 export function addVendorDocument(s: Purchasing, vendorId: string, d: Omit<VendorDocument, "id">): R {
   const v = vendorById(s, vendorId);
@@ -107,8 +111,8 @@ export function savePurchase(s: Purchasing, id: string | null, input: PurchaseIn
   const clean = { ...input, title: input.title.trim(), lines };
   const old = id ? purchaseById(s, id) : null;
   if (!old) {
-    const n = nextNumber(s.purchases);
-    return withPurchase(s, log({ ...clean, id: `r${n}`, code: code("R", n), spec: 1, state: "draft", note: "", approved: null, invites: [], rates: {}, closed: "", history: [] }, act, "Opened the request"));
+    const next = nextId("r", s.purchases);
+    return withPurchase(s, log({ ...clean, id: next, code: codeOf("R", next), spec: 1, state: "draft", note: "", approved: null, invites: [], rates: {}, closed: "", history: [] }, act, "Opened the request"));
   }
   if (old.closed) return CLOSED;
   const what = (p: PurchaseInput) => JSON.stringify([p.lines, p.site, p.needBy, p.kind, p.link]);
@@ -125,7 +129,7 @@ export function submitPurchase(s: Purchasing, id: string, act: Act): R {
   const p = purchaseById(s, id);
   if (p.closed) return CLOSED;
   if (p.state === "submitted" || p.state === "approved") return "This was already sent for approval.";
-  if (p.budget === null) return "Enter the budget first.";
+  if (p.budget === null && !noMoney(p)) return "Enter the budget first.";
   if (!p.needBy) return "Enter when it is needed.";
   return withPurchase(s, log({ ...p, state: "submitted", note: "" }, act, `Sent for approval to ${personName(p.approverId)}`, "fon"));
 }
@@ -266,8 +270,8 @@ export function award(s: Purchasing, id: string, input: Award, today: string, ac
   const version: OrderVersion = { n: 1, ...act, lines, freight: input.freight, taxIncluded: q.taxIncluded, taxRate: q.taxRate, site: p.site, delivery: p.needBy, terms: q.terms, reason: "", answer: null };
   const over = overBudget(s, p, null, q.currency, version);
   if (over) return over;
-  const n = nextNumber(s.orders);
-  const order: Order = log({ id: `o${n}`, code: code("PO", n), purchaseId: id, scope: p.scope, vendorId: input.vendorId, quoteN: q.n, currency: q.currency, reason: input.reason.trim(), versions: [version], receipts: [], problems: [], invoices: [], cancelled: "", history: [] }, act, `Placed the order from quote version ${q.n}`, "them");
+  const orderId = nextId("o", s.orders);
+  const order: Order = log({ id: orderId, code: codeOf("PO", orderId), purchaseId: id, scope: p.scope, vendorId: input.vendorId, quoteN: q.n, currency: q.currency, reason: input.reason.trim(), versions: [version], receipts: [], problems: [], invoices: [], cancelled: "", history: [] }, act, `Placed the order from quote version ${q.n}`, "them");
   return withPurchase(withOrder(s, order), log(p, act, `Chose ${vendorById(s, input.vendorId).name}, order ${order.code}: ${input.reason.trim()}`));
 }
 const STOPPED = "This order was cancelled.";
@@ -460,6 +464,8 @@ export function orderStatus(o: Order): OrderStatus {
   const states = now.lines.map((l) => lineState(o, l.lineId));
   const got = states.some((x) => x.accepted > 0);
   if (states.every((x) => x.open <= 0)) {
+    const invoiced = (id: string) => sum(o.invoices.flatMap((i) => i.lines.filter((l) => l.lineId === id).map((l) => l.quantity)));
+    if (noMoney(o)) return !openProblems(o).length && now.lines.every((l) => invoiced(l.lineId) >= lineState(o, l.lineId).accepted) ? "complete" : "received";
     const { held, payable } = commitment(o);
     // Complete means nothing is open: no problem, no held money, and everything accepted has an invoice.
     const due = amounts(priced(o, now.lines.map((l) => ({ ...l, quantity: lineState(o, l.lineId).accepted })), now.freight)).total;

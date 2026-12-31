@@ -7,7 +7,7 @@ import { money as amount } from "@/data/artists";
 import { accountOf, addProof, answerProof, benefitDone, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases } from "@/data/commercial-store";
 import { PARTY, type Case } from "@/data/cases";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
 import { personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
 import { caseHref, DueText, When } from "../cases/parts";
@@ -19,7 +19,7 @@ import { CommercialPage, salesHref, useCommercialData } from "./parts";
 export function FulfilmentScreen() {
   const d = useCommercialData("Sponsorship fulfilment");
   const { s, today, first, scopes } = d;
-  const cases = useCases("full");
+  const cases = useAllCases();
   const asked = useSearchParams().get("opportunity");
   const [editing, setEditing] = useState<Placement | null>(null);
   const deals = s.opportunities.filter((o) => o.deal && (o.id === asked ? d.can(o.scope, "read") : !asked && d.visible(o)));

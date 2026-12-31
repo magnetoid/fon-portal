@@ -10,7 +10,7 @@ dir=/opt/fon-portal-checks
 cd "$(dirname "$0")/../.."
 ssh -o BatchMode=yes "$host" "mkdir -p $dir"
 rsync -az --delete --exclude .git --exclude node_modules --exclude .next --exclude '.env*' --exclude '*.tsbuildinfo' ./ "$host:$dir/"
-ssh -o BatchMode=yes "$host" bash -s -- "$dir" "$what" <<'REMOTE'
+ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$host" bash -s -- "$dir" "$what" <<'REMOTE'
 set -euo pipefail
 cd "$1/supabase/server"; what="$2"
 umask 077

@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { changedTerms, CHANNELS, FINANCIAL, STATUS, TERM_LABELS, termText, type ApprovalState, type Status, type Terms, type Use } from "@/data/artists";
 import { resetArtists, useArtists } from "@/data/artists-store";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
+import { isSignedIn } from "@/data/me";
 import { formatDate } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { ModulePage } from "../module-page";
@@ -14,14 +15,14 @@ const LINKS: [string, string, ArtistFunction][] = [["Bookings", "/bookings", "Bo
 export function ArtistsPage(props: { title: string; note?: string; needs: ArtistFunction; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} module="Artists" links={LINKS} onReset={resetArtists} resetLabel="Reset artists"
-      sample="Sample artists with invented names, saved in this browser only. No artist is contacted, signed or paid."
-      resetQuestion="Remove your changes to bookings, approvals and visuals and bring back the samples? Cases stay as they are." />
+      sample={isSignedIn() ? "Bookings that you add are shared with colleagues who may see them. The sample artists are in this browser only. No artist is contacted, signed or paid." : "Sample artists with invented names, saved in this browser only. No artist is contacted, signed or paid."}
+      resetQuestion={isSignedIn() ? "Bring back the sample artists? What you share with others stays." : "Remove your changes to bookings, approvals and visuals and bring back the samples? Cases stay as they are."} />
   );
 }
 
 /** The status depends on the signed contract, so it reads every case, also the ones the role may not open. */
 export function useArtistData() {
-  return { s: useArtists(), cases: useCases("full"), today: useToday() };
+  return { s: useArtists(), cases: useAllCases(), today: useToday() };
 }
 
 export const bookingHref = (id: string, tab?: string) => `/bookings?booking=${id}${tab ? `&tab=${tab}` : ""}`;

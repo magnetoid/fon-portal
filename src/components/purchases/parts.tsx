@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { isSignedIn } from "@/data/me";
 import { ORDER_STATUS, PURCHASE_STATUS, type OrderStatus, type Papers, type PurchaseStatus, type VendorDocument } from "@/data/purchases";
 import { resetPurchasing } from "@/data/purchases-store";
 import { formatDate } from "@/data/work";
@@ -9,8 +10,8 @@ import { ModulePage } from "../module-page";
 export function PurchasesPage(props: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} module="Procurement" needs="Purchases" links={[["Purchases", "/purchases", "Purchases"], ["Suppliers", "/suppliers", "Purchases"]]} onReset={resetPurchasing} resetLabel="Reset purchases"
-      sample="Sample purchases with invented suppliers, saved in this browser only. Nothing is ordered, sent or paid."
-      resetQuestion="Remove your changes to purchases and suppliers and bring back the samples?" />
+      sample={isSignedIn() ? "Purchases and suppliers that you add are shared with colleagues who may see them. The samples are in this browser only. Nothing is ordered, sent or paid." : "Sample purchases with invented suppliers, saved in this browser only. Nothing is ordered, sent or paid."}
+      resetQuestion={isSignedIn() ? "Bring back the sample purchases? What you share with others stays." : "Remove your changes to purchases and suppliers and bring back the samples?"} />
   );
 }
 

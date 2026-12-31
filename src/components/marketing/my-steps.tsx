@@ -4,7 +4,7 @@ import Link from "next/link";
 import { money } from "@/data/artists";
 import { useArtists } from "@/data/artists-store";
 import { audienceSteps } from "@/data/audience";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
 import { commissions } from "@/data/credit";
 import { useFinance } from "@/data/finance-store";
 import { placementSteps } from "@/data/marketing";
@@ -25,7 +25,7 @@ export function useMarketingSteps(roleId: string, episodeId: string, personId: s
   const now = useNow();
   const s = useMarketing();
   const { sales } = useFinance();
-  const names = { bookings: useArtists().bookings, cases: useCases("full") };
+  const names = { bookings: useArtists().bookings, cases: useAllCases() };
   const m = useMedia();
   const others = [...audienceSteps(useAudience()), ...pressSteps(usePress()), ...serviceSteps(useService())];
   const pay = [...new Set(s.promoters.map((p) => p.scope))].filter((scope) => may("Promoter & creator links", scope, "finance")).flatMap((scope) => commissions(s, sales, scope).list.filter((c) => c.due !== c.approved).map((c) => ({ id: `commission ${c.promoterId} ${c.currency}`, text: "Approve a commission", title: `${s.promoters.find((p) => p.id === c.promoterId)!.name}: ${money(c.due, c.currency)}`, scope, ownerId: "marketing-lead", href: `/promoters?episode=${scope}`, fn: "Promoter & creator links", right: "approve" as const })));

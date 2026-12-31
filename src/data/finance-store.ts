@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { useArtists } from "./artists-store";
 import type { Act } from "./cases";
-import { useCases } from "./cases-store";
+import { useAllCases } from "./cases-store";
 import { useCommercial } from "./commercial-store";
 import { EMPTY_FINANCE, type Finance } from "./finance";
 import { SAMPLE_FINANCE } from "./finance-sample";
@@ -46,7 +46,7 @@ export function useSources(): Sources {
   const hiring = useHiring();
   const production = useProduction();
   const commercial = useCommercial();
-  const cases = useCases("full");
+  const cases = useAllCases();
   const { episodes } = useSetup();
   const marketing = useMarketing();
   return useMemo(() => ({ purchasing, artists, hiring, production, commercial, cases, episodes, marketing }), [purchasing, artists, hiring, production, commercial, cases, episodes, marketing]);

@@ -1,6 +1,10 @@
 /** Signs in as real people through Supabase and checks what each of them can reach. */
 import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, type Artists, type Booking } from "@/data/artists";
+import { CASE_TYPES, isPrivate, itemState, openCase, PARTY, type Act, type Case } from "@/data/cases";
+import { signInAs } from "@/data/me";
+import { addInvoice, award, commitment, decidePurchase, emptyVendor, invite, receive, savePurchase, saveVendor, sendQuote, submitPurchase, type Order, type Purchase, type Purchasing } from "@/data/purchases";
 import { accessFor, FUNCTIONS, grantKey, PRESETS, RIGHTS, type Grants } from "@/data/settings";
 
 const { AUTH_URL, REST_URL, JWT_SECRET } = process.env as Record<string, string>;
@@ -597,5 +601,171 @@ describe("safety", () => {
     expect(last).toMatchObject({ by_user: boss.user_id, table_name: "memberships", action: "insert", after: { person_id: id.ben, scope_id: "lisbon" } });
     expect((await rest(`access_changes?id=eq.${last.id}`, key.boss, "DELETE")).status).toBe(403);
     expect(await must("access_changes", key.ana, "GET")).toEqual([]);
+  });
+});
+
+describe("cases, bookings and purchases", () => {
+  // Fern runs the hall. Gil is creative there and gets single rights, one by one.
+  const NOW = "2027-01-02T10:00:00.000Z", TODAY = "2027-01-02";
+  const act = (who: string): Act => ({ by: who === PARTY ? PARTY : id[who], at: NOW });
+  const ok = <T,>(x: T | string): T => { if (typeof x === "string") throw new Error(x); return x; };
+  type Saved = { id: string; kind: string; version: number; record: Record<string, never> };
+  const put = (kind: string, record: object, version = 0) => ({ kind, version, record });
+  const save = (who: string, ...entries: object[]) => rest("rpc/save_business", key[who], "POST", { entries });
+  const see = async (who: string) => new Map((await must("rpc/my_business", key[who], "POST") as Saved[]).map((x) => [x.id, x]));
+  const allow = (fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "hall", person_id: id.gil, preset_id: null, function_name: fn, right, allowed: true })));
+  const forget = () => must(`grants?person_id=eq.${id.gil}`, SERVICE, "DELETE");
+  const slot = (from: string, to: string, stage = "Main") => ({ stage, start: `2027-03-13T${from}`, end: `2027-03-13T${to}`, zone: "Europe/Lisbon" });
+  const terms = { ...emptyTerms(), fee: 6000, deposit: 3000, depositDue: "2027-02-01", balanceDue: "2027-03-20", expires: "2027-01-20", announceFrom: "2027-02-01", billing: "Second line" };
+  const none: Artists = { bookings: [], approvals: [], outputs: [], cues: [] };
+  function offered(artist: string, when = slot("20:00", "21:00")): Artists {
+    let s = ok(startBooking(none, { scope: "hall", artist, agency: "North", contact: "Kim", email: "kim@agency.test", ownerId: id.fern, slot: when }, act("fern")));
+    const { id: b } = s.bookings[0];
+    s = ok(saveDraft(s, b, terms)); s = ok(issue(s, b, 0, "Dear Kim, 6000 euro", TODAY, act("fern"))); s = ok(respond(s, b, 1, "accepted", {}, "", TODAY, act(PARTY)));
+    return ok(addNote(s, b, "Ask for less", act("fern")));
+  }
+  const order = () => {
+    let s = ok(saveVendor({ vendors: [], purchases: [], orders: [] }, { ...emptyVendor(), name: `Sound ${randomUUID()}`, email: `${randomUUID()}@v.test`, contact: "Lee" }));
+    const v = s.vendors[0].id;
+    s = ok(savePurchase(s, null, { scope: "hall", title: "Speakers", kind: "goods", department: "Production", ownerId: id.fern, approverId: id.fern, site: "Dock", needBy: "2027-03-01", budget: 2000, link: "", lines: [{ id: "l1", item: "Speaker", quantity: 10, unit: "piece", spec: "", criteria: "" }] }, act("fern")));
+    const r = s.purchases[0].id;
+    s = ok(submitPurchase(s, r, act("fern"))); s = ok(decidePurchase(s, r, 1, 2000, true, "", act("fern"))); s = ok(invite(s, r, [v], "2027-01-10", TODAY, act("fern")));
+    s = ok(sendQuote(s, r, v, 0, { currency: "EUR", freight: 0, taxIncluded: false, taxRate: 0, leadDays: 5, validUntil: "2027-02-01", terms: "30 days", note: "", link: "", lines: [{ lineId: "l1", quantity: 10, price: 100 }] }, act(PARTY)));
+    return ok(award(s, r, { vendorId: v, quoteN: 1, quantities: { l1: 10 }, freight: 0, reason: "Best price" }, TODAY, act("fern")));
+  };
+  const allOf = (s: Purchasing) => [put("vendor", s.vendors[0]), put("purchase", s.purchases[0]), put("order", s.orders[0])];
+
+  beforeAll(async () => {
+    await must("scopes", SERVICE, "POST", { id: "hall", name: "Hall" });
+    for (const [name, preset_id] of [["fern", "full"], ["gil", "creative"]]) { id[name] = await addPerson(name); await must("memberships", SERVICE, "POST", { person_id: id[name], scope_id: "hall", preset_id }); await account(`${name}@fon.test`); key[name] = await signIn(`${name}@fon.test`); }
+    // Records of signed-in people get ids that nobody else can get.
+    signInAs({ id: id.fern, name: "Fern", title: "", isAdmin: false, events: [], colleagues: [] });
+  });
+
+  it("asks for the same function of each case, and hides the same items, as the portal", async () => {
+    const made = CASE_TYPES.map((t) => { const c = ok(openCase([], { typeId: t.id, scope: "hall", party: t.id, contact: "", ownerId: id.fern }, act("fern"))); return { ...c, items: c.items.map((i) => ({ ...i, revisions: [{ n: 1, ...act(PARTY), text: "secret", link: "", decisions: [] }] })) } as Case; });
+    expect((await save("fern", ...made.map((c) => put("case", c)))).status).toBe(200);
+    for (const fn of new Set(CASE_TYPES.map((t) => t.fn))) {
+      await forget(); if (fn !== "Vendors & venue" && fn !== "Advancing") await allow(fn, "read");
+      const found = await see("gil");
+      for (const c of made.filter((x) => CASE_TYPES.find((t) => t.id === x.typeId)!.fn === fn)) {
+        const seen = found.get(`case:${c.id}`)!.record as unknown as Case;
+        expect(seen.items.filter((i) => !i.revisions[0].text).map((i) => i.title), c.typeId).toEqual(c.items.filter((i) => isPrivate(c, i)).map((i) => i.title));
+        expect(seen.items.map(itemState)).toEqual(c.items.map(itemState));
+        expect((await save("gil", put("case", { ...seen, stage: 1 }, 1))).status).toBe(403);
+      }
+      if (fn !== "Vendors & venue" && fn !== "Advancing") expect([...found.values()].filter((x) => x.kind === "case" && !["vendor", "artist"].includes((x.record as unknown as Case).typeId)).map((x) => (x.record as unknown as Case).typeId).sort()).toEqual(CASE_TYPES.filter((t) => t.fn === fn).map((t) => t.id).sort());
+    }
+    await forget();
+    expect([(await see("ana")).size, (await see("boss")).size >= made.length, (await rest("rpc/my_business", key.stranger, "POST")).status, (await save("stranger", put("case", made[0]))).status, (await save("ana", put("case", made[0], 1))).status]).toEqual([0, true, 401, 401, 403]);
+    for (const method of ["GET", "POST", "PATCH", "DELETE"]) expect((await rest("business_records?id=eq.cabcdef", key.boss, method, method === "GET" || method === "DELETE" ? undefined : { id: "x" })).status, method).toBe(403);
+    expect((await rest("rpc/my_business", token({ role: "anon" }), "POST")).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("shows a booking without money, notes and contact, and keeps them when somebody else changes the rest", async () => {
+    const s = offered("Nova"), b = s.bookings[0], at = `booking:${b.id}`;
+    expect((await save("fern", put("booking", b))).data).toEqual({ [at]: 1 });
+    const seen = (await see("gil")).get(at)!.record as unknown as Booking;
+    // Creative staff read Artists, so they see that there is an offer, and not the fee.
+    expect(seen).toMatchObject({ artist: "Nova", contact: "", email: "", draft: null, hidden: "contact money" });
+    expect(seen.offers[0]).toMatchObject({ letter: "", answer: "accepted", terms: { fee: null, deposit: 0, tax: "", expires: "2027-01-20", billing: "Second line" } });
+    expect(JSON.stringify(seen)).not.toMatch(/6000|3000|agency\.test/);
+    expect((await save("gil", put("booking", { ...seen, agency: "South" }, 1))).status).toBe(403);
+    await allow("Bookings", "edit");
+    // What they saw before their right changed is not taken as the new content.
+    expect((await save("gil", put("booking", { ...seen, agency: "South" }, 1))).status).toBe(409);
+    const now = (await see("gil")).get(at)!.record as unknown as Booking;
+    expect([now.email, now.hidden]).toEqual(["kim@agency.test", "money"]);
+    expect((await save("gil", put("booking", { ...now, agency: "South" }, 1))).data).toEqual({ [at]: 2 });
+    expect((await see("fern")).get(at)!.record).toEqual({ ...b, agency: "South" });
+    // They may not write an offer, change one, or agree to it.
+    const forged = { ...now, agency: "South", offers: [{ ...now.offers[0], terms: { ...now.offers[0].terms, billing: "First line" } }] };
+    expect([(await save("gil", put("booking", forged, 2))).status, (await save("gil", put("booking", { ...now, agency: "South", dealN: 1 }, 2))).status, (await save("gil", put("booking", { ...now, agency: "South", offers: [...now.offers, { ...now.offers[0], n: 2 }] }, 2))).status]).toEqual([422, 403, 403]);
+    const ended = ok(endBooking({ ...none, bookings: [{ ...now, agency: "South" }] }, [], b.id, "Ill", act("gil")));
+    expect((await save("gil", put("booking", ended.artists.bookings[0], 2))).status).toBe(200);
+    expect(((await see("fern")).get(at)!.record as unknown as Booking).offers[0].terms.fee).toBe(6000);
+    await forget();
+  });
+
+  it("agrees an offer and opens its case together, once, and never the same hour twice", async () => {
+    const one = offered("Kilo", slot("22:00", "23:30")), two = offered("Dasha", slot("23:00", "23:45", " main "));
+    await save("fern", put("booking", one.bookings[0])); await save("fern", put("booking", two.bookings[0]));
+    const deal = (s: Artists) => { const x = ok(agree(s, [], s.bookings[0].id, 1, act("fern"))); return [put("booking", x.artists.bookings[0], 1), put("case", x.cases[0])]; };
+    const first = deal(one), twice = await Promise.all([save("fern", ...first), save("fern", ...deal(one))]);
+    expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+    const cases = () => see("fern").then((m) => [...m.values()].filter((x) => x.kind === "case" && (x.record as unknown as Case).party === "Kilo").length);
+    expect(await cases()).toBe(1);
+    const late = await save("fern", ...deal(two));
+    expect([late.status, late.data.message]).toEqual([422, "Kilo already has this time on  main ."]);
+    expect([...(await see("fern")).values()].some((x) => (x.record as unknown as Case).party === "Dasha")).toBe(false);
+    expect((await save("fern", first[0])).status).toBe(409);
+    expect((await save("fern", put("booking", { ...offered("Lone").bookings[0], caseId: "cabcdef" }))).status).toBe(424);
+    // Whoever reads bookings sees that the contract is not signed, and nothing inside the case.
+    await must("grants", SERVICE, "POST", { scope_id: "hall", person_id: id.gil, preset_id: null, function_name: "Advancing", right: "read", allowed: false });
+    const seen = [...(await see("gil")).values()].find((x) => (x.record as unknown as Case).party === "Kilo")!.record as unknown as Case;
+    expect([seen.hidden, seen.history, seen.items.some((i) => i.revisions.some((r) => r.text))]).toEqual(["outline private", [], false]);
+    await forget();
+  });
+
+  it("changes suppliers, approvals, screens and cues, each with its own right", async () => {
+    const b = offered("Tide", slot("10:00", "11:00", "Garden")).bookings[0], use = { channels: ["Website"], territory: "World", from: null, until: null };
+    const kinds: [string, Record<string, unknown>, object, string][] = [
+      ["vendor", { ...emptyVendor(), id: "vtestab", name: "Harbour Lights" }, { city: "Porto" }, "Purchases"],
+      ["approval", { id: "ptestab", bookingId: b.id, title: "Photo", type: "Photo", revoked: "", versions: [{ n: 1, ...act("fern"), link: "https://example.com/p", use, answer: null, note: "" }] }, { title: "Portrait" }, "Artist approvals"],
+      ["output", { id: "otestab", scope: "hall", stage: "Garden", resolution: "1920x1080", ratio: "", map: "", version: 1 }, { version: 2 }, "Visual production / LIVUALS"],
+      ["cue", { id: "qtestab", bookingId: b.id, title: "Intro", link: "https://example.com/v", fileVersion: 1, operatorId: id.fern, fallback: "", check: null }, { title: "Opening" }, "Visual production / LIVUALS"],
+    ];
+    expect((await save("fern", put("booking", b))).status).toBe(200);
+    for (const [kind, record, change, fn] of kinds) {
+      const at = `${kind}:${record.id}`, next = { ...record, ...change };
+      expect((await save("fern", put(kind, record))).data, kind).toEqual({ [at]: 1 });
+      await forget(); await allow(fn, "read");
+      await must("grants", SERVICE, "POST", { scope_id: "hall", person_id: id.gil, preset_id: null, function_name: fn, right: "edit", allowed: false });
+      expect((await save("gil", put(kind, next, 1))).status, kind).toBe(403);
+      await forget(); await allow(fn, "read", "edit");
+      expect((await save("gil", put(kind, next, 1))).data, kind).toEqual({ [at]: 2 });
+      expect((await see("fern")).get(at)!.record, kind).toEqual(next);
+    }
+    await forget();
+  });
+
+  it("lets somebody receive goods without seeing prices, and pays no invoice twice", async () => {
+    const s = order(), [v, r, o] = [s.vendors[0], s.purchases[0], s.orders[0]], at = `order:${o.id}`;
+    expect((await save("fern", put("order", o))).status).toBe(424);
+    expect((await save("fern", ...allOf(s))).data).toEqual({ [`vendor:${v.id}`]: 1, [`purchase:${r.id}`]: 1, [at]: 1 });
+    await allow("Purchases", "read", "edit");
+    const mine = await see("gil"), p = mine.get(`purchase:${r.id}`)!.record as unknown as Purchase, seen = mine.get(at)!.record as unknown as Order;
+    expect([p.budget, p.approved?.budget, p.invites[0].quotes[0].lines[0].price, p.invites[0].quotes[0].terms, seen.versions[0].lines[0].price, seen.hidden]).toEqual([null, 0, 0, "", 0, "money"]);
+    // Eight of ten arrive. The prices stay as they were, and eight may be paid.
+    const got = ok(receive({ vendors: [v], purchases: [p], orders: [seen] }, o.id, { note: "DN-1", carrier: "", link: "", remark: "Bent", lines: [{ lineId: "l1", accepted: 8, damaged: 2, rejected: 0 }] }, act("gil")));
+    expect((await save("gil", put("order", got.orders[0], 1))).status).toBe(200);
+    const now = (await see("fern")).get(at)!.record as unknown as Order;
+    const billed = ok(addInvoice({ vendors: [v], purchases: [r], orders: [now] }, o.id, { number: "INV-7", link: "", freight: 0, lines: [{ lineId: "l1", quantity: 10, price: 100 }] }, act("fern"))).orders[0];
+    expect(commitment(billed)).toEqual({ ordered: 1000, payable: 800, held: 200 });
+    expect((await save("fern", put("order", billed, 2))).status).toBe(200);
+    const theirs = (await see("gil")).get(at)!.record as unknown as Order;
+    expect([(await save("gil", put("order", { ...theirs, invoices: [] }, 3))).status, (await save("gil", put("purchase", { ...p, budget: 9 }, 1))).status, (await save("gil", put("purchase", { ...p, title: "Louder speakers" }, 1))).status]).toEqual([403, 403, 200]);
+    expect((await see("fern")).get(`purchase:${r.id}`)!.record).toMatchObject({ title: "Louder speakers", budget: 2000, approved: { budget: 2000 } });
+    // The same invoice on another order of this supplier.
+    const other = order(), again = { ...other.orders[0], vendorId: v.id, invoices: [{ ...billed.invoices[0], number: " inv-7" }] };
+    const twice = await save("fern", put("purchase", other.purchases[0]), put("order", again));
+    expect([twice.status, twice.data.message]).toEqual([422, "Invoice  inv-7 from this supplier is already on another order. Nothing was added twice."]);
+    expect((await see("fern")).has(`purchase:${other.purchases[0].id}`)).toBe(false);
+    await forget();
+  });
+
+  it("approves only by those who may, and only what they approved", async () => {
+    const s = order(), full = s.purchases[0], draft = { ...full, state: "draft", approved: null, invites: [] };
+    await allow("Purchases", "read", "edit", "finance");
+    expect([(await save("gil", put("purchase", { ...full, invites: [] }))).status, (await save("gil", put("purchase", draft))).status]).toEqual([403, 200]);
+    expect((await save("gil", put("purchase", { ...draft, state: "submitted" }, 1))).status).toBe(200);
+    const yes = (who: string, more: object = {}) => ({ ...draft, state: "approved", approved: { spec: 1, budget: 2000, ...act(who) }, ...more });
+    expect((await save("gil", put("purchase", yes("gil"), 2))).status).toBe(403);
+    expect([(await save("fern", put("purchase", yes("gil"), 2))).status, (await save("fern", put("purchase", yes("fern", { budget: 9000 }), 2))).status, (await save("fern", put("purchase", yes("fern"), 2))).status]).toEqual([403, 422, 200]);
+    // A higher budget needs a new approval.
+    expect([(await save("gil", put("purchase", yes("fern", { budget: 9000 }), 3))).status, (await save("gil", put("purchase", yes("fern", { budget: 9000, state: "draft" }), 3))).status]).toEqual([422, 200]);
+    await forget();
+    const lines = await must(`record_changes?kind=eq.purchase&record_id=eq.${full.id}&order=id`, key.fern, "GET") as { person_id: string }[];
+    expect(lines.map((x) => x.person_id)).toEqual([id.gil, id.gil, id.fern, id.gil]);
   });
 });

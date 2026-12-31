@@ -113,7 +113,7 @@ describe("signing in", () => {
     const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
     expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
     expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
-    for (const path of ["/api/work", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
+    for (const path of ["/api/work", "/api/business", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
     const json = (method: string, body: object) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const fact = { id: "f-1", scope: "s2-e03", access: "staff", rights: "internal", owner: "Mila", source: "Venue", reviewBy: null, title: "Doors", text: "At ten", version: 1, released: null };
     const record = { kind: "knowledge", recordId: "f-1", scope: "s2-e03", version: 0, data: fact };
@@ -160,6 +160,14 @@ describe("signing in", () => {
     expect(chat).toEqual({ rooms: [{ id: "c-1", kind: "channel", name: "doors", scope: "s2-e03", people: [] }], messages: [{ id: op.id, roomId: "c-1", authorId: person.id, text: "Hello", at: expect.stringMatching(/Z$/), parentId: null, reactions: { "❤️": [person.id] } }], seen: { "c-1": "2026-01-01T00:00:00.000Z" }, after: expect.any(Number), more: false });
     expect(JSON.parse((await v.go(`/api/chat?after=${chat.after}`)).text).messages).toEqual([]);
     expect((await v.go("/api/chat?after=x")).status).toBe(400);
+    // A supplier, through the same route. What was written down stays, and nobody writes under another name.
+    const vendor = { id: "vabcdef", name: "Low Tide Sound", category: "Transport", contact: "Lee", email: "lee@v.test", city: "", documents: [{ id: "d1", title: "Insurance", link: "https://example.com/i", until: null }] };
+    const buy = (record: object, version: number, kind = "vendor") => v.go("/api/business", json("PUT", [{ kind, version, record }]));
+    expect(await buy(vendor, 0)).toMatchObject({ status: 200, text: '{"versions":{"vendor:vabcdef":1}}' });
+    expect([(await buy({ ...vendor, secret: 1 }, 1)).status, (await buy({ ...vendor, id: "v1" }, 0)).status, (await buy({ ...vendor, documents: [] }, 1)).status, (await buy({ ...vendor, city: "Porto" }, 0)).status, (await buy({ ...vendor, city: "Porto" }, 1)).status]).toEqual([400, 400, 422, 409, 200]);
+    const party = { id: "cabcdef", code: "C-ABCDEF", typeId: "crew", scope: "s2-e03", party: "Ana Test", contact: "", ownerId: person.id, stage: 0, outcome: null, items: [], documents: [], notes: [{ id: "n1", by: "somebody", at: "2027-01-01T10:00:00.000Z", text: "x" }], messages: [], history: [] };
+    expect([(await buy(party, 0, "case")).text, (await buy({ ...party, notes: [{ ...party.notes[0], by: person.id }] }, 0, "case")).status]).toEqual(['{"error":"This was written under another name."}', 200]);
+    expect(JSON.parse((await v.go("/api/business")).text).filter((x: { id: string }) => x.id === "vendor:vabcdef")).toEqual([{ id: "vendor:vabcdef", kind: "vendor", version: 2, record: { ...vendor, city: "Porto" } }]);
     // Only administrators see people and rights, and what they change counts at once.
     const people = async () => v.go("/api/people");
     expect([(await people()).status, (await new Visitor().go("/api/people")).status]).toEqual([403, 401]);

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useArtists } from "@/data/artists-store";
-import { useCases } from "@/data/cases-store";
+import { useAllCases } from "@/data/cases-store";
 import { downloadFile } from "@/data/csv";
 import { usePress } from "@/data/marketing-store";
 import { problemWith } from "@/data/media";
@@ -33,7 +33,7 @@ const VIEWS = [["pages", "Website content"], ["events", "Events"], ["posts", "Bl
 type AnyDoc = Doc<PageContent> | Doc<EventContent> | Post;
 
 export function useAround(): Around {
-  return { media: useMedia(), press: usePress(), names: { bookings: useArtists().bookings, cases: useCases("full") }, today: useToday() };
+  return { media: useMedia(), press: usePress(), names: { bookings: useArtists().bookings, cases: useAllCases() }, today: useToday() };
 }
 
 export function WebsiteCms() {
