@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { money } from "@/data/artists";
 import { closingOf, isClosed, type Report, type ReportLine } from "@/data/finance";
 import { resetFinance, useFinance, useSources } from "@/data/finance-store";
+import { isSignedIn } from "@/data/me";
 import { LEDGER, ledgerState, obligations, type LedgerState, type Obligation } from "@/data/obligations";
 import { useAccess } from "@/data/settings-store";
 import { useToday } from "@/data/work-store";
@@ -47,8 +48,8 @@ export function FinancePage({ d, children, ...props }: { d: FinanceData; title: 
   const report = closingOf(d.f, d.scope);
   return (
     <ModulePage {...props} action={d.episode ? props.action : undefined} needs={FINANCE} module="Finance" links={LINKS} onReset={resetFinance} resetLabel="Reset finance"
-      sample="Sample figures with invented names, saved in this browser only. The portal pays nobody and is not connected to a bank."
-      resetQuestion="Remove your changes to finance and bring back the samples? Orders, bookings and sponsors stay as they are.">
+      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside in an event that has its own records. The portal pays nobody and is not connected to a bank." : "Sample figures with invented names, saved in this browser only. The portal pays nobody and is not connected to a bank."}
+      resetQuestion={isSignedIn() ? "Bring back the sample finance? What you share with others stays." : "Remove your changes to finance and bring back the samples? Orders, bookings and sponsors stay as they are."}>
       {d.episode ? (
         <>
           {d.picker ? <div className="view-options">{d.picker}</div> : null}

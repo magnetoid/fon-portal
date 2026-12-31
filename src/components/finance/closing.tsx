@@ -6,6 +6,7 @@ import { downloadCsv } from "@/data/csv";
 import { closeEpisode, openPoints, reopenEpisode, reportChanges, reportCsv, type Closing } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { personName } from "@/data/work";
+import { ownerOr } from "@/data/me";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { dateText, Problem } from "../purchases/parts";
@@ -26,7 +27,7 @@ function Content({ d }: { d: FinanceData }) {
   const [reopening, setReopening] = useState(false);
   const open = useMemo(() => openPoints(f, src, scope, today), [f, src, scope, today]);
   const reports = f.closings.filter((c) => c.scope === scope);
-  const answer = (key: string) => answers[key] ?? { reason: "", ownerId: "finance-lead" };
+  const answer = (key: string) => answers[key] ?? { reason: "", ownerId: ownerOr("finance-lead") };
   const set = (key: string, change: Partial<{ reason: string; ownerId: string }>) => setAnswers({ ...answers, [key]: { ...answer(key), ...change } });
   const early = !!(episode!.date && today && episode!.date > today);
   const log = f.log.filter((x) => x.scope === scope).toReversed();

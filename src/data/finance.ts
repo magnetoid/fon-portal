@@ -5,9 +5,12 @@
  */
 import { money } from "./artists";
 import type { Act } from "./cases";
+import { same as alike } from "./checks";
 import { agreementOf, type Commercial } from "./commercial";
 import { toCsv } from "./csv";
 import { cents, entryHref, ledgerState, LEDGER, mayMove, openDisputes, openParts, obligations, sum, type Obligation, type Sources } from "./obligations";
+import { isSignedIn } from "./me";
+import { batched, nextId, tag } from "./numbering";
 import { CURRENCIES, evaluate, newCost, parseTerms, STREAMS, type Plan, type StreamId } from "./plan";
 import { planOf } from "./setup";
 import { addDays, formatDate, personName, safeLink, type Scope } from "./work";
@@ -20,35 +23,40 @@ export type Expense = {
   ownerId?: string;
 };
 export type PaymentEntry = { id: string; scope: Scope; key: string; dir: "out" | "in"; party: string; title: string; amount: number; currency: string; date: string; ref: string; failed: string; corrects: string; by: string; at: string;
-  /** The bank's confirmation. */ link?: string };
+  /** The bank's confirmation. */ link?: string;
+  /** How many entries this record had before, so that two people cannot pay it in the same moment. */ nth?: number };
 export type Link = { key: string; scope: Scope; lines: { lineId: string; amount: number }[]; due: string | null };
 /** EUR for one unit, agreed for one episode. */
-export type Rate = { scope: Scope; currency: string; rate: number; by: string; at: string };
+export type Rate = { id?: string; scope: Scope; currency: string; rate: number; by: string; at: string };
 export type Budget = { scope: Scope; n: number; plan: Plan; date: string | null; note: string; by: string; at: string };
 export type SaleStream = "tickets" | "bar" | "merchandise";
 /** One order, batch or refund as the provider reported it. `gross` includes tax. A refund points to its sale and has positive amounts too. */
 export type Sale = { scope: Scope; provider: string; ref: string; kind: "sale" | "refund"; of: string; stream: SaleStream; date: string; quantity: number; gross: number; discount: number; tax: number; fee: number; currency: string;
-  /** The ticket types in the order as the shop names them, each with its part of `gross`. Older lists do not say. */ types?: TypePart[] };
+  /** The ticket types in the order as the shop names them, each with its part of `gross`. Older lists do not say. */ types?: TypePart[];
+  /** The list it came with. */ batch?: string; /** What was left out for this person: the money. */ hidden?: string };
 export type TypePart = { type: string; gross: number };
-export type Payout = { scope: Scope; provider: string; ref: string; date: string; amount: number; currency: string; by: string; at: string };
+export type Payout = { id?: string; scope: Scope; provider: string; ref: string; date: string; amount: number; currency: string; by: string; at: string };
 export type Deduction = { label: string; amount: number };
 export type SettlementTerms = { streams: SaleStream[]; feesOff: boolean; deductions: Deduction[]; share: number };
 export type Settlement = SettlementTerms & { id: string; scope: Scope; party: string; caseId: string; agreementN: number; currency: string; versions: (SettlementTerms & { n: number; base: number; due: number; agreementN: number; sales: number; by: string; at: string; checks?: string[]; note?: string })[]; disputes?: Dispute[] };
 /** The partner or FoN does not agree with a part of the approved share. That part is not paid until it is closed. */
 export type Dispute = { id: string; text: string; amount: number; link: string; ownerId: string; by: string; at: string; closed: null | (Act & { text: string }) };
 /** Somebody finds out why the payouts of a provider do not match its sales. The last one counts. */
-export type Watch = { scope: Scope; provider: string; currency: string; ownerId: string; note: string } & Act;
+export type Watch = { id?: string; scope: Scope; provider: string; currency: string; ownerId: string; note: string } & Act;
 export type Exception = { key: string; text: string; ownerId: string; reason: string };
 export type Closing = { scope: Scope; n: number; cutoff: string; report: Report; exceptions: Exception[]; by: string; at: string; reopened: null | (Act & { reason: string }) };
-export type Finance = { expenses: Expense[]; payments: PaymentEntry[]; links: Link[]; rates: Rate[]; budgets: Budget[]; sales: Sale[]; payouts: Payout[]; settlements: Settlement[]; closings: Closing[]; log: (Act & { scope: Scope; text: string })[]; watch?: Watch[] };
+/** What somebody did. `of` names the records it is about. */
+export type Note = Act & { id?: string; scope: Scope; text: string; of?: string[] };
+export type Finance = { expenses: Expense[]; payments: PaymentEntry[]; links: Link[]; rates: Rate[]; budgets: Budget[]; sales: Sale[]; payouts: Payout[]; settlements: Settlement[]; closings: Closing[]; log: Note[]; watch?: Watch[] };
 // `watch` is missing in what a browser saved earlier.
 export const EMPTY_FINANCE: Finance = { expenses: [], payments: [], links: [], rates: [], budgets: [], sales: [], payouts: [], settlements: [], closings: [], log: [] };
 export type R = Finance | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
-const log = (s: Finance, scope: Scope, act: Act, text: string): Finance => ({ ...s, log: [...s.log, { scope, ...act, text }] });
+const log = (s: Finance, scope: Scope, act: Act, text: string): Finance => ({ ...s, log: [...s.log, { scope, ...act, text, ...tag("n", s.log) }] });
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** How many entries a record has. Only kept for somebody who is signed in. */
+const nth = (s: Finance, key: string) => (isSignedIn() ? { nth: s.payments.filter((p) => p.key === key).length } : {});
 const known = (currency: string) => (CURRENCIES as readonly string[]).includes(currency);
 export const CATEGORIES = ["Venue", "Artists", "Staff", "Sound and light", "Staging", "Print and signage", "Marketing", "Photo and video", "Travel", "Food and drinks", "Insurance", "Merchandise", "Security", "Transport", "Other"];
 
@@ -116,7 +124,7 @@ export function recordPayment(s: Finance, o: Obligation, input: PaymentInput, to
   if (!input.failed.trim() && cents(input.amount) > most) return most ? `Only ${money(most, o.currency)} may be ${o.dir === "out" ? "paid" : "received"} now.` : o.note ? `${o.note}.` : "Nothing is open here.";
   const share = s.settlements.find((x) => `settlement:${x.id}` === o.key);
   if (share && !input.failed.trim() && cents(o.paid + input.amount) > calculate(s, share).due) return `The sales changed, and the share is now ${money(calculate(s, share).due, o.currency)}. Approve it first.`;
-  const entry: PaymentEntry = { id: nextId("m", s.payments), scope: o.scope, key: o.key, dir: o.dir, party: o.party, title: o.title, amount: cents(input.amount), currency: o.currency, date: input.date, ref: input.ref.trim(), failed: input.failed.trim(), corrects: "", ...(input.link?.trim() ? { link: input.link.trim() } : {}), ...act };
+  const entry: PaymentEntry = { id: nextId("m", s.payments), scope: o.scope, key: o.key, dir: o.dir, party: o.party, title: o.title, amount: cents(input.amount), currency: o.currency, date: input.date, ref: input.ref.trim(), failed: input.failed.trim(), corrects: "", ...(input.link?.trim() ? { link: input.link.trim() } : {}), ...nth(s, o.key), ...act };
   return log({ ...s, payments: [...s.payments, entry] }, o.scope, act, `${entry.failed ? "A transfer failed" : o.dir === "out" ? "Paid" : "Received"}: ${o.party}, ${money(entry.amount, o.currency)}`);
 }
 /** For a confirmation that arrives later. Once it is there, it stays. */
@@ -136,7 +144,7 @@ export function correctPayment(s: Finance, id: string, amount: number | null, da
   if (!date || (today && date > today)) return "Enter a day that has come.";
   const left = cents(p.amount + sum(s.payments.filter((x) => x.corrects === id).map((x) => x.amount)));
   if (!amount || !(amount > 0) || cents(amount) > left) return left ? `Up to ${money(left, p.currency)} of this payment can be taken back.` : "All of this payment was already taken back.";
-  return log({ ...s, payments: [...s.payments, { ...p, link: undefined, id: nextId("m", s.payments), amount: -cents(amount), date, ref: reason.trim(), corrects: id, ...act }] }, p.scope, act, `Took back ${money(amount, p.currency)} from ${p.party}: ${reason.trim()}`);
+  return log({ ...s, payments: [...s.payments, { ...p, link: undefined, id: nextId("m", s.payments), amount: -cents(amount), date, ref: reason.trim(), corrects: id, ...nth(s, p.key), ...act }] }, p.scope, act, `Took back ${money(amount, p.currency)} from ${p.party}: ${reason.trim()}`);
 }
 
 /* ---------- Budget lines, days and rates ---------- */
@@ -153,7 +161,7 @@ export const rateOf = (s: Finance, scope: Scope, currency: string) => (currency 
 export function setRate(s: Finance, scope: Scope, currency: string, rate: number | null, act: Act): R {
   if (isClosed(s, scope)) return CLOSED;
   if (!rate || !(rate > 0)) return "Enter how many EUR one unit is worth.";
-  return log({ ...s, rates: [...s.rates, { scope, currency, rate, ...act }] }, scope, act, `1 ${currency} counts as ${rate} EUR`);
+  return log({ ...s, rates: [...s.rates, { scope, currency, rate, ...act, ...tag("r", s.rates) }] }, scope, act, `1 ${currency} counts as ${rate} EUR`);
 }
 
 /* ---------- Accepted budgets ---------- */
@@ -167,7 +175,7 @@ export function acceptBudget(s: Finance, scope: Scope, plan: Plan, date: string 
   if (!plan.costs.length) return "The plan in Setup has no costs yet.";
   if (all.length && !note.trim()) return "Say what changed since the last version.";
   const last = all.at(-1);
-  if (last && JSON.stringify([last.plan, last.date]) === JSON.stringify([plan, date])) return "Nothing changed since the last version.";
+  if (last && alike([last.plan, last.date], JSON.parse(JSON.stringify([plan, date])))) return "Nothing changed since the last version.";
   return log({ ...s, budgets: [...s.budgets, { scope: scope, n: seen + 1, plan: structuredClone(plan), date, note: note.trim(), ...act }] }, scope, act, all.length ? `Accepted forecast ${seen + 1}: ${note.trim()}` : "Accepted the first budget");
 }
 
@@ -188,6 +196,8 @@ export function readTypes(text: string, gross: number): TypePart[] | string {
   if (cents(sum(read.map((x) => x.gross))) !== cents(gross)) return "the ticket types do not add up to gross.";
   return [...new Set(read.map((x) => x.type.toLowerCase()))].map((t) => { const all = read.filter((x) => same(x.type, t)); return { type: all[0].type, gross: cents(sum(all.map((x) => x.gross))) }; });
 }
+/** More rows than this do not fit in one step. */
+const MOST = 3000;
 export const splitRow = (line: string) => [...line.matchAll(/(?:^|[,;\t])(?:"((?:[^"]|"")*)"|([^,;\t]*))/g)].map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? "").trim());
 /** `typed` are rows that were here without ticket types and get them now. */
 export type Import = { fresh: Sale[]; typed: Sale[]; known: number; errors: string[] };
@@ -227,9 +237,9 @@ export function readSales(s: Finance, scope: Scope, provider: string, text: stri
     if (extra) return bad(`the refund has more ${extra.type} than ${x.of}.`);
     const old = here().find((y) => y.ref === x.ref);
     if (old) {
-      const { types: before, ...plain } = old;
-      if (JSON.stringify(plain) !== JSON.stringify({ ...x, provider: old.provider })) return bad(`${x.ref} is already here with other figures. Record the change as a refund with its own ref.`);
-      if (types && before && JSON.stringify(types) !== JSON.stringify(before)) return bad(`${x.ref} is already here with other ticket types.`);
+      const { types: before, batch: _batch, ...plain } = old;
+      if (!alike(plain, { ...x, provider: old.provider })) return bad(`${x.ref} is already here with other figures. Record the change as a refund with its own ref.`);
+      if (types && before && !alike(types, before)) return bad(`${x.ref} is already here with other ticket types.`);
       if (types && !before) typed.push({ ...old, types }); else count++;
       return;
     }
@@ -238,6 +248,7 @@ export function readSales(s: Finance, scope: Scope, provider: string, text: stri
       const sale = all.find((y) => y.ref === x.of && y.kind === "sale");
       if (!sale) return bad(`the sale ${x.of || "it belongs to"} is not here.`);
       if (sale.scope !== scope || sale.currency !== x.currency || sale.stream !== x.stream) return bad(`${x.of} belongs to another episode, currency or stream.`);
+      if (isSignedIn() && !sale.batch && mine.includes(sale)) return bad(`${x.of} is a sample, so a refund cannot be shared.`);
       const back = all.filter((y) => y.of === x.of && y.kind === "refund");
       if (cents(sum(back.map((y) => y.gross)) + x.gross) > sale.gross) return bad(`the refunds are more than ${x.of}.`);
     }
@@ -250,7 +261,8 @@ export function importSales(s: Finance, scope: Scope, provider: string, text: st
   const r = readSales(s, scope, provider, text);
   if (r.errors.length) return `Nothing was added. ${r.errors[0]}`;
   if (!r.fresh.length && !r.typed.length) return r.known ? "All of these are already here. Nothing was added twice." : "There is nothing in this list.";
-  return log({ ...s, sales: [...s.sales.map((x) => r.typed.find((y) => y.ref === x.ref && y.provider === x.provider) ?? x), ...r.fresh] }, scope, act, `Added ${r.fresh.length} sales entries from ${provider.trim()}${r.typed.length ? `, and ticket types for ${r.typed.length}` : ""}`);
+  if (isSignedIn() && r.fresh.length > MOST) return `Add at most ${MOST} new rows at once. This list has ${r.fresh.length}.`;
+  return log({ ...s, sales: [...s.sales.map((x) => r.typed.find((y) => y.ref === x.ref && y.provider === x.provider) ?? x), ...batched("q", r.fresh, s.sales)] }, scope, act, `Added ${r.fresh.length} sales entries from ${provider.trim()}${r.typed.length ? `, and ticket types for ${r.typed.length}` : ""}`);
 }
 export type PayoutInput = { provider: string; ref: string; date: string | null; amount: number | null; currency: string };
 export function addPayout(s: Finance, scope: Scope, input: PayoutInput, today: string, act: Act): R {
@@ -260,7 +272,7 @@ export function addPayout(s: Finance, scope: Scope, input: PayoutInput, today: s
   if (!input.date || (today && input.date > today)) return "Enter a day that has come.";
   if (!input.amount || !(input.amount > 0)) return "Enter the amount.";
   if (s.payouts.some((p) => same(p.provider, input.provider) && same(p.ref, input.ref))) return `Payout ${input.ref.trim()} was already recorded. Nothing was added twice.`;
-  return log({ ...s, payouts: [...s.payouts, { scope, provider: input.provider.trim(), ref: input.ref.trim(), date: input.date, amount: cents(input.amount), currency: input.currency, ...act }] }, scope, act, `Payout from ${input.provider.trim()}: ${money(input.amount, input.currency)}`);
+  return log({ ...s, payouts: [...s.payouts, { scope, provider: input.provider.trim(), ref: input.ref.trim(), date: input.date, amount: cents(input.amount), currency: input.currency, ...act, ...tag("o", s.payouts) }] }, scope, act, `Payout from ${input.provider.trim()}: ${money(input.amount, input.currency)}`);
 }
 /** One line for each provider and currency. The balance stays open until the payouts match the sales. */
 export function providers(s: Finance, scope: Scope) {
@@ -282,7 +294,7 @@ export function assignBalance(s: Finance, scope: Scope, provider: string, curren
   const p = providers(s, scope).find((x) => same(x.provider, provider) && x.currency === currency);
   if (!p?.balance) return "Payouts and sales match here.";
   if (!ownerId) return "Choose who finds out what happened.";
-  return log({ ...s, watch: [...(s.watch ?? []), { scope, provider: p.provider, currency, ownerId, note: note.trim(), ...act }] }, scope, act, `Asked ${personName(ownerId)} to explain ${money(Math.abs(p.balance), currency)} at ${p.provider}`);
+  return log({ ...s, watch: [...(s.watch ?? []), { scope, provider: p.provider, currency, ownerId, note: note.trim(), ...act, ...tag("w", s.watch ?? []) }] }, scope, act, `Asked ${personName(ownerId)} to explain ${money(Math.abs(p.balance), currency)} at ${p.provider}`);
 }
 
 /* ---------- Partner settlements ---------- */
@@ -335,7 +347,7 @@ export function approveSettlement(s: Finance, c: Commercial, id: string, due: nu
   if (review && last && !review.note.trim()) return "Say why this version is different.";
   const { streams, feesOff, deductions, share, agreementN } = x;
   const terms = { streams, feesOff, deductions, share, agreementN, base: now.base, due: now.due, sales: now.sales.length };
-  if (last && JSON.stringify(terms) === JSON.stringify({ streams: last.streams, feesOff: last.feesOff, deductions: last.deductions, share: last.share, agreementN: last.agreementN, base: last.base, due: last.due, sales: last.sales })) return "Nothing changed since the last approval.";
+  if (last && alike(terms, { streams: last.streams, feesOff: last.feesOff, deductions: last.deductions, share: last.share, agreementN: last.agreementN, base: last.base, due: last.due, sales: last.sales })) return "Nothing changed since the last approval.";
   return log({ ...s, settlements: swap(s.settlements, { ...x, versions: [...x.versions, { ...terms, n: (last?.n ?? 0) + 1, ...(review ? { checks: review.checks, note: review.note.trim() } : {}), ...act }] }) }, x.scope, act, `Approved ${money(now.due, x.currency)} for ${x.party}${last ? `, before it was ${money(last.due, x.currency)}` : ""}`);
 }
 

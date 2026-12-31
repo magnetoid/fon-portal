@@ -1,13 +1,17 @@
 "use client";
 
-/** Keeps sponsors, partners, consent, marketing, the audience, press and visitor service in this browser. For somebody who is signed in, business-sync.ts also keeps them in the database. */
+/** Keeps sponsors, partners, consent, marketing, the audience, press, visitor service, finance and merchandise in this browser. For somebody who is signed in, business-sync.ts also keeps them in the database. */
 import { EMPTY_AUDIENCE, type Audience } from "./audience";
 import { tellChanges } from "./business-changes";
 import type { Act } from "./cases";
 import type { Commercial } from "./commercial";
 import { EMPTY_COMMERCIAL, SAMPLE_COMMERCIAL } from "./commercial-sample";
 import { SAMPLE_CONSENT, type Consent } from "./consent";
+import { EMPTY_FINANCE, type Finance } from "./finance";
+import { SAMPLE_FINANCE } from "./finance-sample";
 import { isSignedIn } from "./me";
+import { EMPTY_MERCHANDISE, type Merchandise } from "./merchandise";
+import { SAMPLE_MERCHANDISE } from "./merchandise-sample";
 import { EMPTY_MARKETING, type Marketing } from "./marketing";
 import { SAMPLE_AUDIENCE, SAMPLE_MARKETING, SAMPLE_PRESS, SAMPLE_SERVICE } from "./marketing-sample";
 import { EMPTY_PRESS, type Press } from "./press";
@@ -21,10 +25,11 @@ const stores = {
   commercial: saved<Commercial>("fon-commercial-v1", SAMPLE_COMMERCIAL, EMPTY_COMMERCIAL), consent: saved<Consent>("fon-consent-v1", SAMPLE_CONSENT, { contacts: [], wordings: [] }),
   marketing: saved<Marketing>("fon-marketing-v1", SAMPLE_MARKETING, EMPTY_MARKETING), audience: saved<Audience>("fon-audience-v1", SAMPLE_AUDIENCE, EMPTY_AUDIENCE),
   press: saved<Press>("fon-press-v1", SAMPLE_PRESS, EMPTY_PRESS), service: saved<Service>("fon-service-v1", SAMPLE_SERVICE, EMPTY_SERVICE),
+  finance: saved<Finance>("fon-finance-v1", SAMPLE_FINANCE, EMPTY_FINANCE), merchandise: saved<Merchandise>("fon-merchandise-v1", SAMPLE_MERCHANDISE, EMPTY_MERCHANDISE),
 };
 type Part = keyof Growth;
 const PARTS = Object.keys(stores) as Part[];
-const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE };
+const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: SAMPLE_FINANCE, merchandise: SAMPLE_MERCHANDISE };
 
 let last: Growth = SAMPLES;
 /** The same object until something in it changes. */
@@ -44,7 +49,7 @@ function viewOf(all: Growth): Growth {
 }
 /** What the screens show. Samples step aside in an event that has records of its own. */
 export function useGrowth(): Growth {
-  return viewOf(joined({ commercial: stores.commercial.use(), consent: stores.consent.use(), marketing: stores.marketing.use(), audience: stores.audience.use(), press: stores.press.use(), service: stores.service.use() }));
+  return viewOf(joined({ commercial: stores.commercial.use(), consent: stores.consent.use(), marketing: stores.marketing.use(), audience: stores.audience.use(), press: stores.press.use(), service: stores.service.use(), finance: stores.finance.use(), merchandise: stores.merchandise.use() }));
 }
 export const shownNow = () => viewOf(getGrowth());
 

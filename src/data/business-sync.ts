@@ -1,6 +1,6 @@
 "use client";
 
-/** Keeps cases, bookings, purchases, production, hiring, shifts, partners and marketing the same as in the database. */
+/** Keeps cases, bookings, purchases, production, hiring, shifts, partners, marketing, finance and merchandise the same as in the database. */
 import { getArtists, setArtists } from "./artists-store";
 import { onBusinessChange } from "./business-changes";
 import { getCases, setCases } from "./cases-store";
@@ -11,7 +11,8 @@ import { getPurchasing, setPurchasing } from "./purchases-store";
 import { createRecordSync, keepApart } from "./record-sync";
 import { getEpisodes } from "./setup-store";
 import { businessEntries, businessId, isSharedBusiness, toBusiness, toBusinessEntry, toBusinessInput, type Business, type BusinessEntry, type SavedBusiness } from "./shared-business";
-import { growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
+import { asProduct, growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
+import { isMoneyKind, MONEY_KINDS, type MoneyKind } from "./shared-money";
 import type { SiteKind } from "./shared-production";
 
 const now = (): Business => ({ cases: getCases(), artists: getArtists(), purchasing: getPurchasing(), production: getProduction(), hiring: getAllHiring(), growth: getGrowth() });
@@ -49,7 +50,33 @@ function siteName(e: SiteEntry): string {
 }
 const companyOf = (accountId: unknown) => getGrowth().commercial.accounts.find((a) => a.id === accountId)?.name ?? "a company";
 const placementName = (id: unknown) => getGrowth().marketing.placements.find((p) => p.id === id)?.title ?? "a post or an ad";
+function moneyName(kind: MoneyKind, r: GrowthRecord): string {
+  const { merchandise: m } = getGrowth(), place = (id: unknown) => m.places.find((p) => p.id === id)?.name ?? "a place";
+  switch (kind) {
+    case "expense": return `${r.party}, ${r.title},`;
+    case "payment": return `The ${(r.amount as number) < 0 ? "correction" : "payment"} for ${r.party}`;
+    case "coding": return "The budget lines of an entry";
+    case "rate": return `The rate of ${r.currency}`;
+    case "budget": return `Version ${r.n} of the budget`;
+    case "sales": case "till": return `The list from ${r.provider}`;
+    case "payout": return `Payout ${r.ref} from ${r.provider}`;
+    case "settlement": return `The settlement for ${r.party}`;
+    case "watch": return `The question about ${r.provider}`;
+    case "books": case "stockclose": return r.reopened ? "Opening the episode again" : `Closing report ${r.n}`;
+    case "ledgernote": return "A line of the history";
+    case "price": return `The price of ${m.products.find((p) => p.id === r.productId)?.name ?? "a product"}`;
+    case "match": return `The match of ${r.code}`;
+    case "transfer": return `Transfer ${r.code}`;
+    case "posting": return "A stock movement";
+    case "hold": return `What is kept for ${r.purpose}`;
+    case "stockcount": return `The count of ${place(r.placeId)}`;
+    case "cashcount": return `The cash count of ${place(r.placeId)}`;
+    case "level": return `The level at ${place(r.placeId)}`;
+    default: return String(r.name ?? "");
+  }
+}
 function growthName(kind: GrowthKind, r: GrowthRecord): string {
+  if (isMoneyKind(kind)) return moneyName(kind, r);
   const { press, consent, audience } = getGrowth(), who = (id: unknown) => consent.contacts.find((c) => c.id === id)?.email ?? "a visitor", party = (id: unknown) => getCases().find((c) => c.id === id)?.party ?? "a partner";
   switch (kind) {
     case "opportunity": return `${companyOf(r.accountId)}, ${r.title},`;
@@ -114,8 +141,17 @@ function together(id: string): string[] {
   const purchaseId = orders.find((o) => o.id === key)?.purchaseId;
   return purchaseId ? [businessId("purchase", purchaseId), ...orders.filter((o) => o.purchaseId === purchaseId && o.id !== key).map((o) => businessId("order", o.id))] : [];
 }
+/** A line of the history with what it is about, and goods with the sale, transfer or count that moved them. */
+function moneyWith(id: string): string[] {
+  const { finance, merchandise } = getGrowth(), at = id.indexOf(":"), kind = id.slice(0, at), key = id.slice(at + 1);
+  if (kind === "ledgernote") return finance.log.find((x) => x.id === key)?.of ?? [];
+  if (kind === "posting") { const source = merchandise.movements.find((m) => m.batch === key)?.source; return source ? [source, ...moneyWith(source)] : []; }
+  if (["till", "transfer", "stockcount"].includes(kind)) return [...new Set(merchandise.movements.flatMap((m) => (m.source === id && m.batch ? [businessId("posting", m.batch)] : [])))];
+  return finance.log.flatMap((x) => (x.id && x.of?.includes(id) ? [businessId("ledgernote", x.id)] : []));
+}
 /** What one step changed in several records: sets that changed places, control with its open incidents, an interview with its application. */
 function atOnce(id: string): string[] {
+  if (isMoneyKind(id.slice(0, id.indexOf(":")))) return moneyWith(id);
   const at = id.indexOf(":"), kind = id.slice(0, at), key = id.slice(at + 1), { incidents, handovers } = getProduction(), { slots } = getAllHiring();
   // A deal ends together with its case, and companies join or part together with their opportunities.
   if (kind === "opportunity" || kind === "join" || kind === "company") return together(id);
@@ -143,11 +179,17 @@ function parentOf(e: BusinessEntry): string | null {
   }
 }
 /** Everything that has to be there first. */
-const needs = (e: BusinessEntry) => (isGrowthKind(e.kind) ? growthNeeds(e.kind, e.record).map(([kind, id]) => businessId(kind, id)) : parentOf(e));
-const within = (id: string) => all().filter((e) => !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id).map((e) => e.id);
+function needs(e: BusinessEntry): string | string[] | null {
+  if (!isGrowthKind(e.kind)) return parentOf(e);
+  const s = getGrowth(), up = growthNeeds(e.kind, e.record).map((n) => { const [kind, id] = asProduct(s, n); return businessId(kind as GrowthKind, id); });
+  // Payments of one record follow each other, so that nobody pays it twice in the same moment.
+  const { key, nth } = e.record as GrowthRecord;
+  return [...new Set([...up, ...(e.kind === "payment" ? s.finance.payments.filter((p) => p.key === key && (p.nth ?? 0) < (nth as number)).map((p) => businessId("payment", p.id)) : [])])];
+}
+const within = (id: string) => all().filter((e) => (isMoneyKind(e.kind) ? needs(e)!.includes(id) : !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id)).map((e) => e.id);
 /** These mean something only when everybody has them: a released time, control, a decision, a pass, a promise to a person. */
 const ONLY_SHARED: string[] = ["release", "handover", "offline", "decision", "batch", "nomination", "application", "slot", "shift", "hours", "deadline",
-  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch"];
+  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch", ...MONEY_KINDS];
 function refusedNew(e: BusinessEntry): string {
   if (!ONLY_SHARED.includes(e.kind)) return "It stays in this browser only.";
   // What was added to a refused company or person goes with it.

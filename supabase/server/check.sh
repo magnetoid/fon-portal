@@ -33,7 +33,7 @@ database() {
   dc up -d auth < /dev/null
   # The sign-in service makes the auth tables first. Then our tables go in, as on a real project.
   for _ in $(seq 60); do dc exec -T db psql -U postgres -Atc "select to_regclass('auth.identities')" < /dev/null | grep -q identities && break; sleep 1; done
-  for file in ../migrations/*.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
+  for file in ../migrations/*.sql ../tests/test-only.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
   dc up -d rest gateway < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts access'
 }

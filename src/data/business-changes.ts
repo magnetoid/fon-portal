@@ -10,6 +10,7 @@ export const onBusinessChange = changes.on;
 export function tellChanges(kind: BusinessKind, before: object[], after: object[], idOf: (x: object) => string = (x) => (x as { id: string }).id) {
   if (before === after) return;
   const old = new Set(before);
-  after.filter((x) => !old.has(x)).forEach((x) => changes.tell(`${kind}:${idOf(x)}`));
+  // Many rows can be in one record. It is told once.
+  new Set(after.filter((x) => !old.has(x)).map(idOf)).forEach((id) => changes.tell(`${kind}:${id}`));
 }
 export const keepShared = <T extends { id: string }>(samples: T[], now: T[]) => (isSignedIn() ? [...samples, ...now.filter((x) => isSharedId(x.id))] : samples);

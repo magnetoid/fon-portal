@@ -9,6 +9,7 @@ import { changeFinance } from "@/data/finance-store";
 import { entryHref, openDisputes } from "@/data/obligations";
 import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
+import { ownerOr } from "@/data/me";
 import { When } from "../cases/parts";
 import { Area } from "../artists/parts";
 import { FileLink } from "../purchases/parts";
@@ -90,7 +91,7 @@ function SettlementPanel({ d, x, onEdit }: { d: FinanceData; x: Settlement; onEd
           {(r, set) => <><fieldset className="checks"><legend>What you checked</legend>{SETTLEMENT_CHECKS.map((c) => <label key={c} className="check"><input type="checkbox" checked={r.checks.includes(c)} onChange={(e) => set({ checks: e.target.checked ? [...r.checks, c] : r.checks.filter((y) => y !== c) })} /><span>{c}</span></label>)}</fieldset>{last ? <Area label={`Why it is different from version ${last.n}`} value={r.note} onChange={(note) => set({ note })} /> : null}</>}
         </FormModal>
       ) : doing === "dispute" ? (
-        <FormModal title={`Dispute with ${x.party}`} saveLabel="Record" initial={{ text: "", amount: null as number | null, link: "", ownerId: "finance-lead" }} onClose={close} onSave={(r) => changeFinance((s, act) => openDispute(s, x.id, r, act))}>
+        <FormModal title={`Dispute with ${x.party}`} saveLabel="Record" initial={{ text: "", amount: null as number | null, link: "", ownerId: ownerOr("finance-lead") }} onClose={close} onSave={(r) => changeFinance((s, act) => openDispute(s, x.id, r, act))}>
           {(r, set) => <><p>This part is not paid until the dispute is closed. The approved version stays as it is.</p><Area label="What is disputed" value={r.text} onChange={(t) => set({ text: t })} /><div className="record-fields two"><NumberField label={`Amount in ${x.currency}`} min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} /><SelectField label="Who settles it" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><TextField label="Link to the evidence" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /></div></>}
         </FormModal>
       ) : doing ? (

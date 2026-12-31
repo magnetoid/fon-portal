@@ -4,6 +4,7 @@ import { useState } from "react";
 import { partsFromTerms, saveExpense, type ExpenseInput, type ExpensePart } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { CURRENCIES, STREAMS, type StreamId } from "@/data/plan";
+import { ownerOr } from "@/data/me";
 import { Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
@@ -32,7 +33,7 @@ export function ExpenseForm({ title, id = null, initial, categories, onClose }: 
               {r.dir === "in" ? <SelectField label="Income of the plan" empty="None of these" value={r.stream ?? ""} options={STREAMS} onChange={(s) => set({ stream: (s || null) as StreamId | null })} /> : null}
               <NumberField label="Amount" min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} />
               <SelectField label="Currency" value={r.currency} options={CURRENCIES.map((c) => ({ id: c, label: c }))} onChange={(currency) => set({ currency })} />
-              <SelectField label="Owner" value={r.ownerId ?? "finance-lead"} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
+              <SelectField label="Owner" value={r.ownerId ?? ownerOr("finance-lead")} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
             </div>
             <div className="entry-row">
               <TextField label="Payment terms in the words of the contract" placeholder="50% now, 50% 7 days after" value={r.terms} onChange={(terms) => set({ terms })} />

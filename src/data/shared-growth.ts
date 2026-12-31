@@ -1,5 +1,5 @@
 /**
- * Sponsors, partners, consent, marketing, the audience, press and visitor service between the portal and its database:
+ * Sponsors, partners, consent, marketing, the audience, press, visitor service, finance and merchandise between the portal and its database:
  * which records are shared, what is sent, and what may change in it. What visitors do on the public website stays out.
  */
 import { MONEY } from "./artists";
@@ -13,10 +13,13 @@ import { isSharedId } from "./numbering";
 import { SAMPLE_SERVICE } from "./marketing-sample";
 import type { Coverage, Pitch, Press, Release, Voice } from "./press";
 import type { Conversation, Service } from "./service";
+import type { Finance } from "./finance";
+import type { Merchandise } from "./merchandise";
+import { isGrouped, isMoneyKind, madeSignedIn, MONEY_CHECKS, MONEY_LISTS, moneyId, moneyNeeds, moneyRules, packMoney, packRows, unpackMoney, unpackRows, type MoneyNeed } from "./shared-money";
 import { isRecord, isUuid } from "./shared-work";
 import type { Sheet } from "./worksheet";
 
-export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service };
+export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service; finance: Finance; merchandise: Merchandise };
 type Part = keyof Growth;
 /** Where each kind is kept, in the order in which they are saved. */
 const LISTS = {
@@ -28,6 +31,7 @@ const LISTS = {
   message: ["audience", "messages"], run: ["audience", "runs"], journey: ["audience", "journeys"],
   outlet: ["press", "outlets"], journalist: ["press", "journalists"], story: ["press", "releases"], pitch: ["press", "pitches"], coverage: ["press", "coverage"], voice: ["press", "voice"],
   conversation: ["service", "conversations"], example: ["service", "examples"], desk: ["service", "hours"],
+  ...MONEY_LISTS,
 } as const satisfies Record<string, readonly [Part, string]>;
 export type GrowthKind = keyof typeof LISTS;
 export const GROWTH_KINDS = Object.keys(LISTS) as GrowthKind[];
@@ -48,6 +52,7 @@ export function growthList(s: Growth, kind: GrowthKind): object[] {
 /** Records without a number of their own get their id from what makes them the only one. */
 export function growthId(kind: GrowthKind, record: object): string {
   const r = record as Any;
+  if (isMoneyKind(kind)) return moneyId(kind, r);
   if (kind === "report") return `r-${r.placementId}`;
   if (kind === "model") return `m-${r.scope}-${r.n}`;
   if (kind === "wording") return `w-${r.channel}-${r.n}`;
@@ -55,11 +60,13 @@ export function growthId(kind: GrowthKind, record: object): string {
   return String(r.id ?? `sample-${r.scope}-${r.order ?? r.at ?? ""}`);
 }
 const toWire = new WeakMap<object, GrowthRecord>(), fromWire = new WeakMap<object, object[]>();
-const reports = new WeakMap<object, { days: object[]; wire: GrowthRecord }>();
+/** By the first row: all rows of one record, and that record. */
+const groups = new WeakMap<object, { rows: object[]; wire: GrowthRecord }>();
 const pair = (wire: GrowthRecord, here: object[]) => { here.forEach((x) => toWire.set(x, wire)); fromWire.set(wire, here); return wire; };
 /** The same record always gives the same object, so a new object means a change. */
 export function wireOf(kind: GrowthKind, record: object): GrowthRecord {
   const r = record as Any, id = growthId(kind, record);
+  if (isMoneyKind(kind)) { const known = toWire.get(record), packed = known ?? (isGrouped(kind) ? packRows(kind, [r]) : packMoney(kind, r)); return known ?? (packed ? pair(packed, [record]) : (r as GrowthRecord)); }
   if (kind === "model") { const { id: rule, ...rest } = r; return toWire.get(record) ?? pair({ ...rest, id, rule }, [record]); }
   if (kind === "buyer") { const { removed: ended, ...rest } = r; return toWire.get(record) ?? pair({ ...rest, id, ended }, [record]); }
   // Only their own emails contain the key of a news page.
@@ -67,27 +74,30 @@ export function wireOf(kind: GrowthKind, record: object): GrowthRecord {
   return "id" in r ? (r as GrowthRecord) : toWire.get(record) ?? pair({ ...r, id }, [record]);
 }
 export function growthEntries(s: Growth, kind: GrowthKind): GrowthRecord[] {
-  if (kind !== "report") return growthList(s, kind).map((x) => wireOf(kind, x));
-  const byPlace = Map.groupBy(growthList(s, kind) as (AdDay & { hidden?: string })[], (x) => x.placementId);
-  return [...byPlace.values()].map((days) => {
-    const known = reports.get(days[0]);
-    if (known && known.days.length === days.length && known.days.every((x, i) => x === days[i])) return known.wire;
-    const [{ scope, placementId, hidden: gap }] = days;
-    const wire = pair({ id: growthId(kind, days[0]), scope, placementId, days: days.map((x) => without(x, "hidden")), ...(gap ? { hidden: gap } : {}) }, days);
-    reports.set(days[0], { days, wire });
+  if (kind !== "report" && !isGrouped(kind)) return growthList(s, kind).map((x) => wireOf(kind, x));
+  return [...Map.groupBy(growthList(s, kind), (x) => growthId(kind, x)).values()].map((rows) => {
+    const known = groups.get(rows[0]);
+    if (known && known.rows.length === rows.length && known.rows.every((x, i) => x === rows[i])) return known.wire;
+    const wire = pair(isMoneyKind(kind) ? packRows(kind, rows as Any[]) : packDays(rows as (AdDay & { hidden?: string })[]), rows);
+    groups.set(rows[0], { rows, wire });
     return wire;
   });
+}
+function packDays(days: (AdDay & { hidden?: string })[]): GrowthRecord {
+  const [{ scope, placementId, hidden: gap }] = days;
+  return { id: growthId("report", days[0]), scope, placementId, days: days.map((x) => without(x, "hidden")), ...(gap ? { hidden: gap } : {}) };
 }
 function fromEntry(kind: GrowthKind, wire: GrowthRecord): object[] {
   const known = fromWire.get(wire);
   if (known) return known;
   const { id, ...rest } = wire;
-  if (kind === "report") {
-    const days = (wire.days as object[]).map((x) => (wire.hidden ? { ...x, hidden: wire.hidden } : x));
-    if (days.length) reports.set(days[0], { days, wire });
-    pair(wire, days);
-    return days;
+  if (kind === "report" || (isMoneyKind(kind) && isGrouped(kind))) {
+    const rows = isMoneyKind(kind) ? unpackRows(kind, wire) : (wire.days as object[]).map((x) => (wire.hidden ? { ...x, hidden: wire.hidden } : x));
+    if (rows.length) groups.set(rows[0], { rows, wire });
+    pair(wire, rows);
+    return rows;
   }
+  if (isMoneyKind(kind)) { const row = unpackMoney(kind, wire), here = [row ?? wire]; if (row) pair(wire, here); return here; }
   if (kind === "model") { const { rule, ...model } = rest; const here = [{ ...model, id: rule }]; pair(wire, here); return here; }
   if (kind === "buyer") { const { ended, ...buyer } = rest; const here = [{ ...buyer, id, removed: ended }]; pair(wire, here); return here; }
   if (kind === "wording" || kind === "desk") { const here = [rest]; pair(wire, here); return here; }
@@ -117,9 +127,10 @@ const OWNER: Partial<Record<GrowthKind, [GrowthKind, string]>> = {
   report: ["placement", "placementId"], choice: ["placement", "placementId"], touch: ["placement", "placementId"], ruling: ["promoter", "promoterId"], run: ["message", "messageId"], journalist: ["outlet", "outletId"], pitch: ["journalist", "journalistId"],
 };
 export const ownerOf = (kind: GrowthKind, record: object): [GrowthKind, string] | null => { const up = OWNER[kind]; return up ? [up[0], String((record as Any)[up[1]])] : null; };
-type Need = [GrowthKind | "case", string];
+export type Need = [GrowthKind | "case" | MoneyNeed[0], string];
 /** Everything that has to be saved before this record. */
 export function growthNeeds(kind: GrowthKind, record: object): Need[] {
+  if (isMoneyKind(kind)) return moneyNeeds(kind, record as Any);
   const r = record as Any, up = ownerOf(kind, record), rows = (x: unknown) => (x ?? []) as Any[];
   const more = (): Need[] => {
     if (kind === "opportunity") { const o = record as Opportunity; return [...[...o.proposals.flatMap((p) => p.lines), ...(o.deal?.benefits ?? [])].map((l): Need => ["place", l.placementId]), ...(o.deal ? [["case", o.deal.caseId] as Need] : [])]; }
@@ -140,30 +151,34 @@ export function growthNeeds(kind: GrowthKind, record: object): Need[] {
   return [...(up ? [up as Need] : []), ...more()];
 }
 
-type Look = { find: (kind: GrowthKind, id: string) => object | undefined; own: Map<object, boolean> };
+type Look = { find: (kind: GrowthKind, id: string) => object | undefined; own: Map<object, boolean>; productOf: (variantId: string) => string | undefined };
 const looks = new WeakMap<Growth, Look>();
 function lookIn(s: Growth): Look {
   const known = looks.get(s);
   if (known) return known;
   const maps = new Map<GrowthKind, Map<string, object>>();
-  const look: Look = { own: new Map(), find: (kind, id) => { if (!maps.has(kind)) maps.set(kind, new Map(growthList(s, kind).map((x) => [growthId(kind, x), x]))); return maps.get(kind)!.get(id); } };
+  let items: Map<string, string> | undefined;
+  const productOf = (id: string) => (items ??= new Map(s.merchandise.products.flatMap((p) => p.variants.map((v) => [v.id, p.id] as const)))).get(id);
+  const look: Look = { own: new Map(), productOf, find: (kind, id) => { if (!maps.has(kind)) maps.set(kind, new Map(growthList(s, kind).map((x) => [growthId(kind, x), x]))); return maps.get(kind)!.get(id); } };
   looks.set(s, look);
   return look;
 }
 /** The sentences and the opening hours are one for everybody, so they are always shared. */
 const FOR_ALL: GrowthKind[] = ["wording", "desk"];
+/** An item is part of its product. */
+export const asProduct = (s: Growth, [kind, id]: Need): Need => (kind === "variant" ? ["product", lookIn(s).productOf(id) ?? ""] : [kind, id]);
 /** Made by somebody who was signed in, from nothing but records like that. What was built on samples stays with them. */
 export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolean {
   if (FOR_ALL.includes(kind)) return true;
   const { find, own } = lookIn(s), known = own.get(record), r = record as Any;
   if (known !== undefined) return known;
-  const made = kind === "sheet" ? !!r.id : kind === "model" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
+  const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
   const is = made && growthNeeds(kind, record).every(([k, id]) => {
     if (k === "wording") return true;
     if (!isSharedId(id)) return false;
-    const up = k === "case" ? undefined : find(k, id);
+    const [what, key] = asProduct(s, [k, id]), up = isGrowthKind(what) ? find(what, key) : undefined;
     // Somebody may see a message and not its campaign. Then the id is enough.
-    return !up || isOwnGrowth(s, k as GrowthKind, up);
+    return !up || isOwnGrowth(s, what as GrowthKind, up);
   });
   own.set(record, is);
   return is;
@@ -171,6 +186,7 @@ export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolea
 export function growthScope(s: Growth, kind: GrowthKind, record: object): string {
   const r = record as Any;
   if (typeof r.scope === "string") return r.scope || "company";
+  if (kind === "level") return String((lookIn(s).find("location", String(r.placeId)) as Any | undefined)?.scope ?? "");
   if (kind !== "touchpoint") return "company";
   return String((lookIn(s).find("stage", String(r.stageId)) as Any | undefined)?.scope ?? "");
 }
@@ -181,7 +197,7 @@ export function growthScope(s: Growth, kind: GrowthKind, record: object): string
 const MAY_GO: GrowthKind[] = ["company", "stage", "touchpoint", "page", "segment", "pause", "channel", "voice", "example"];
 const wasRemoved = (x: object) => "removed" in x && isRecord(x.removed);
 /** Samples of these belong to no event. One stays while something on the screen still leads to it. */
-const COMPANY_WIDE: GrowthKind[] = ["journalist", "outlet", "company", "contact", "voice", "example", "channel"];
+const COMPANY_WIDE: GrowthKind[] = ["journalist", "outlet", "company", "contact", "voice", "example", "channel", "product", "location"];
 const FOLLOWS: GrowthKind[] = ["profile", "merge", "bounce"];
 const NEEDS_OWNER: GrowthKind[] = ["opportunity", "placement", "message"];
 const byOrder = (a: object, b: object) => ((a as Any).order as number ?? 1e9) - ((b as Any).order as number ?? 1e9);
@@ -189,7 +205,9 @@ const byOrder = (a: object, b: object) => ((a as Any).order as number ?? 1e9) - 
 /** Leaves out what was removed and, for somebody signed in, the samples of an event that has records of its own. */
 export function shownGrowth(all: Growth, signedIn: boolean): Growth {
   const { find } = lookIn(all), kept = new Map<GrowthKind, object[]>();
-  const real = new Set<string>(), key = (kind: GrowthKind, x: object) => `${LISTS[kind][0]} ${growthScope(all, kind, x)}`;
+  const real = new Set<string>(),
+    // Finance counts what the stands sold, so their samples step aside together.
+    key = (kind: GrowthKind, x: object) => `${isMoneyKind(kind) ? "money" : LISTS[kind][0]} ${growthScope(all, kind, x)}`;
   const scoped = GROWTH_KINDS.filter((k) => ![...COMPANY_WIDE, ...FOLLOWS, ...FOR_ALL, "agreement", "join"].includes(k));
   if (signedIn) for (const kind of scoped) for (const x of growthList(all, kind)) if (isOwnGrowth(all, kind, x)) real.add(key(kind, x));
   const keep = (kind: GrowthKind, ok: (x: object) => boolean) => {
@@ -202,11 +220,12 @@ export function shownGrowth(all: Growth, signedIn: boolean): Growth {
     return !signedIn || kind === "agreement" || kind === "join" || !real.has(key(kind, x)) || isOwnGrowth(all, kind, x);
   });
   if (signedIn) {
-    const used = new Set<string>(), use = (kind: GrowthKind) => (kept.get(kind) ?? []).forEach((x) => growthNeeds(kind, x).forEach(([k, id]) => used.add(`${k} ${id}`)));
+    const used = new Set<string>(), use = (kind: GrowthKind) => (kept.get(kind) ?? []).forEach((x) => growthNeeds(kind, x).forEach((n) => { const [k, id] = asProduct(all, n); used.add(`${k} ${id}`); }));
     [...kept.keys()].forEach(use);
     for (const kind of COMPANY_WIDE) {
       const some = growthList(all, kind).some((x) => !wasRemoved(x) && isOwnGrowth(all, kind, x));
-      keep(kind, (x) => !some || isOwnGrowth(all, kind, x) || used.has(`${kind} ${growthId(kind, x)}`));
+      // A sample stand goes together with the sample sales of its event.
+      keep(kind, (x) => (!some && !(kind === "location" && real.has(key(kind, x)))) || isOwnGrowth(all, kind, x) || used.has(`${kind} ${growthId(kind, x)}`));
       use(kind);
     }
     const here = new Set(kept.get("contact")!.map((x) => growthId("contact", x)));
@@ -262,6 +281,7 @@ const review = oneOf(["", "asked", "approved", "changes"]);
 const label = text(200);
 
 export const GROWTH_CHECKS: Record<GrowthKind, Check> = {
+  ...MONEY_CHECKS,
   company: shape({ ...company, removed }),
   join: shape({ id, keep: id, other: shape(company), moved: list(id), names: list(text(), 200), filled: list(oneOf(["parent", "domain", "contact", "email"]), 4), why: LONG, ...act, undone: orNull(shape({ why: LONG, ...act })) }),
   place: shape({ id, scope, name, site: text(), total: whole }),
@@ -360,7 +380,8 @@ export function whyGrowthNotSaved(kind: GrowthKind, before: unknown, after: unkn
   const made = () => { const a = before as Act | null, b = after as Act; need(!a || (a.by === b.by && a.at === b.at), FIXED); if (!a) mine(b); };
   mine((after as { removed?: Act }).removed);
 
-  if (kind === "join" || kind === "merge") { const x = after as Join; only("undone"); made(); stamp((before as Join | null)?.undone, x.undone); }
+  if (isMoneyKind(kind)) moneyRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
+  else if (kind === "join" || kind === "merge") { const x = after as Join; only("undone"); made(); stamp((before as Join | null)?.undone, x.undone); }
   else if (kind === "bounce") { const x = after as { lifted: By }; only("lifted"); made(); stamp((before as typeof x | null)?.lifted, x.lifted); }
   else if (["import", "choice", "model", "count"].includes(kind)) { only(); made(); }
   else if (kind === "wording") only();

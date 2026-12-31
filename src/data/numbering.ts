@@ -16,5 +16,14 @@ export function nextId(letter: string, list: { id: string }[]): string {
   if (isSignedIn()) for (;;) { const id = random(letter); if (!list.some((x) => x.id === id)) return id; }
   return letter + (Math.max(0, ...list.map((x) => Number(x.id.slice(1))).filter(Number.isInteger)) + 1);
 }
+/** An id for what has none in the samples, so that it can be shared. */
+export const tag = (letter: string, list: { id?: string }[]): { id?: string } => (isSignedIn() ? { id: nextId(letter, list.map((x) => ({ id: x.id ?? "" }))) } : {});
+/** Rows that arrive together travel together, at most this many in one record. */
+export const BATCH = 500;
+export function batched<T extends { batch?: string }>(letter: string, rows: T[], here: { batch?: string }[]): T[] {
+  if (!isSignedIn()) return rows;
+  const taken = [...new Set(here.map((x) => x.batch ?? ""))].map((id) => ({ id })), ids: string[] = [];
+  return rows.map((x, i) => { if (i % BATCH === 0) ids.push(nextId(letter, taken)); return { ...x, batch: ids.at(-1) }; });
+}
 /** What people say and write: C-007, or C-K7M2QA. */
 export const codeOf = (letter: string, id: string) => `${letter}-${id.slice(1).toUpperCase().padStart(3, "0")}`;

@@ -7,6 +7,7 @@ import { addPayout, assignBalance, earned, importSales, owedBy, providers, readS
 import { changeFinance } from "@/data/finance-store";
 import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
+import { ownerOr } from "@/data/me";
 import { Area } from "../artists/parts";
 import { dateText } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
@@ -52,7 +53,7 @@ export function SalesScreen() {
         </section>
       </div>
       {asking ? (
-        <FormModal title={`Difference at ${asking.provider}`} initial={{ ownerId: watchOf(d.f, d.scope, asking)?.ownerId ?? "finance-lead", note: "" }} onClose={() => setAsking(null)} onSave={(r) => changeFinance((s, act) => assignBalance(s, d.scope, asking.provider, asking.currency, r.ownerId, r.note, act))}>
+        <FormModal title={`Difference at ${asking.provider}`} initial={{ ownerId: watchOf(d.f, d.scope, asking)?.ownerId ?? ownerOr("finance-lead"), note: "" }} onClose={() => setAsking(null)} onSave={(r) => changeFinance((s, act) => assignBalance(s, d.scope, asking.provider, asking.currency, r.ownerId, r.note, act))}>
           {(r, set) => <><p>It stays on their list until payouts and sales match.</p><SelectField label="Who finds out why" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><Area label="What is known so far" value={r.note} onChange={(note) => set({ note })} /></>}
         </FormModal>
       ) : null}

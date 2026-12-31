@@ -9,10 +9,17 @@ import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
 import { SAMPLE_CONSENT, signUp, withdraw, type Consent } from "@/data/consent";
 import { decide, emptyCampaign, emptyPlacement, EMPTY_MARKETING, saveCampaign, savePlacement, type Marketing } from "@/data/marketing";
 import { addPitch, EMPTY_PRESS, saveJournalist, saveOutlet, type Press } from "@/data/press";
-import { isBusinessInput } from "@/data/shared-business";
-import { wireOf, type GrowthKind } from "@/data/shared-growth";
+import { isBusinessInput, whyNotSaved } from "@/data/shared-business";
+import { growthEntries, toGrowth, wireOf, type Growth, type GrowthKind } from "@/data/shared-growth";
 import { emptySheet, freezeAnnex, annexRows, addRows, saveParty, setRole, sheetOf } from "@/data/worksheet";
 import { answerOffer, apply, makeOffer, moveTo, newVacancy, saveVacancy, type Hiring } from "@/data/hiring";
+import { acceptBudget, addPaymentLink, addPayout, approveExpense, approveSettlement, assignBalance, calculate, closeEpisode, correctPayment, emptyExpense, EMPTY_FINANCE, importSales, linkTo, openDispute, openPoints, recordPayment, reopenEpisode, SALE_COLUMNS, saveExpense, saveSettlement, setRate, SETTLEMENT_CHECKS, TYPE_COLUMN, type Finance, type Sale } from "@/data/finance";
+import { addHold, approveFix, balance, changeCondition, closeMerchandise, closeShift, emptyProduct, EMPTY_MERCHANDISE, explainShift, financeSales, importTill, openPoints as stockPoints, planTransfer, proposeFix, receiveGoods, receiveTransfer, reopenMerchandise, returnByHand, reverseMovement, reviewShift, saveCount, saveMatch, savePlace as saveStand, saveProduct, sellByHand, sendTransfer, setLevels, setPrice, settleMissing, shiftResult, startCount, TILL_COLUMNS, type Merchandise, type Shift } from "@/data/merchandise";
+import { obligations, paidOn, type Sources } from "@/data/obligations";
+import { newCost } from "@/data/plan";
+import { EMPTY_SERVICE } from "@/data/service";
+import { SAMPLE_EPISODES } from "@/data/setup";
+import { MONEY_KINDS, type MoneyKind } from "@/data/shared-money";
 import { signInAs } from "@/data/me";
 import { nextId } from "@/data/numbering";
 import type { Person } from "@/data/people";
@@ -1292,5 +1299,282 @@ describe("partners, sponsors and marketing", () => {
     expect((await save("kim", put("desk", { from: 9, to: 17, contact: "" }))).status).toBe(200);
     expect(addSalesNote(c, c.opportunities[0].id, "Hi", act("kim"))).toBeTruthy();
     await forget();
+  });
+});
+
+describe("finance and merchandise", () => {
+  // Ros runs the wharf. Sol sells there with single rights. Tom keeps the books and works in no other section. Uma counts tickets.
+  const NOW = Date.now(), TODAY = new Date().toISOString().slice(0, 10), YESTERDAY = new Date(NOW - 86_400_000).toISOString().slice(0, 10), LATER = "2099-01-01", FIN = "Budgets, cash & settlements", SHOP = "Catalog, stock & orders";
+  let tick = 0;
+  const at = () => new Date(NOW - 3_600_000 + tick++ * 1000).toISOString(), act = (who: string): Act => ({ by: id[who], at: at() });
+  const ok = <T,>(x: T | string): T => { if (typeof x === "string") throw new Error(x); return x; };
+  const save = (who: string, entries: object[]) => rest("rpc/save_business", key[who], "POST", { entries });
+  type Saved = { id: string; kind: string; version: number; record: Record<string, unknown> };
+  const see = async (who: string) => new Map((await must("rpc/my_business", key[who], "POST") as Saved[]).map((x) => [x.id, x]));
+  const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
+  const allow = (who: string, fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "wharf", person_id: id[who], preset_id: null, function_name: fn, right, allowed: true })));
+  const forget = (who: string) => must(`grants?person_id=eq.${id[who]}`, SERVICE, "DELETE");
+  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE };
+  // What everybody has, and its versions.
+  let g: Growth = EMPTY;
+  const versions = new Map<string, number>(), used = new Set<string>();
+  /** What the portal sends for one step. Everything in it also has to pass the portal's own checks. */
+  function sent(who: string, next: Growth, from = g) {
+    return MONEY_KINDS.flatMap((kind) => { const old = new Map(growthEntries(from, kind).map((x) => [x.id, x])); return growthEntries(next, kind).filter((x) => old.get(x.id) !== x).map((record) => {
+      used.add(kind);
+      const e = JSON.parse(JSON.stringify({ kind, version: versions.get(`${kind}:${record.id}`) ?? 0, record })) as { kind: MoneyKind; version: number; record: { id: string } };
+      expect(isBusinessInput(e), JSON.stringify(e)).toBe(true);
+      expect(whyNotSaved(kind, old.get(record.id) ?? null, e.record, id[who]), kind).toBe("");
+      return e;
+    }); });
+  }
+  const fin = (who: string, change: (f: Finance, a: Act) => Finance | string): Growth => { const a = act(who), all = { ...g.finance, sales: [...g.finance.sales, ...financeSales(g.merchandise)] }, next = ok(change(all, a)); return { ...g, finance: { ...next, sales: next.sales.filter((x) => x.stream !== "merchandise") } }; };
+  const shop = (who: string, change: (m: Merchandise, a: Act) => Merchandise | string): Growth => ({ ...g, merchandise: ok(change(g.merchandise, act(who))) });
+  async function done(who: string, next: Growth) {
+    const r = await save(who, sent(who, next));
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    for (const [k, v] of Object.entries(r.data as Record<string, number>)) versions.set(k, v);
+    g = next;
+  }
+  const no = async (who: string, next: Growth) => { const r = await save(who, sent(who, next)); return [r.status, (r.data as { message?: string }).message]; };
+  /** Two people press at the same time, and both saw the same. */
+  const race = async (a: [string, Growth], b: [string, Growth]) => { const x = await Promise.all([a, b].map(([who, next]) => save(who, sent(who, next)))); return x.map((r) => r.status).sort(); };
+  const reload = async () => { const all = [...(await see("ros")).values()]; g = toGrowth(EMPTY, (kind) => all.filter((x) => x.kind === kind).map((x) => x.record as never)); versions.clear(); all.forEach((x) => versions.set(x.id, x.version)); };
+  const episode = { ...SAMPLE_EPISODES[0], id: "wharf", name: "Wharf", date: YESTERDAY, status: "active" as const, illustrative: false };
+  const src = (): Sources => ({ purchasing: { vendors: [], purchases: [], orders: [] }, artists: { bookings: [], approvals: [], outputs: [], cues: [] } as unknown as Sources["artists"], hiring: { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] }, production: EMPTY_PRODUCTION, commercial: g.commercial, cases: [], episodes: [episode], marketing: g.marketing });
+  const debt = (what: string) => obligations(g.finance, src(), "wharf", TODAY).find((o) => o.key.includes(what))!;
+  const cost = (party: string, amount: number, more: object = {}) => ({ ...emptyExpense("wharf"), party, title: "Hire", amount, parts: [{ label: "All", amount, day: null, date: null }], ...more });
+  const pay = (key_: string, amount: number, ref: string) => (f: Finance, a: Act) => recordPayment(f, debt(key_), { amount, date: TODAY, ref, failed: "" }, TODAY, a);
+  const m = () => g.merchandise, place = (name: string) => m().places.find((p) => p.name === name)!.id, tee = () => m().products[0].variants[0].id, bag = () => m().products[0].variants[1].id;
+
+  beforeAll(async () => {
+    await must("scopes", SERVICE, "POST", [{ id: "wharf", name: "Wharf" }, { id: "jetty", name: "Jetty" }]);
+    for (const [name, scope, preset_id] of [["ros", "wharf", "full"], ["sol", "wharf", "local-hero"], ["tom", "wharf", "local-hero"], ["uma", "wharf", "local-hero"], ["vic", "jetty", "full"]]) { id[name] = await addPerson(name); await must("memberships", SERVICE, "POST", [{ person_id: id[name], scope_id: scope, preset_id }]); await account(`${name}@fon.test`); key[name] = await signIn(`${name}@fon.test`); }
+    await allow("sol", SHOP, "read", "edit");
+    await allow("tom", FIN, "read", "edit", "finance");
+    await allow("uma", "Ticket sales", "read");
+    signInAs({ id: id.ros, name: "Ros", title: "", isAdmin: false, events: [], colleagues: [] });
+  });
+
+  it("moves goods once, and nobody promises or takes the same ones twice", async () => {
+    await done("ros", shop("ros", (s) => saveProduct(s, { ...emptyProduct(), name: "Tee", status: "active", cost: 6, variants: [{ id: "", sku: "TEE-M", size: "M", colour: "", barcode: "111" }, { id: "", sku: "BAG", size: "", colour: "", barcode: "" }] })));
+    await done("ros", shop("ros", (s) => saveStand(s, { id: "", name: "Store", kind: "warehouse", scope: "company", ownerId: id.ros })));
+    await done("ros", shop("ros", (s) => saveStand(s, { id: "", name: "Stand", kind: "stand", scope: "wharf", ownerId: id.sol })));
+    await done("sol", shop("sol", (s, a) => setPrice(s, { scope: "wharf", productId: s.products[0].id, price: 25, currency: "EUR", taxRate: 23 }, a)));
+    const other = { ...EMPTY_MERCHANDISE, products: [] };
+    expect(await no("sol", { ...g, merchandise: { ...m(), products: [...m().products, ok(saveProduct(other, { ...emptyProduct(), name: "Copy", variants: [{ id: "", sku: "tee-m", size: "", colour: "", barcode: "" }] })).products[0]] } })).toEqual([422, "The code or barcode of tee-m is already used."]);
+    // The same delivery note from two people.
+    const goods = (who: string) => shop(who, (s, a) => receiveGoods(s, "wharf", place("Store"), [{ variantId: tee(), quantity: 40 }], "DN-1", a));
+    expect(await race(["ros", goods("ros")], ["sol", goods("sol")])).toEqual([200, 422]);
+    await reload();
+    expect(balance(m(), place("Store"), tee())).toBe(40);
+    // 30 and 30 do not fit in 40.
+    const plan = (who: string, quantity: number) => shop(who, (s, a) => planTransfer(s, { from: place("Store"), to: place("Stand"), ownerId: id.sol, note: "", lines: [{ variantId: tee(), quantity }] }, "wharf", TODAY, a));
+    expect(await race(["ros", plan("ros", 30)], ["sol", plan("sol", 30)])).toEqual([200, 422]);
+    await reload();
+    const t = m().transfers[0].id, planned = g;
+    // The transfer and its goods come together, or not at all.
+    const moved = shop("sol", (s, a) => sendTransfer(s, t, a)), half = sent("sol", moved);
+    expect(half.map((e) => e.kind)).toEqual(["transfer", "posting"]);
+    for (const e of half) expect((await save("sol", [e])).status, e.kind).toBe(424);
+    await done("sol", moved);
+    await done("sol", shop("sol", (s, a) => receiveTransfer(s, t, { note: "DN-2", lines: [{ variantId: tee(), good: 28, damaged: 1 }] }, a)));
+    // Somebody who still sees the plan cannot send it again.
+    const late = planned.merchandise; expect(late.transfers[0].state).toBe("planned");
+    expect((await save("ros", sent("ros", { ...planned, merchandise: ok(sendTransfer(late, t, act("ros"))) }, planned).map((e) => ({ ...e, version: e.kind === "transfer" ? 1 : 0 })))).status).toBe(409);
+    expect(await no("sol", shop("sol", (s, a) => settleMissing(s, t, tee(), "lost", 1, "Not found", a)))).toEqual([403, "Your role cannot change this here."]);
+    await done("ros", shop("ros", (s, a) => settleMissing(s, t, tee(), "lost", 1, "Not found", a)));
+    expect([balance(m(), place("Store"), tee()), balance(m(), place("Stand"), tee()), balance(m(), place("Stand"), tee(), "damaged")]).toEqual([10, 28, 1]);
+    // Damage is for everybody who works here. Writing off is not.
+    expect((await no("sol", shop("sol", (s, a) => changeCondition(s, "wharf", "write-off", place("Stand"), tee(), 1, "Torn", a))))[0]).toBe(403);
+    await done("ros", shop("ros", (s, a) => changeCondition(s, "wharf", "write-off", place("Stand"), tee(), 1, "Torn", a)));
+    const wrong = m().movements.at(-1)!.id;
+    const undo = (who: string) => shop(who, (s, a) => reverseMovement(s, wrong, "Wrong one", a));
+    expect(await race(["ros", undo("ros")], ["sol", undo("sol")])).toEqual([200, 422]);
+    await reload();
+    await done("sol", shop("sol", (s) => addHold(s, { scope: "wharf", placeId: place("Store"), variantId: tee(), quantity: 6, purpose: "Crew", until: LATER }, TODAY)));
+    const more = (who: string) => shop(who, (s) => addHold(s, { scope: "wharf", placeId: place("Store"), variantId: tee(), quantity: 3, purpose: "Press", until: LATER }, TODAY));
+    expect(await race(["ros", more("ros")], ["sol", more("sol")])).toEqual([200, 422]);
+    await reload();
+    await done("sol", shop("sol", (s) => setLevels(s, place("Stand"), { [tee()]: 30 })));
+    // A jetty person sees what is in the shared store, and cannot change what the wharf does there.
+    const pier = await see("vic");
+    expect([...pier.values()].filter((x) => x.kind === "posting").length).toBeGreaterThan(0);
+    expect((await save("vic", [{ kind: "hold", version: 1, record: { ...m().holds[0], released: true } }])).status).toBe(403);
+  });
+
+  it("takes every till line once, with its goods, and hides the money from people without that right", async () => {
+    await done("sol", shop("sol", (s, a) => sellByHand(s, "wharf", { variantId: tee(), placeId: place("Stand"), quantity: 8, discount: 0, method: "Cash" }, a)));
+    const sale = m().till[0];
+    const seen = [...(await see("sol")).values()], till = seen.find((x) => x.kind === "till")!.record, product = seen.find((x) => x.kind === "product")!.record;
+    expect([till.hidden, (till.lines as { price: number }[])[0].price, product.cost, product.hidden]).toEqual(["money", 0, null, "money"]);
+    // Two people give back all eight.
+    const back = (who: string, quantity: number) => shop(who, (s, a) => returnByHand(s, sale, { quantity, refund: quantity * 25, reason: "Size", condition: "good", placeId: place("Stand") }, a));
+    expect(await race(["ros", back("ros", 8)], ["ros", back("ros", 7)])).toEqual([200, 422]);
+    await reload();
+    const csv = `${TILL_COLUMNS.join(",")}\nsale,1,1,,TEE-M,TILL-1,${new Date(NOW - 7_200_000).toISOString()},2,25,0,9,1,Card,EUR,,\nsale,2,1,,ODD,TILL-1,${new Date(NOW - 7_200_000).toISOString()},1,10,0,1,0,Card,EUR,,`;
+    const list = (who: string) => shop(who, (s, a) => importTill(s, "wharf", "Stand till", csv, a));
+    expect(await race(["ros", list("ros")], ["sol", list("sol")])).toEqual([200, 422]);
+    await reload();
+    // Sol sees no amounts, and can still say what the items are. The amounts stay as they were.
+    const his = { ...g, merchandise: { ...m(), till: m().till.map((x) => ({ ...x, price: 0, discount: 0, tax: 0, fee: 0, hidden: "money" })) } };
+    const match = (who: string, from: Growth, kind: "item" | "place", code: string, target: string): Growth => ({ ...from, merchandise: ok(saveMatch(from.merchandise, { provider: "Stand till", kind, code, id: target, scope: "wharf" }, act(who))) });
+    const one = match("sol", his, "place", "TILL-1", place("Stand")), r = await save("sol", sent("sol", one, his));
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    await reload();
+    const line = m().till.find((x) => x.order === "1")!;
+    expect([line.price, line.placeId, m().movements.filter((x) => x.source === `till:${line.batch}`).length]).toEqual([25, place("Stand"), 1]);
+    await done("ros", match("ros", g, "item", "ODD", bag()));
+    expect(balance(m(), place("Stand"), bag())).toBe(-1);
+    // A till line without its goods is not saved, and what was sold does not change.
+    const x = sent("ros", shop("ros", (s, a) => sellByHand(s, "wharf", { variantId: tee(), placeId: place("Stand"), quantity: 1, discount: 0, method: "Card" }, a)));
+    expect((await save("ros", x.filter((e) => e.kind === "till"))).status).toBe(424);
+    const record = [...(await see("ros")).values()].find((e) => e.kind === "till")!;
+    expect((await save("ros", [{ ...record, id: undefined, record: { ...record.record, lines: (record.record.lines as object[]).map((l) => ({ ...l, price: 1 })) } }])).status).toBe(422);
+  });
+
+  it("corrects stock and money only after a second look", async () => {
+    await done("sol", shop("sol", (s, a) => startCount(s, "wharf", place("Stand"), a)));
+    const c = m().counts[0].id, expected = balance(m(), place("Stand"), tee());
+    await done("sol", shop("sol", (s) => saveCount(s, c, [{ variantId: tee(), counted: expected - 2 }, { variantId: bag(), counted: 0 }], "")));
+    for (const v of [tee(), bag()]) await done("sol", shop("sol", (s, a) => proposeFix(s, c, v, "Missing or stolen", id.sol, a)));
+    expect((await no("sol", shop("sol", (s, a) => approveFix(s, c, tee(), a))))[0]).toBe(403);
+    for (const v of [tee(), bag()]) await done("ros", shop("ros", (s, a) => approveFix(s, c, v, a)));
+    expect([balance(m(), place("Stand"), tee()), balance(m(), place("Stand"), bag())]).toEqual([expected - 2, 0]);
+    // The till took 50 by card for the two shirts and 10 for the bag. One euro is missing.
+    await done("ros", shop("ros", (s, a) => closeShift(s, "wharf", { placeId: place("Stand"), currency: "EUR", float: 100, cash: 100 + 0, card: 59, note: "" }, a)));
+    const shift = () => m().shifts![0], result = shiftResult(m(), shift());
+    const cash = async (who: string) => [...(await see(who)).values()].find((x) => x.kind === "cashcount")!;
+    expect([result.card, (await cash("sol")).record.hidden, (await cash("sol")).record.card]).toEqual([-1, "money off", 0]);
+    const his = { ...g, merchandise: { ...m(), shifts: [(await cash("sol")).record as unknown as Shift] } };
+    const said = { ...his, merchandise: ok(explainShift(his.merchandise, shift().id, "Not known", id.sol, act("sol"))) };
+    expect((await save("sol", sent("sol", said, his))).status).toBe(200);
+    await reload();
+    expect([shift().card, shift().answer?.reason]).toEqual([59, "Not known"]);
+    const wrong = shop("ros", (s, a) => ({ ...s, shifts: [{ ...shift(), review: { cash: 0, card: -5, ...a } }] }));
+    expect(await no("ros", wrong)).toEqual([422, "The difference changed in the meantime. Look at it again."]);
+    await done("ros", shop("ros", (s, a) => reviewShift(s, shift().id, shiftResult(s, shift()), a)));
+    expect((await cash("sol")).record.hidden).toBe("money");
+  });
+
+  it("enters an invoice and a payment once, and pays only what was approved", async () => {
+    expect((await no("sol", fin("sol", (f, a) => saveExpense(f, null, cost("Rent Lda", 100), a))))[0]).toBe(403);
+    const bill = (who: string, ref = "INV-1") => fin(who, (f, a) => saveExpense(f, null, cost("Rent Lda", 100, { invoiced: true, ref }), a));
+    expect(await race(["ros", bill("ros")], ["tom", bill("tom")])).toEqual([200, 422]);
+    await reload();
+    const e = g.finance.expenses[0].id;
+    // The history and what it is about come together.
+    expect((await save("tom", sent("tom", bill("tom", "INV-2")).filter((x) => x.kind === "ledgernote").map((x) => ({ ...x, record: { ...x.record, of: ["expense:eabcdef"] } })))).status).toBe(424);
+    expect((await no("tom", fin("tom", (f, a) => approveExpense(f, e, 100, a))))[0]).toBe(403);
+    await done("ros", fin("ros", (f, a) => approveExpense(f, e, 100, a)));
+    const old = g.finance.expenses[0];
+    expect((await save("ros", [{ kind: "expense", version: versions.get(`expense:${e}`), record: { ...old, amount: 900, parts: [{ ...old.parts[0], amount: 900 }] } }])).status).toBe(422);
+    // Two people pay the same invoice with their own references.
+    expect(await race(["ros", fin("ros", pay(e, 60, "BANK-1"))], ["tom", fin("tom", pay(e, 60, "BANK-2"))])).toEqual([200, 422]);
+    await reload();
+    const first = g.finance.payments[0], extra = sent("tom", fin("tom", pay(e, 40, "BANK-3")));
+    expect((await save("tom", extra.map((x) => (x.kind === "payment" ? { ...x, record: { ...x.record, amount: 90 } } : x)))).data).toMatchObject({ message: "Only 40 EUR is still open here." });
+    await done("tom", fin("tom", pay(e, 40, "BANK-3")));
+    await done("tom", fin("tom", (f, a) => correctPayment(f, first.id, 10, TODAY, "Came back", TODAY, a)));
+    await done("tom", fin("tom", (f, a) => addPaymentLink(f, first.id, "https://bank.test/1", a)));
+    expect(paidOn(g.finance, `expense:${e}`)).toBe(90);
+    expect((await save("ros", [{ kind: "payment", version: 2, record: { ...g.finance.payments.find((p) => p.id === first.id)!, amount: 1 } }])).status).toBe(422);
+    const costs = { ...episode.plan, costs: [{ ...newCost("k1"), name: "Venue", amount: 100 }] };
+    await done("tom", fin("tom", (f, a) => linkTo(f, debt(e), { lines: [{ lineId: "k1", amount: 100 }], due: null }, costs, a)));
+    await done("tom", fin("tom", (f, a) => setRate(f, "wharf", "GBP", 1.15, a)));
+    expect((await no("tom", fin("tom", (f, a) => acceptBudget(f, "wharf", costs, null, 0, "", a))))[0]).toBe(403);
+    await done("ros", fin("ros", (f, a) => acceptBudget(f, "wharf", costs, null, 0, "", a)));
+  });
+
+  it("counts every ticket sale and payout once, and shows marketing no amounts", async () => {
+    const head = [...SALE_COLUMNS, TYPE_COLUMN].join(","), rows = `${head}\nsale,T-1,,tickets,${TODAY},2,60,0,10,2,EUR,EARLY\nsale,T-2,,tickets,${TODAY},1,30,0,5,1,EUR,`;
+    const list = (who: string, text = rows) => fin(who, (f, a) => importSales(f, "wharf", "Tickets", text, a));
+    expect(await race(["ros", list("ros")], ["tom", list("tom")])).toEqual([200, 422]);
+    await reload();
+    const refund = (who: string, ref: string) => list(who, `${head}\nrefund,${ref},T-1,tickets,${TODAY},1,40,0,5,0,EUR,`);
+    expect(await race(["ros", refund("ros", "R-1")], ["tom", refund("tom", "R-2")])).toEqual([200, 422]);
+    await reload();
+    await done("tom", list("tom", rows.replace("1,EUR,\n", "1,EUR,STD\n").replace(/EUR,$/, "EUR,STD")));
+    expect(g.finance.sales.map((x) => x.types?.[0].type)).toEqual(["EARLY", "STD", undefined]);
+    const hers = [...(await see("uma")).values()].filter((x) => x.kind !== "channel");
+    expect([...new Set(hers.map((x) => x.kind))]).toEqual(["sales"]);
+    expect(hers.map((x) => [x.record.hidden, (x.record.rows as Sale[])[0].gross, (x.record.rows as Sale[])[0].quantity])).toEqual([["money", 0, 2], ["money", 0, 1]]);
+    const money = (who: string) => fin(who, (f, a) => addPayout(f, "wharf", { provider: "Tickets", ref: "PO-1", date: TODAY, amount: 40, currency: "EUR" }, TODAY, a));
+    expect(await race(["ros", money("ros")], ["tom", money("tom")])).toEqual([200, 422]);
+    await reload();
+    await done("tom", fin("tom", (f, a) => assignBalance(f, "wharf", "Tickets", "EUR", id.tom, "", a)));
+    // The share of a partner follows the signed agreement and the sales that are there.
+    const partner = ok(openCase([], { typeId: "partner", scope: "wharf", party: "Radio Mar", contact: "", ownerId: id.ros }, act("ros"))), c = ok(saveScope(EMPTY_COMMERCIAL, partner.id, 0, { name: "Radio Mar", from: TODAY, share: 10, duties: ["Fencing"], extra: "", decides: "" }, act("ros")));
+    expect((await save("ros", [{ kind: "case", version: 0, record: partner }, { kind: "agreement", version: 0, record: c.agreements[0] }])).status).toBe(200);
+    const terms = { caseId: partner.id, party: "Radio Mar", currency: "EUR", streams: ["tickets" as const], feesOff: true, deductions: [], share: 10 };
+    expect((await save("tom", sent("tom", fin("tom", (f, a) => saveSettlement(f, c, "wharf", null, terms, a))).map((x) => (x.kind === "settlement" ? { ...x, record: { ...x.record, share: 50 } } : x)))).status).toBe(422);
+    await done("tom", fin("tom", (f, a) => saveSettlement(f, c, "wharf", null, terms, a)));
+    const s = g.finance.settlements[0].id, review = { checks: SETTLEMENT_CHECKS, note: "" }, approve = (who: string) => fin(who, (f, a) => approveSettlement(f, c, s, calculate(f, f.settlements[0]).due, a, review));
+    expect((await no("tom", approve("tom")))[0]).toBe(403);
+    // A sale that arrives while somebody reads the figures.
+    const early = sent("ros", approve("ros"));
+    await done("tom", list("tom", `${head}\nsale,T-3,,tickets,${TODAY},1,30,0,5,1,EUR,`));
+    expect((await save("ros", early)).data).toMatchObject({ message: "The sales changed in the meantime. Read the figures again." });
+    await done("ros", approve("ros"));
+    await done("tom", fin("tom", (f, a) => openDispute(f, s, { text: "Fees", amount: 1, link: "", ownerId: id.tom }, a)));
+    const due = g.finance.settlements[0].versions[0].due;
+    expect((await save("tom", sent("tom", fin("tom", pay(s, due - 1, "BANK-9"))).map((x) => (x.kind === "payment" ? { ...x, record: { ...x.record, amount: due } } : x)))).status).toBe(422);
+    await done("tom", fin("tom", pay(s, due - 1, "BANK-9")));
+  });
+
+  it("gives the ledger every agreed amount, without what else is in those records", async () => {
+    const v = ok(saveVendor({ vendors: [], purchases: [], orders: [] }, { ...emptyVendor(), name: "Print Co", contact: "Ada", email: "ada@print.test" })).vendors[0];
+    const booking = ok(startBooking({ bookings: [], approvals: [], outputs: [], cues: [] } as unknown as Artists, { artist: "Nova", agency: "", scope: "wharf", contact: "Agent", email: "agent@nova.test", ownerId: id.ros, slot: { start: "", end: "", zone: "Europe/Lisbon", stage: "" } }, act("ros"))).bookings[0];
+    expect((await save("ros", [{ kind: "vendor", version: 0, record: v }, { kind: "booking", version: 0, record: booking }])).status).toBe(200);
+    const his = await see("tom"), text = JSON.stringify([...his.values()].filter((x) => ["vendor", "booking", "case", "agreement"].includes(x.kind)));
+    expect([his.get(`vendor:${v.id}`)?.record.name, his.get(`booking:${booking.id}`)?.record.artist, his.get(`vendor:${v.id}`)?.record.hidden]).toEqual(["Print Co", "Nova", "ledger"]);
+    expect(text).not.toMatch(/nova\.test|print\.test|Agent|Ada/);
+    // Reading for the ledger is not a right to change.
+    expect((await save("tom", [{ kind: "booking", version: 1, record: { ...booking, artist: "Other" } }])).status).toBe(403);
+    expect([(await kinds("uma")).filter((x) => MONEY_KINDS.includes(x as MoneyKind)), (await see("sol")).has(`booking:${booking.id}`), (await kinds("vic")).filter((x) => ["expense", "payment", "sales", "settlement", "till"].includes(x))]).toEqual([["sales"], false, []]);
+  });
+
+  it("takes the longest lists the portal sends, in one step and in good time", async () => {
+    await done("vic", shop("vic", (s) => saveStand(s, { id: "", name: "Kiosk", kind: "stand", scope: "jetty", ownerId: id.vic })));
+    const time = new Date(NOW - 7_200_000).toISOString(), line = (n: number, kind: string, of: string) => `${kind},${n},1,${of},TEE-M,${place("Kiosk")},${time},1,25,0,0,0,Card,EUR,${kind === "return" ? "good" : ""},${kind === "return" ? "Size" : ""}`;
+    await done("vic", shop("vic", (s, a) => saveMatch(s, { provider: "Kiosk till", kind: "place", code: place("Kiosk"), id: place("Kiosk"), scope: "jetty" }, a)));
+    await done("vic", shop("vic", (s, a) => saveMatch(s, { provider: "Kiosk till", kind: "item", code: "TEE-M", id: tee(), scope: "jetty" }, a)));
+    const till = [TILL_COLUMNS.join(","), ...Array.from({ length: 1000 }, (_, i) => (i < 900 ? line(i, "sale", "") : line(i, "return", `${i - 900}/1`)))].join("\n");
+    const tickets = [SALE_COLUMNS.join(","), ...Array.from({ length: 3000 }, (_, i) => (i < 2500 ? `sale,J-${i},,tickets,${TODAY},1,30,0,5,1,EUR` : `refund,J-${i},J-${i - 2500},tickets,${TODAY},1,30,0,5,0,EUR`))].join("\n");
+    const start = Date.now();
+    await done("vic", shop("vic", (s, a) => importTill(s, "jetty", "Kiosk till", till, a)));
+    await done("vic", fin("vic", (f, a) => importSales(f, "jetty", "Jetty tickets", tickets, a)));
+    const saved = Date.now();
+    await see("vic");
+    expect([saved - start < 6000, Date.now() - saved < 2500], `${saved - start} ms to save, ${Date.now() - saved} ms to read`).toEqual([true, true]);
+    expect(balance(m(), place("Kiosk"), tee())).toBe(-800);
+  }, 30_000);
+
+  it("closes with what was read, and then nothing changes until somebody opens it again", async () => {
+    const answer = (list: { key: string; text: string }[]) => list.map((p) => ({ key: p.key, text: p.text, ownerId: id.ros, reason: "Known" }));
+    const books = () => fin("ros", (f, a) => closeEpisode(f, src(), "wharf", answer(openPoints(f, src(), "wharf", TODAY)), TODAY, a));
+    const stock = () => shop("ros", (s, a) => closeMerchandise(s, g.finance, "wharf", Object.fromEntries(stockPoints(s, g.finance, "wharf", TODAY).map((p) => [p.key, "Known"])), YESTERDAY, TODAY, a));
+    const wait = "Somebody else changed something here just now. Look at it again, and close it then.";
+    expect([await no("ros", books()), await no("ros", stock())]).toEqual([[422, wait], [422, wait]]);
+    // The others have been quiet for a minute.
+    await must("rpc/test_quiet", SERVICE, "POST", { scope: "wharf" });
+    expect((await no("tom", { ...books(), finance: { ...books().finance, log: g.finance.log, closings: books().finance.closings.map((c) => ({ ...c, by: id.tom })) } }))[0]).toBe(403);
+    await done("ros", stock());
+    await done("ros", books());
+    const closed = "Merchandise is closed for this episode. Reopen it first.";
+    const quiet = (next: () => Growth, part: "finance" | "merchandise") => { const before = g; g = { ...g, [part]: { ...g[part], closings: [] } }; const n = next(); g = before; return { ...n, [part]: { ...n[part], closings: before[part].closings } } as Growth; };
+    expect(await no("sol", quiet(() => shop("sol", (s, a) => receiveGoods(s, "wharf", place("Store"), [{ variantId: tee(), quantity: 1 }], "DN-9", a)), "merchandise"))).toEqual([422, closed]);
+    expect(await no("tom", quiet(() => fin("tom", (f, a) => setRate(f, "wharf", "USD", 0.9, a)), "finance"))).toEqual([422, "This episode is closed. Reopen it first."]);
+    const report = [...(await see("sol")).values()].find((x) => x.kind === "stockclose")!.record as { hidden: string; report: { money: object[]; items: object[] } };
+    expect([report.hidden, report.report.money, report.report.items.length > 0]).toEqual(["money", [], true]);
+    await done("ros", shop("ros", (s, a) => reopenMerchandise(s, "wharf", "Late list", a)));
+    expect(await no("sol", quiet(() => shop("sol", (s, a) => sellByHand(s, "wharf", { variantId: tee(), placeId: place("Stand"), quantity: 1, discount: 0, method: "Card" }, a)), "finance"))).toEqual([422, "Finance is closed for this episode. Reopen it there first."]);
+    await done("ros", fin("ros", (f, a) => reopenEpisode(f, "wharf", "Late invoice", a)));
+    await done("tom", fin("tom", (f, a) => setRate(f, "wharf", "USD", 0.9, a)));
+    // Every kind went through the portal's checks and the database.
+    expect(MONEY_KINDS.filter((k) => !used.has(k))).toEqual([]);
+    // Without the right, nothing of it is left on the next look.
+    await forget("tom"); await forget("sol"); await forget("uma");
+    expect([await kinds("tom"), await kinds("sol")].map((all) => all.filter((k) => MONEY_KINDS.includes(k as MoneyKind)))).toEqual([[], []]);
   });
 });

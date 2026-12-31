@@ -17,16 +17,19 @@ import { SAMPLE_AUDIENCE, SAMPLE_MARKETING, SAMPLE_PRESS, SAMPLE_SERVICE } from 
 import { SAMPLE_COMMERCIAL } from "@/data/commercial-sample";
 import { SAMPLE_CONSENT } from "@/data/consent";
 import { signInAs, type Me } from "@/data/me";
+import { EMPTY_FINANCE } from "@/data/finance";
+import { EMPTY_MERCHANDISE } from "@/data/merchandise";
 import { isSharedId } from "@/data/numbering";
 import { EMPTY_PRODUCTION } from "@/data/production-sample";
 import { saveHours } from "@/data/service";
 import { resetSetup } from "@/data/setup-store";
 import { businessEntries, isBusinessInput, toBusiness, toBusinessInput, whyNotSaved, type BusinessInput, type SavedBusiness } from "@/data/shared-business";
 import { GROWTH_KINDS, isGrowthKind, type Growth } from "@/data/shared-growth";
+import { isMoneyKind } from "@/data/shared-money";
 
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }, { id: "company", name: "Company", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
-const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE };
+const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE };
 let db: Map<string, SavedBusiness>, puts: BusinessInput[][], refuse: string, offline: boolean, who: string, stop: () => void;
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const begin = async (id = ANA) => { stop(); who = id; signInAs(person(id)); stop = syncBusiness(id); await tick(); };
@@ -80,7 +83,8 @@ it("accepts everything the screens make, and refuses other fields, links and peo
   });
   expect(all.filter((e) => !isBusinessInput(e)).map((e) => JSON.stringify(e))).toEqual([]);
   const seen = new Set(all.map((e) => e.kind));
-  expect(GROWTH_KINDS.filter((k) => !seen.has(k))).toEqual([]);
+  // Finance and merchandise go through the same checks in supabase/tests/access.test.ts.
+  expect(GROWTH_KINDS.filter((k) => !isMoneyKind(k) && !seen.has(k))).toEqual([]);
   const one = (kind: string) => JSON.parse(JSON.stringify(all.find((e) => e.kind === kind)!)) as BusinessInput;
   for (const [kind, change] of [["company", { more: 1 }], ["contact", { key: "secret" }], ["page", { url: "javascript:alert(1)" }], ["placement", { state: "maybe" }], ["sheet", { rows: [{ id: "w1" }] }], ["desk", { from: 99 }], ["campaign", { ceiling: -1 }]] as const) { const e = one(kind); expect(isBusinessInput({ ...e, record: { ...e.record, ...change } }), kind).toBe(false); }
 });

@@ -7,6 +7,7 @@ import { afterCount, approveFix, closeMerchandise, closeShift, compare, countRea
 import { changeMerchandise } from "@/data/merchandise-store";
 import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
+import { ownerOr } from "@/data/me";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { Amount, MoneyTable } from "../finance/parts";
@@ -85,7 +86,7 @@ function ShiftsPart({ d }: { d: MerchData }) {
           </div></>}
         </FormModal>
       ) : doing ? (
-        <FormModal title="Explain the difference" initial={{ reason: "", ownerId: "commercial-lead" }} onClose={close} onSave={(r) => changeMerchandise((y, act) => explainShift(y, doing.explain, r.reason, r.ownerId, act))}>
+        <FormModal title="Explain the difference" initial={{ reason: "", ownerId: ownerOr("commercial-lead") }} onClose={close} onSave={(r) => changeMerchandise((y, act) => explainShift(y, doing.explain, r.reason, r.ownerId, act))}>
           {(r, set) => <><p>Somebody who may approve then accepts the difference. The figures stay as they are.</p><div className="record-fields two"><SelectField label="Reason" value={r.reason} empty="Choose" options={shiftReasons} onChange={(reason) => set({ reason })} /><SelectField label="Who follows it up" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}
         </FormModal>
       ) : null}
@@ -144,7 +145,7 @@ function CountPanel({ d, c }: { d: MerchData; c: Count }) {
       <Problem text={problem} />
       {later.length ? <details className="finance-more"><summary>{later.length} {later.length === 1 ? "movement" : "movements"} after the count</summary><ul className="rows">{later.map((m) => <li key={m.id}><div><b>{KINDS[m.kind]}: {m.quantity} × {variantName(s, m.variantId)}</b><small>{m.ref} · <When at={m.when} /></small></div></li>)}</ul></details> : null}
       {explaining ? (
-        <FormModal title={`Difference in ${variantName(s, explaining)}`} saveLabel="Propose" initial={{ reason: "", ownerId: "commercial-lead" }} onClose={() => setExplaining("")} onSave={(r) => changeMerchandise((y, act) => proposeFix(y, c.id, explaining, r.reason, r.ownerId, act))}>
+        <FormModal title={`Difference in ${variantName(s, explaining)}`} saveLabel="Propose" initial={{ reason: "", ownerId: ownerOr("commercial-lead") }} onClose={() => setExplaining("")} onSave={(r) => changeMerchandise((y, act) => proposeFix(y, c.id, explaining, r.reason, r.ownerId, act))}>
           {(r, set) => <><p>Stock changes only after somebody approves it. If you counted wrong, start a new count instead.</p><div className="record-fields two"><SelectField label="Reason" value={r.reason} empty="Choose" options={countReasons} onChange={(reason) => set({ reason })} /><SelectField label="Who follows it up" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}
         </FormModal>
       ) : null}

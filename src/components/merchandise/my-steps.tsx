@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { merchSteps, type MerchStep } from "@/data/merchandise";
+import { LEAD, merchSteps, type MerchStep } from "@/data/merchandise";
+import { isSignedIn } from "@/data/me";
 import { useMerchandise } from "@/data/merchandise-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -11,7 +12,9 @@ import { MERCH } from "./parts";
 /** Merchandise work that waits for one person, or for anybody when `personId` is empty. */
 export function useMerchSteps(roleId: string, episodeId: string, personId: string) {
   const may = useAccess(roleId);
-  return merchSteps(useMerchandise(), personId).filter((x) => inEpisode(x, episodeId) && may(MERCH, x.scope, x.right));
+  const s = useMerchandise();
+  // Nobody signs in as the commercial lead, so that work waits for everybody with the right to do it.
+  return [...merchSteps(s, personId), ...(isSignedIn() && personId ? merchSteps(s, LEAD) : [])].filter((x) => inEpisode(x, episodeId) && may(MERCH, x.scope, x.right));
 }
 
 export function MerchSteps({ steps }: { steps: MerchStep[] }) {

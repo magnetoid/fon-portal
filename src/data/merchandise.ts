@@ -8,6 +8,8 @@ import type { Act } from "./cases";
 import { toCsv } from "./csv";
 import { providers, type Finance, type Sale } from "./finance";
 import { cents, sum } from "./obligations";
+import { isSignedIn } from "./me";
+import { BATCH, batched, codeOf, isSharedId, nextId, tag } from "./numbering";
 import { CURRENCIES } from "./plan";
 import { current, type Purchasing } from "./purchases";
 import { formatDate, safeLink, type Scope } from "./work";
@@ -16,9 +18,11 @@ export type Variant = { id: string; sku: string; size: string; colour: string; b
 export type Product = { id: string; name: string; status: "draft" | "active" | "archived"; artwork: string; unit: string; cost: number | null; currency: string; variants: Variant[];
   /** One approved version of a file in the Media Library. `artwork` is a plain link, for files that are not there. */
   art?: { assetId: string; pin: number } | null;
+  /** What was left out for this person: the cost. */
+  hidden?: string;
 };
 /** One price list for each episode. Sales keep the price they were made at. */
-export type Price = { scope: Scope; productId: string; price: number; currency: string; taxRate: number; by: string; at: string };
+export type Price = { id?: string; scope: Scope; productId: string; price: number; currency: string; taxRate: number; by: string; at: string };
 /** Warehouses and online fulfilment belong to the company. A stand belongs to one episode. */
 export type Place = { id: string; name: string; kind: "warehouse" | "online" | "stand"; scope: Scope; ownerId: string };
 export type Condition = "good" | "damaged";
@@ -26,7 +30,9 @@ type Spot = { placeId: string; condition: Condition } | null;
 export type MovementKind = "receipt" | "sent" | "arrived" | "returned-transfer" | "lost" | "sale" | "return" | "damage" | "repair" | "write-off" | "count" | "reversal";
 export const KINDS: Record<MovementKind, string> = { receipt: "Received", sent: "Sent", arrived: "Arrived", "returned-transfer": "Came back", lost: "Lost on the way", sale: "Sold", return: "Returned", damage: "Damaged", repair: "Fit to sell again", "write-off": "Written off", count: "Corrected after a count", reversal: "Reversed" };
 /** `when` is the time it happened, `at` the time somebody recorded it. A late till line has an earlier `when`. */
-export type Movement = { id: string; kind: MovementKind; scope: Scope; variantId: string; quantity: number; from: Spot; to: Spot; ref: string; reason: string; reverses: string; when: string; by: string; at: string };
+export type Movement = { id: string; kind: MovementKind; scope: Scope; variantId: string; quantity: number; from: Spot; to: Spot; ref: string; reason: string; reverses: string; when: string; by: string; at: string;
+  /** What was recorded in one step, and the till list, transfer or count it comes from. Goods and record are saved together. */
+  batch?: string; source?: string };
 export type Lines = { variantId: string; quantity: number }[];
 export type TransferReceipt = { note: string; lines: { variantId: string; good: number; damaged: number }[]; by: string; at: string };
 export type Transfer = { id: string; code: string; scope: Scope; from: string; to: string; ownerId: string; note: string; lines: Lines; state: "planned" | "sent" | "cancelled"; receipts: TransferReceipt[]; by: string; at: string };
@@ -35,9 +41,13 @@ export type Hold = { id: string; scope: Scope; placeId: string; variantId: strin
 export type TillLine = {
   scope: Scope; provider: string; order: string; line: string; kind: "sale" | "return"; of: string; item: string; place: string; when: string; quantity: number; price: number; discount: number; tax: number; fee: number;
   method: string; currency: string; condition: Condition; reason: string; variantId: string; placeId: string; by: string; at: string;
+  /** The list it came with. */
+  batch?: string;
+  /** What was left out for this person: the money. */
+  hidden?: string;
 };
-/** What the till calls an item or a place. */
-export type Match = { provider: string; kind: "item" | "place"; code: string; id: string; scope: Scope };
+/** What the till calls an item or a place. `id` is the item or place, and `key` the match itself. */
+export type Match = { key?: string; provider: string; kind: "item" | "place"; code: string; id: string; scope: Scope };
 export type Fix = { variantId: string; quantity: number; reason: string; ownerId: string; approved: Act | null } & Act;
 /** `at` is the frozen moment. Everything later is not part of the count. */
 export type Count = { id: string; scope: Scope; placeId: string; at: string; by: string; sheet: string; lines: { variantId: string; counted: number }[] | null; fixes: Fix[] };
@@ -48,6 +58,8 @@ export type Level = { placeId: string; variantId: string; quantity: number };
 export type Shift = {
   id: string; scope: Scope; placeId: string; currency: string; float: number; cash: number; card: number; note: string;
   answer: null | (Act & { reason: string; ownerId: string }); review: null | (Act & { cash: number; card: number });
+  /** What was left out for this person: the money. Then it only says whether something is still "off". */
+  hidden?: string;
 } & Act;
 export type Merchandise = { products: Product[]; prices: Price[]; places: Place[]; movements: Movement[]; transfers: Transfer[]; holds: Hold[]; till: TillLine[]; matches: Match[]; counts: Count[]; closings: Closing[]; levels?: Level[]; shifts?: Shift[] };
 // `levels` and `shifts` are missing in what a browser saved earlier.
@@ -55,7 +67,6 @@ export const EMPTY_MERCHANDISE: Merchandise = { products: [], prices: [], places
 export type R = Merchandise | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextNumber = (list: { id: string }[]) => Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 const known = (c: string) => (CURRENCIES as readonly string[]).includes(c);
@@ -98,9 +109,10 @@ export function saveProduct(s: Merchandise, input: Product): R {
   if (gone) return `${gone.sku} already has stock or sales, so it cannot be removed.`;
   const left = input.status === "archived" && old ? old.variants.reduce((n, v) => n + stockEverywhere(s, v.id), 0) : 0;
   if (left) return `${left} of these are still in stock.`;
-  let n = nextNumber(variants(s));
-  const list = input.variants.map((v) => ({ id: v.id || `v${n++}`, sku: v.sku.trim(), size: v.size.trim(), colour: v.colour.trim(), barcode: v.barcode.trim() }));
-  return { ...s, products: swap(s.products, { ...input, name, artwork: input.artwork.trim(), unit: input.unit.trim() || "piece", variants: list, id: input.id || `p${nextNumber(s.products)}` }) };
+  const taken: { id: string }[] = [...variants(s)];
+  const newId = () => { const id = nextId("v", taken); taken.push({ id }); return id; };
+  const list = input.variants.map((v) => ({ id: v.id || newId(), sku: v.sku.trim(), size: v.size.trim(), colour: v.colour.trim(), barcode: v.barcode.trim() }));
+  return { ...s, products: swap(s.products, { ...input, name, artwork: input.artwork.trim(), unit: input.unit.trim() || "piece", variants: list, id: input.id || nextId("p", s.products) }) };
 }
 export const priceOf = (s: Merchandise, scope: Scope, productId: string) => s.prices.findLast((p) => p.scope === scope && p.productId === productId);
 export function setPrice(s: Merchandise, input: { scope: Scope; productId: string; price: number | null; currency: string; taxRate: number | null }, act: Act): R {
@@ -108,7 +120,7 @@ export function setPrice(s: Merchandise, input: { scope: Scope; productId: strin
   if (input.price === null || !(input.price >= 0)) return "Enter the price.";
   if (input.taxRate === null || !(input.taxRate >= 0) || input.taxRate > 100) return "Enter the tax rate, from 0 to 100.";
   if (!known(input.currency)) return "Choose the currency.";
-  return { ...s, prices: [...s.prices, { ...input, price: cents(input.price), taxRate: input.taxRate, ...act }] };
+  return { ...s, prices: [...s.prices, { ...input, price: cents(input.price), taxRate: input.taxRate, ...act, ...tag("r", s.prices) }] };
 }
 export function savePlace(s: Merchandise, input: Place): R {
   const old = s.places.find((p) => p.id === input.id);
@@ -118,7 +130,7 @@ export function savePlace(s: Merchandise, input: Place): R {
   if (input.kind === "stand" && (scope === "company" || !scope)) return "Choose the episode of this stand.";
   if (s.places.some((p) => p.id !== input.id && p.scope === scope && same(p.name, name))) return `${name} already exists.`;
   if (old && (old.kind !== input.kind || old.scope !== scope) && s.movements.some((m) => m.from?.placeId === old.id || m.to?.placeId === old.id)) return "This place already has movements, so its kind stays.";
-  return { ...s, places: swap(s.places, { ...input, name, scope, id: input.id || `l${nextNumber(s.places)}` }) };
+  return { ...s, places: swap(s.places, { ...input, name, scope, id: input.id || nextId("l", s.places) }) };
 }
 
 /* ---------- Stock ---------- */
@@ -142,10 +154,15 @@ export function stockAt(s: Merchandise, placeId: string, variantId: string, toda
   const coming = s.transfers.filter((t) => t.state === "sent" && t.to === placeId).reduce((n, t) => n + openIn(s, t, variantId), 0);
   return { good, held, free: good - held, coming, damaged: balance(s, placeId, variantId, "damaged") };
 }
-type NewMove = Omit<Movement, "id" | "by" | "at" | "reverses" | "when" | "reason"> & Partial<Pick<Movement, "reverses" | "when" | "reason">>;
+type NewMove = Omit<Movement, "id" | "by" | "at" | "reverses" | "when" | "reason"> & Partial<Pick<Movement, "reverses" | "when" | "reason" | "source">>;
+/** Only for somebody who is signed in. The samples do not need it. */
+const from = (source: string) => (isSignedIn() ? { source } : {});
 function post(s: Merchandise, moves: NewMove[], act: Act): Merchandise {
-  const n = nextNumber(s.movements);
-  return { ...s, movements: [...s.movements, ...moves.filter((m) => m.quantity > 0).map((m, i): Movement => ({ reason: "", reverses: "", when: act.at, ...m, id: `m${n + i}`, by: act.by, at: act.at }))] };
+  const real = moves.filter((m) => m.quantity > 0), n = isSignedIn() ? 0 : Number(nextId("m", s.movements).slice(1));
+  const next = real.map((m, i): Movement => ({ reason: "", reverses: "", when: act.at, ...m, id: n ? `m${n + i}` : nextId("m", []), by: act.by, at: act.at }));
+  if (n) return { ...s, movements: [...s.movements, ...next] };
+  // One record for each event and source, because each is saved together with what it comes from.
+  return { ...s, movements: [...s.movements, ...[...Map.groupBy(next, (m) => `${m.scope}|${m.source ?? ""}`).values()].flatMap((part) => batched("g", part, s.movements))] };
 }
 const good = (placeId: string): Spot => ({ placeId, condition: "good" });
 const damaged = (placeId: string): Spot => ({ placeId, condition: "damaged" });
@@ -211,7 +228,7 @@ export function addHold(s: Merchandise, input: Omit<Hold, "id" | "released" | "u
   if (!input.until || input.until < today) return "Pick a day that has not passed.";
   const { free } = stockAt(s, input.placeId, input.variantId, today);
   if (input.quantity > free) return `Only ${Math.max(0, free)} are free here.`;
-  return { ...s, holds: [...s.holds, { ...input, quantity: input.quantity, until: input.until, purpose: input.purpose.trim(), id: `h${nextNumber(s.holds)}`, released: false }] };
+  return { ...s, holds: [...s.holds, { ...input, quantity: input.quantity, until: input.until, purpose: input.purpose.trim(), id: nextId("h", s.holds), released: false }] };
 }
 export const releaseHold = (s: Merchandise, id: string): Merchandise => ({ ...s, holds: s.holds.map((h) => (h.id === id ? { ...h, released: true } : h)) });
 export const holdsOf = (s: Merchandise, scope: Scope, today: string) => activeHolds(s, today).filter((h) => h.scope === scope);
@@ -236,8 +253,8 @@ export function planTransfer(s: Merchandise, input: TransferInput, scope: Scope,
   if (bad) return bad;
   if (new Set(lines.map((l) => l.variantId)).size !== lines.length) return "Use each item once.";
   for (const l of lines) { const { free } = stockAt(s, from.id, l.variantId, today); if (l.quantity > free) return `Only ${Math.max(0, free)} × ${variantName(s, l.variantId)} are free at ${from.name}.`; }
-  const n = nextNumber(s.transfers);
-  return { ...s, transfers: [...s.transfers, { id: `t${n}`, code: `TR-${String(n).padStart(3, "0")}`, scope, from: from.id, to: to.id, ownerId: input.ownerId, note: input.note.trim(), lines, state: "planned", receipts: [], ...act }] };
+  const id = nextId("t", s.transfers);
+  return { ...s, transfers: [...s.transfers, { id, code: codeOf("TR", id), scope, from: from.id, to: to.id, ownerId: input.ownerId, note: input.note.trim(), lines, state: "planned", receipts: [], ...act }] };
 }
 export function sendTransfer(s: Merchandise, id: string, act: Act): R {
   const t = transferById(s, id);
@@ -245,7 +262,7 @@ export function sendTransfer(s: Merchandise, id: string, act: Act): R {
   if (t.state !== "planned") return "This transfer was already sent or cancelled.";
   const short = t.lines.find((l) => balance(s, t.from, l.variantId) < l.quantity);
   if (short) return `Only ${balance(s, t.from, short.variantId)} × ${variantName(s, short.variantId)} are left at ${placeName(s, t.from)}.`;
-  return post({ ...s, transfers: swap(s.transfers, { ...t, state: "sent" }) }, t.lines.map((l) => ({ ...l, kind: "sent", scope: t.scope, from: good(t.from), to: good(TRANSIT + t.id), ref: t.code })), act);
+  return post({ ...s, transfers: swap(s.transfers, { ...t, state: "sent" }) }, t.lines.map((l) => ({ ...l, kind: "sent", scope: t.scope, from: good(t.from), to: good(TRANSIT + t.id), ref: t.code, ...from(`transfer:${t.id}`) })), act);
 }
 export function cancelTransfer(s: Merchandise, id: string): R {
   const t = transferById(s, id);
@@ -263,7 +280,7 @@ export function receiveTransfer(s: Merchandise, id: string, input: Omit<Transfer
   if (!lines.length) return "Enter what arrived.";
   const over = lines.find((l) => l.good + l.damaged > openIn(s, t, l.variantId));
   if (over) return `Only ${openIn(s, t, over.variantId)} × ${variantName(s, over.variantId)} are still on the way.`;
-  return post({ ...s, transfers: swap(s.transfers, { ...t, receipts: [...t.receipts, { note: input.note.trim(), lines, ...act }] }) }, lines.flatMap((l) => ([[l.good, good(t.to)], [l.damaged, damaged(t.to)]] as const).map(([quantity, to]) => ({ kind: "arrived" as const, scope: t.scope, variantId: l.variantId, quantity, from: good(TRANSIT + t.id), to, ref: t.code }))), act);
+  return post({ ...s, transfers: swap(s.transfers, { ...t, receipts: [...t.receipts, { note: input.note.trim(), lines, ...act }] }) }, lines.flatMap((l) => ([[l.good, good(t.to)], [l.damaged, damaged(t.to)]] as const).map(([quantity, to]) => ({ kind: "arrived" as const, scope: t.scope, variantId: l.variantId, quantity, from: good(TRANSIT + t.id), to, ref: t.code, ...from(`transfer:${t.id}`) }))), act);
 }
 export function settleMissing(s: Merchandise, id: string, variantId: string, kind: "returned-transfer" | "lost", quantity: number | null, reason: string, act: Act): R {
   const t = transferById(s, id);
@@ -271,7 +288,7 @@ export function settleMissing(s: Merchandise, id: string, variantId: string, kin
   if (!whole(quantity) || !quantity) return "Enter how many.";
   if (quantity > openIn(s, t, variantId)) return `Only ${openIn(s, t, variantId)} are still open.`;
   if (!reason.trim()) return "Say what happened.";
-  return post(s, [{ kind, scope: t.scope, variantId, quantity, from: good(TRANSIT + t.id), to: kind === "lost" ? null : good(t.from), ref: t.code, reason: reason.trim() }], act);
+  return post(s, [{ kind, scope: t.scope, variantId, quantity, from: good(TRANSIT + t.id), to: kind === "lost" ? null : good(t.from), ref: t.code, reason: reason.trim(), ...from(`transfer:${t.id}`) }], act);
 }
 
 /* ---------- Filling the stands ---------- */
@@ -284,13 +301,14 @@ export function setLevels(s: Merchandise, placeId: string, amounts: Record<strin
   if (!place || place.kind !== "stand") return "Choose the stand.";
   if (isClosed(s, place.scope)) return CLOSED;
   if (Object.values(amounts).some((n) => n !== null && !whole(n))) return "Enter whole numbers, not below zero.";
-  const next = Object.entries(amounts).filter(([, n]) => n).map(([variantId, n]) => ({ placeId, variantId, quantity: n! }));
+  // What others see goes to zero. It does not disappear.
+  const next = Object.entries(amounts).filter(([variantId, n]) => n || (isSignedIn() && levelOf(s, placeId, variantId))).map(([variantId, n]) => ({ placeId, variantId, quantity: n ?? 0 }));
   return { ...s, levels: [...(s.levels ?? []).filter((l) => l.placeId !== placeId || !(l.variantId in amounts)), ...next] };
 }
 /** What is below its level, after everything that is planned or on the way. */
 export function restock(s: Merchandise, scope: Scope, today: string) {
   const places = placesOf(s, scope);
-  return standsOf(s, scope).flatMap((p) => (s.levels ?? []).filter((l) => l.placeId === p.id).flatMap((l) => {
+  return standsOf(s, scope).flatMap((p) => (s.levels ?? []).filter((l) => l.placeId === p.id && l.quantity).flatMap((l) => {
     const { free, coming } = stockAt(s, p.id, l.variantId, today);
     const planned = total(s.transfers.filter((t) => t.state === "planned" && t.to === p.id).flatMap((t) => t.lines.filter((x) => x.variantId === l.variantId)));
     const need = l.quantity - Math.max(0, free) - coming - planned;
@@ -307,10 +325,11 @@ export const lineKey = (x: Pick<TillLine, "order" | "line">) => `${x.order}/${x.
 const matchOf = (s: Merchandise, x: Pick<TillLine, "provider">, kind: Match["kind"], code: string, scope: Scope) => s.matches.find((m) => m.kind === kind && same(m.provider, x.provider) && same(m.code, code) && (kind === "item" || m.scope === scope))?.id ?? "";
 const unmatched = (x: TillLine) => !x.variantId || !x.placeId;
 export const waiting = (s: Merchandise, scope: Scope) => s.till.filter((x) => x.scope === scope && unmatched(x));
-const moveOf = (x: TillLine): NewMove => ({ kind: x.kind, scope: x.scope, variantId: x.variantId, quantity: x.quantity, from: x.kind === "sale" ? good(x.placeId) : null, to: x.kind === "return" ? { placeId: x.placeId, condition: x.condition } : null, ref: `${x.provider} ${lineKey(x)}`, reason: x.reason, when: x.when });
+const moveOf = (x: TillLine): NewMove => ({ kind: x.kind, scope: x.scope, variantId: x.variantId, quantity: x.quantity, from: x.kind === "sale" ? good(x.placeId) : null, to: x.kind === "return" ? { placeId: x.placeId, condition: x.condition } : null, ref: `${x.provider} ${lineKey(x)}`, reason: x.reason, when: x.when, ...(x.batch ? { source: `till:${x.batch}` } : {}) });
 /** A till is never refused because of low stock: the goods are already gone. */
 function addLines(s: Merchandise, lines: TillLine[], act: Act): Merchandise {
-  return post({ ...s, till: [...s.till, ...lines] }, lines.filter((x) => !unmatched(x)).map(moveOf), act);
+  const kept = batched("q", lines.map(({ batch: _batch, ...x }): TillLine => x), s.till);
+  return post({ ...s, till: [...s.till, ...kept] }, kept.filter((x) => !unmatched(x)).map(moveOf), act);
 }
 export const returnsOf = (s: Merchandise, x: TillLine) => s.till.filter((y) => y.kind === "return" && same(y.provider, x.provider) && y.of === lineKey(x));
 export const openToReturn = (s: Merchandise, x: TillLine) => x.quantity - total(returnsOf(s, x));
@@ -329,7 +348,7 @@ export function sellByHand(s: Merchandise, scope: Scope, input: { variantId: str
   const gross = cents(input.quantity * price.price);
   const discount = cents(input.discount ?? 0);
   if (!(discount >= 0) || discount > gross) return "The discount is more than the price.";
-  const order = `S-${s.till.filter((x) => x.provider === PORTAL && x.kind === "sale").length + 1}`;
+  const order = isSignedIn() ? codeOf("S", nextId("s", [])) : `S-${s.till.filter((x) => x.provider === PORTAL && x.kind === "sale").length + 1}`;
   return addLines(s, [{ scope, provider: PORTAL, order, line: "1", kind: "sale", of: "", item: v.sku, place: "", when: act.at, quantity: input.quantity, price: price.price, discount, tax: cents(((gross - discount) * price.taxRate) / (100 + price.taxRate)), fee: 0, method: input.method, currency: price.currency, condition: "good", reason: "", variantId: v.id, placeId: input.placeId, ...act }], act);
 }
 /** Against the original sale, so nobody gets back more than they paid. */
@@ -337,6 +356,7 @@ export function returnByHand(s: Merchandise, key: { provider: string; order: str
   const x = s.till.find((y) => y.kind === "sale" && y.provider === key.provider && y.order === key.order && y.line === key.line)!;
   if (isClosed(s, x.scope)) return CLOSED;
   const open = openToReturn(s, x);
+  if (x.hidden) return "Your role does not see what was paid, so somebody else has to record this return.";
   if (!x.variantId) return "Match this item first.";
   if (!whole(input.quantity) || !input.quantity) return "Enter how many.";
   if (input.quantity > open) return open ? `Only ${open} of this sale can still be returned.` : "All of this sale was already returned.";
@@ -390,6 +410,7 @@ export function readTill(s: Merchandise, scope: Scope, provider: string, text: s
     if (kind === "return") {
       const from = all.find((y) => y.kind === "sale" && lineKey(y) === x.of);
       if (!from) return bad(`the sale ${x.of || "it belongs to"} is not here.`);
+      if (isSignedIn() && !from.batch && s.till.includes(from)) return bad(`${x.of} is a sample, so a return cannot be shared.`);
       if (from.scope !== scope || !same(from.item, x.item) || from.currency !== x.currency) return bad(`${x.of} is another item, currency or episode.`);
       const back = all.filter((y) => y.kind === "return" && y.of === x.of);
       if (total(back) + x.quantity > from.quantity) return bad(`more is returned than was sold in ${x.of}.`);
@@ -399,11 +420,14 @@ export function readTill(s: Merchandise, scope: Scope, provider: string, text: s
   });
   return { fresh, known: count, errors };
 }
+/** More lines than this do not fit in one step with their stock. */
+const MOST = 2 * BATCH;
 export function importTill(s: Merchandise, scope: Scope, provider: string, text: string, act: Act): R {
   if (isClosed(s, scope)) return CLOSED;
   const r = readTill(s, scope, provider, text, act);
   if (r.errors.length) return `Nothing was added. ${r.errors[0]}`;
   if (!r.fresh.length) return r.known ? "All of these are already here. Nothing was added twice." : "There is nothing in this list.";
+  if (isSignedIn() && r.fresh.length > MOST) return `Add at most ${MOST} new lines at once. This list has ${r.fresh.length}.`;
   return addLines(s, r.fresh, act);
 }
 /** One answer settles every waiting line with the same name, and later lists too. */
@@ -412,11 +436,13 @@ export function saveMatch(s: Merchandise, input: Match, act: Act): R {
   if (!input.id) return input.kind === "item" ? "Choose the item." : "Choose the place.";
   if (input.kind === "place" && !placesOf(s, input.scope).some((p) => p.id === input.id)) return "Choose a place of this episode.";
   if (s.matches.some((m) => m.kind === input.kind && same(m.provider, input.provider) && same(m.code, input.code) && (input.kind === "item" || m.scope === input.scope))) return `${input.code} is already matched.`;
-  const next = { ...s, matches: [...s.matches, input] };
+  const next = { ...s, matches: [...s.matches, isSignedIn() ? { ...input, key: nextId("k", s.matches.map((m) => ({ id: m.key ?? "" }))) } : input] };
   const done: TillLine[] = [];
   const till = s.till.map((x) => {
     if (!unmatched(x) || !same(x.provider, input.provider) || isClosed(s, x.scope)) return x;
     const y = { ...x, variantId: x.variantId || matchOf(next, x, "item", x.item, x.scope), placeId: x.placeId || matchOf(next, x, "place", x.place, x.scope) };
+    // A sale from the samples takes nothing out of real stock.
+    if (isSignedIn() && !x.batch && isSharedId(input.id)) return x;
     if (!unmatched(y)) done.push(y);
     return y;
   });
@@ -432,7 +458,7 @@ export function startCount(s: Merchandise, scope: Scope, placeId: string, act: A
   if (isClosed(s, scope)) return CLOSED;
   if (!placeId) return "Choose the place.";
   if (s.counts.some((c) => c.placeId === placeId && !c.lines)) return "A count of this place is already open.";
-  return { ...s, counts: [...s.counts, { id: `c${nextNumber(s.counts)}`, scope, placeId, ...act, sheet: "", lines: null, fixes: [] }] };
+  return { ...s, counts: [...s.counts, { id: nextId("c", s.counts), scope, placeId, ...act, sheet: "", lines: null, fixes: [] }] };
 }
 /** Items that were ever at this place before the frozen moment. */
 export const toCount = (s: Merchandise, c: Count) => [...new Set(s.movements.filter((m) => m.when <= c.at && (m.to?.placeId === c.placeId || m.from?.placeId === c.placeId)).map((m) => m.variantId))];
@@ -478,7 +504,7 @@ export function approveFix(s: Merchandise, countId: string, variantId: string, a
   if (!fix) return "There is nothing to approve.";
   if (row?.difference !== fix.quantity) return "The difference changed in the meantime. Look at it again.";
   const next = { ...s, counts: swap(s.counts, { ...c, fixes: c.fixes.map((f) => (f === fix ? { ...f, approved: act } : f)) }) };
-  return post(next, [{ kind: "count", scope: c.scope, variantId, quantity: Math.abs(fix.quantity), from: fix.quantity < 0 ? good(c.placeId) : null, to: fix.quantity > 0 ? good(c.placeId) : null, ref: `Count ${c.id.slice(1)}`, reason: fix.reason, when: c.at }], act);
+  return post(next, [{ kind: "count", scope: c.scope, variantId, quantity: Math.abs(fix.quantity), from: fix.quantity < 0 ? good(c.placeId) : null, to: fix.quantity > 0 ? good(c.placeId) : null, ref: `Count ${c.id.slice(1)}`, reason: fix.reason, when: c.at, ...from(`stockcount:${c.id}`) }], act);
 }
 const lastCount = (s: Merchandise, scope: Scope, placeId: string) => s.counts.findLast((c) => c.scope === scope && c.placeId === placeId && c.lines);
 
@@ -492,6 +518,8 @@ const value = (list: TillLine[]) => sum(list.map((x) => (x.kind === "sale" ? 1 :
 const earlier = (s: Merchandise, x: { scope: Scope; placeId: string; currency: string; at: string }) => (s.shifts ?? []).findLast((y) => y.scope === x.scope && y.placeId === x.placeId && y.currency === x.currency && y.at < x.at)?.at ?? "";
 /** A late line from an offline till belongs to the shift in which it was sold, so the difference can still change. */
 export function shiftResult(s: Merchandise, x: Shift) {
+  // Without the amounts, the database says whether something is still open.
+  if (x.hidden) return { expected: { cash: 0, card: 0 }, cash: 0, card: 0, state: !x.hidden.includes("off") ? (x.review ? "reviewed" as const : "matches" as const) : x.answer ? "review" as const : "explain" as const };
   const lines = taken(s, x.scope, x.placeId, x.currency, earlier(s, x), x.at);
   const expected = { cash: cents(x.float + value(lines.filter(isCash))), card: value(lines.filter((y) => !isCash(y))) };
   const cash = cents(x.cash - expected.cash), card = cents(x.card - expected.card);
@@ -507,7 +535,7 @@ export function closeShift(s: Merchandise, scope: Scope, input: { placeId: strin
   const { float, cash, card } = input;
   if (float === null || cash === null || card === null) return "Enter all three amounts. Enter 0 when there was none.";
   if (![float, cash, card].every((n) => n >= 0)) return "Amounts cannot be below zero.";
-  return { ...s, shifts: [...(s.shifts ?? []), { id: `z${nextNumber(s.shifts ?? [])}`, scope, placeId: input.placeId, currency: input.currency, float: cents(float), cash: cents(cash), card: cents(card), note: input.note.trim(), answer: null, review: null, ...act }] };
+  return { ...s, shifts: [...(s.shifts ?? []), { id: nextId("z", s.shifts ?? []), scope, placeId: input.placeId, currency: input.currency, float: cents(float), cash: cents(cash), card: cents(card), note: input.note.trim(), answer: null, review: null, ...act }] };
 }
 function onShift(s: Merchandise, id: string, change: (x: Shift, r: ReturnType<typeof shiftResult>) => Shift | string): R {
   const x = s.shifts!.find((y) => y.id === id)!;
@@ -574,6 +602,7 @@ export function openPoints(s: Merchandise, f: Finance, scope: Scope, today: stri
 export function closeMerchandise(s: Merchandise, f: Finance, scope: Scope, reasons: Record<string, string>, date: string | null, today: string, act: Act): R {
   if (isClosed(s, scope)) return "Merchandise is already closed for this episode.";
   if (date && today && date > today) return `The event is on ${formatDate(date)}. Close it afterwards.`;
+  if (s.till.some((x) => x.scope === scope && x.hidden)) return "Your role does not see the amounts, so somebody else has to close this.";
   const open = openPoints(s, f, scope, today);
   const missing = open.filter((p) => !reasons[p.key]?.trim());
   if (missing.length) return `Settle this, or say why it may stay open: ${missing[0].text}${missing.length > 1 ? `, and ${missing.length - 1} more` : ""}.`;

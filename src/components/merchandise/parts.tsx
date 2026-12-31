@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useFinance } from "@/data/finance-store";
+import { isSignedIn } from "@/data/me";
 import { closingOf, isClosed, placesOf, variantName, variants, type Merchandise } from "@/data/merchandise";
 import { resetMerchandise, useMerchandise } from "@/data/merchandise-store";
 import { useAccess } from "@/data/settings-store";
@@ -43,8 +44,8 @@ export type MerchData = ReturnType<typeof useMerchData>;
 export function MerchPage({ d, children, ...props }: { d: MerchData; title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} action={d.episode ? props.action : undefined} needs={MERCH} module="Merchandise" links={LINKS} onReset={resetMerchandise} resetLabel="Reset merchandise"
-      sample="Sample products and sales with invented names, saved in this browser only. No till or shop is connected."
-      resetQuestion="Remove your changes to merchandise and bring back the samples? Orders and finance stay as they are.">
+      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside in an event that has its own records. No till or shop is connected." : "Sample products and sales with invented names, saved in this browser only. No till or shop is connected."}
+      resetQuestion={isSignedIn() ? "Bring back the sample merchandise? What you share with others stays." : "Remove your changes to merchandise and bring back the samples? Orders and finance stay as they are."}>
       {d.picker ? <div className="view-options">{d.picker}</div> : null}
       {d.closed ? <p className="returned">Merchandise for {d.episode!.name} is closed with report {closingOf(d.s, d.scope)!.n}. Nothing changes here until it is <Link href={`/stock-counts?episode=${d.scope}`}>reopened</Link>.</p> : null}
       {children}

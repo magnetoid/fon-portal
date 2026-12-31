@@ -9,6 +9,7 @@ import { changeMerchandise } from "@/data/merchandise-store";
 import { cents } from "@/data/obligations";
 import { usePurchasing } from "@/data/purchases-store";
 import { CURRENT_PERSON_ID, personName } from "@/data/work";
+import { ownerOr } from "@/data/me";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { MoneyTable } from "../finance/parts";
@@ -51,7 +52,7 @@ export function StockScreen() {
       {places.map((p) => <PlacePanel key={p.id} d={d} p={p} onEdit={d.canEdit ? () => setDoing(p) : undefined} />)}
       {places.length ? null : <p className="empty">No places yet. Add a storage or a stand first.</p>}
       <div className="inline-actions wrap">
-        {d.canEdit ? <button type="button" className="button button-small" onClick={() => setDoing({ id: "", name: "", kind: "stand", scope, ownerId: "commercial-lead" })}>Add a place</button> : null}
+        {d.canEdit ? <button type="button" className="button button-small" onClick={() => setDoing({ id: "", name: "", kind: "stand", scope, ownerId: ownerOr("commercial-lead") })}>Add a place</button> : null}
         {places.length ? <button type="button" className="text-button" onClick={() => downloadCsv(`${d.episode!.name} stock`, stockCsv(s, scope, today))}>Download as a spreadsheet (CSV)</button> : null}
       </div>
       {holds.length ? (

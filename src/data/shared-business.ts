@@ -8,6 +8,7 @@ import { FIXES, VENDOR_CATEGORIES, type Order, type Purchase, type Purchasing, t
 import type { Hiring } from "./hiring";
 import { GROWTH_CHECKS, GROWTH_KINDS, growthEntries, growthScope, isGrowthKind, isOwnGrowth, toGrowth, whyGrowthNotSaved, type Growth, type GrowthRecord, type GrowthRecords } from "./shared-growth";
 import type { Production } from "./production";
+import { MONEY_CODES } from "./shared-money";
 import type { Episode } from "./setup";
 import { HIRING_LISTS, isOwn, isSiteKind, listOf, PRODUCTION_LISTS, SITE_CHECKS, siteId, siteScope, whySiteNotSaved, type SiteKind, type SiteRecords } from "./shared-production";
 import { isRecord, isText } from "./shared-work";
@@ -126,7 +127,7 @@ const CHECKS: Record<BusinessKind, Check> = {
     invoices: list(shape({ id: text(80), number: name, ...act, link, freight: amount, lines: list(price, 500), credits: list(shape({ number: name, amount, at: time }), 200), cancelled: maybe(shape({ reason: LONG, ...act })), replaces: maybe(text(80)) })),
   }),
 };
-const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO", vacancy: "J", application: "A", incident: "I", batch: "ACC", opportunity: "S" };
+const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO", vacancy: "J", application: "A", incident: "I", batch: "ACC", opportunity: "S", ...MONEY_CODES };
 export const isBusinessInput = (x: unknown): x is BusinessInput => isRecord(x) && typeof x.kind === "string" && Object.hasOwn(CHECKS, x.kind) && Number.isInteger(x.version) && (x.version as number) >= 0 && CHECKS[x.kind as BusinessKind](x.record)
   && (!LETTER[x.kind as BusinessKind] || (x.record as Booking).code === codeOf(LETTER[x.kind as BusinessKind]!, (x.record as Booking).id));
 

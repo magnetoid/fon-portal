@@ -1,26 +1,19 @@
 "use client";
 
-/** Keeps merchandise in this browser only. The database will replace this file. */
+/** Merchandise for the screens. growth-store.ts keeps it. */
 import type { Act } from "./cases";
 import { isClosed } from "./finance";
-import { getFinance } from "./finance-store";
-import { EMPTY_MERCHANDISE, type Merchandise } from "./merchandise";
-import { SAMPLE_MERCHANDISE } from "./merchandise-sample";
-import { createSavedState } from "./saved-state";
+import { changeGrowth, resetParts, shownNow, useGrowth } from "./growth-store";
+import type { Merchandise } from "./merchandise";
 import { CURRENT_PERSON_ID } from "./work";
 
-const store = createSavedState<Merchandise>("fon-merchandise-v1", SAMPLE_MERCHANDISE, (s) => !!s && Object.keys(EMPTY_MERCHANDISE).every((k) => Array.isArray((s as Record<string, unknown>)[k])));
-export const useMerchandise = store.use;
-export const getMerchandise = store.get;
-export const resetMerchandise = store.reset;
+export const useMerchandise = () => useGrowth().merchandise;
+export const getMerchandise = () => shownNow().merchandise;
+export const resetMerchandise = () => resetParts("merchandise");
 
 /** Works on the latest saved state and returns the reason when nothing changed. */
-export function changeMerchandise(change: (s: Merchandise, act: Act) => Merchandise | string): string {
-  const now = store.get();
-  const next = change(now, { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
-  if (typeof next === "string") return next;
+export const changeMerchandise = (change: (s: Merchandise, act: Act) => Merchandise | string): string => changeGrowth("merchandise", (now, act) => {
+  const next = change(now, act);
   // Finance counts till lines, so a closed report there would no longer be true.
-  if (next.till.slice(now.till.length).some((x) => isClosed(getFinance(), x.scope))) return "Finance is closed for this episode. Reopen it there first.";
-  store.set(next);
-  return "";
-}
+  return typeof next !== "string" && next.till.slice(now.till.length).some((x) => isClosed(shownNow().finance, x.scope)) ? "Finance is closed for this episode. Reopen it there first." : next;
+}, CURRENT_PERSON_ID);
