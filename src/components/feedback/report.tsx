@@ -8,7 +8,7 @@ import { fileProblem, TYPES } from "@/data/photo";
 import { toast } from "../toast";
 import { SelectField } from "../work/fields";
 import { Modal } from "../work/modal";
-import { canCapture, readPicture, takePicture } from "./capture";
+import { readPicture } from "./capture";
 
 export function usePictureAddress(blob: Blob | null | undefined) {
   const [url, setUrl] = useState("");
@@ -21,23 +21,23 @@ export function usePictureAddress(blob: Blob | null | undefined) {
   return url;
 }
 
-/** `first` is the picture that was taken before this form covered the screen. */
-export function Report({ context, first, onClose }: { context: Context; first: Blob | null; onClose: () => void }) {
+/** `taking` is the picture of the page. It was started before this popup opened and arrives a moment later. */
+export function Report({ context, taking, onClose }: { context: Context; taking: Promise<Blob | null>; onClose: () => void }) {
   const [kind, setKind] = useState<FeedbackKind>("problem");
   const [text, setText] = useState("");
-  const [picture, setPicture] = useState(first);
+  // Undefined while the page is still being drawn.
+  const [picture, setPicture] = useState<Blob | null>();
+  useEffect(() => {
+    let on = true;
+    // Somebody may already have chosen another picture, or none.
+    void taking.then((b) => { if (on) setPicture((now) => (now === undefined ? b : now)); });
+    return () => { on = false; };
+  }, [taking]);
   const [problem, setProblem] = useState("");
-  const [away, setAway] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const url = usePictureAddress(picture);
 
-  async function again() {
-    setAway(true); // The form leaves the screen, so it is not in the picture.
-    const next = await takePicture();
-    setAway(false);
-    if (next) { setPicture(next); setProblem(""); } else setProblem("No picture was taken. You can choose one from your computer.");
-  }
   async function choose(file: File | undefined) {
     if (input.current) input.current.value = "";
     if (!file) return;
@@ -51,23 +51,21 @@ export function Report({ context, first, onClose }: { context: Context; first: B
     setProblem(no);
     if (no || busy) return;
     setBusy(true);
-    const kept = await addFeedback({ id: crypto.randomUUID(), at: new Date().toISOString(), kind, text: text.trim(), done: false, context }, picture);
+    const kept = await addFeedback({ id: crypto.randomUUID(), at: new Date().toISOString(), kind, text: text.trim(), done: false, context }, picture === undefined ? await taking : picture);
     toast(kept ? "Feedback saved" : "Feedback saved, but the picture did not fit");
     onClose();
   }
 
-  if (away) return null;
   return (
-    <Modal label="Feedback" onClose={onClose} mayClose={() => !text.trim() || window.confirm("Discard your feedback?")}>
+    <Modal small label="Feedback" onClose={onClose} mayClose={() => !text.trim() || window.confirm("Discard your feedback?")}>
       <form className="record" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <h1 className="form-title">Give feedback</h1>
         <SelectField label="About" value={kind} options={KINDS} onChange={(v) => setKind(v as FeedbackKind)} />
-        <label className="field"><span>{kind === "problem" ? "What happened, and what did you expect?" : "What would help?"}</span><textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} /></label>
-        <h3>Picture of the screen</h3>
-        {url ? <img className="feedback-picture" src={url} alt="The picture that is saved with your feedback" /> : <p className="quiet">No picture.</p>}
+        <label className="field"><span>{kind === "problem" ? "What happened, and what did you expect?" : "What would help?"}</span><textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label>
+        <h3>Picture of the page</h3>
+        {url ? <img className="feedback-picture" src={url} alt="The picture that is saved with your feedback" /> : <p className="quiet" role="status">{picture === undefined ? "Taking a picture of the whole page…" : "No picture. You can choose one from your computer."}</p>}
         <div className="inline-actions wrap stacked">
-          {canCapture() ? <button type="button" className="button button-small" onClick={() => void again()}>{picture ? "Take it again" : "Take a picture"}</button> : null}
-          <button type="button" className="button button-small" onClick={() => input.current?.click()}>Choose a picture</button>
+          <button type="button" className="button button-small" onClick={() => input.current?.click()}>{picture ? "Use another picture" : "Choose a picture"}</button>
           {picture ? <button type="button" className="text-button" onClick={() => setPicture(null)}>Remove picture</button> : null}
         </div>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label="Picture file" accept={TYPES.join(",")} onChange={(e) => void choose(e.target.files?.[0])} />

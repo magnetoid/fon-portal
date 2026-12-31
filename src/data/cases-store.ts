@@ -7,7 +7,9 @@ import { SAMPLE_CASES, caseType, openCase, type Act, type Case, type NewCase, ty
 import { accessOf } from "./me";
 import { createSavedState } from "./saved-state";
 import { FUNCTIONS, type Grants, type Right } from "./settings";
-import { useSettings } from "./settings-store";
+import { queueSteps, useSettings } from "./settings-store";
+import { episodeName } from "./setup-store";
+import { caseMessages } from "./step-mail";
 import { CURRENT_PERSON_ID } from "./work";
 
 const isCases = (saved: unknown) => Array.isArray(saved) && saved.every((c) => typeof c?.code === "string" && [c.items, c.documents, c.notes, c.messages, c.history].every(Array.isArray));
@@ -18,11 +20,12 @@ export const resetCases = () => store.set(keepShared(SAMPLE_CASES, store.get()))
 export const getCases = store.get;
 /** Whatever the role may read: for checks before an episode is archived. */
 export const useAllCases = store.use;
-/** A change by a person, so others get it too. */
-export function saveCases(next: Case[]) {
+/** A change by a person, so others get it too. `mail` is off when the same step already writes its own message. */
+export function saveCases(next: Case[], mail = true) {
   const before = store.get();
   store.set(next);
   tellChanges("case", before, next);
+  if (mail) queueSteps((s) => caseMessages(before, next, { ...s, episode: episodeName }));
 }
 /** For business-sync.ts: a change that came from the database. */
 export const setCases = store.set;

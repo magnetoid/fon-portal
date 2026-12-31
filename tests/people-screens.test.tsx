@@ -83,7 +83,7 @@ it("does not put a review into the candidate's view", async () => {
   show(<CrewScreen />);
   await userEvent.click(screen.getByText("Show"));
   const seen = within(screen.getByLabelText("What the candidate sees"));
-  expect(seen.getByText("Interview")).toBeTruthy();
+  expect(seen.getAllByText("Interview").length).toBeGreaterThan(0);
   expect(seen.queryByText(/Strong line work/)).toBeNull();
 });
 

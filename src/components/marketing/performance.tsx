@@ -10,9 +10,12 @@ import { usePress, useService } from "@/data/marketing-store";
 import { families } from "@/data/press";
 import { needsPerson } from "@/data/service";
 import { target, wants } from "@/data/audience";
-import { addDays } from "@/data/work";
+import { addDays, CURRENT_PERSON_ID } from "@/data/work";
 import { Counts, MoneyTable } from "../finance/parts";
 import { dateText } from "../purchases/parts";
+import { WaitsHere } from "../shared/waits-here";
+import { useWorkspace } from "../workspace";
+import { useMarketingSteps } from "./my-steps";
 import { Figure, MarketingPage, NoMoney, useMarketingData, usePeople } from "./parts";
 import { useReadable } from "../module-page";
 
@@ -23,6 +26,9 @@ export function PerformanceScreen() {
   const press = usePress();
   const service = useService();
   const readable = useReadable();
+  const { roleId } = useWorkspace();
+  const steps = useMarketingSteps(roleId, d.scope, "");
+  const mine = useMarketingSteps(roleId, d.scope, CURRENT_PERSON_ID).length;
   const orders = ordersOf(f.sales, d.scope);
   const list = credits(d.s, f.sales, d.scope, modelOf(d.s, d.scope));
   const table = creditTable(list);
@@ -52,6 +58,7 @@ export function PerformanceScreen() {
           ["Guests waiting for an answer", to("/service", "Customer service", waiting.length)],
         ]} />
       </section>
+      <div className="stacked"><WaitsHere steps={steps} mine={mine} /></div>
       <section className="panel stacked" aria-label="Campaigns">
         <h2>Campaigns</h2>
         {!d.seesMoney ? <NoMoney /> : campaigns.length ? (

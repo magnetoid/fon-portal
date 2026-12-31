@@ -3,9 +3,10 @@
 /** Keeps the settings in this browser. For somebody who is signed in, settings-sync.ts also keeps most of them in the database. */
 import { accessOf, colleagues, isSignedIn } from "./me";
 import { createSavedState, watched } from "./saved-state";
+import { forgetSettingsHistory, noteSettings } from "./settings-history";
 import { settingsEntries } from "./shared-records";
 import { CURRENT_PERSON_ID, type Scope } from "./work";
-import { fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
+import { fillIn, FUNCTIONS, SAMPLE_SETTINGS, testValues, type EmailRule, type Message, type Right, type Settings } from "./settings";
 
 const isSettings = (saved: unknown) => {
   const s = saved as Settings | null;
@@ -31,10 +32,12 @@ export const setSettings = store.set;
 const changes = watched<[id?: string]>();
 export const onSettingsChange = changes.on;
 /** Brings back the sample. What is shared with others comes back from the database. */
-export function resetSettings() { store.reset(); changes.tell(); }
+export function resetSettings() { store.reset(); forgetSettingsHistory(); changes.tell(); }
 export function updateSettings(change: Partial<Settings>) {
-  const before = new Set(settingsEntries(store.get()));
-  store.set({ ...store.get(), ...change });
+  const old = store.get();
+  const before = new Set(settingsEntries(old));
+  store.set({ ...old, ...change });
+  if (!isSignedIn()) noteSettings(old, store.get());
   settingsEntries(store.get()).filter((e) => !before.has(e)).forEach((e) => changes.tell(e.id));
 }
 
@@ -55,4 +58,8 @@ export function queueTest(rule: EmailRule) {
   });
 }
 
-export const runOutbox = () => updateSettings({ messages: simulateDue(store.get().messages, store.get().rules, Date.now()) });
+/** Adds the messages that a step in a case or in hiring asks for. */
+export function queueSteps(make: (s: Settings) => Message[]) {
+  const found = make(store.get());
+  if (found.length) updateSettings({ messages: [...store.get().messages, ...found] });
+}

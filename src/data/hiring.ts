@@ -3,7 +3,7 @@
  * An accepted offer opens a crew case (cases.ts), which holds the contract and the preparation. Nothing is copied back.
  * Every change returns a new record, or a sentence that says why nothing changed.
  */
-import { decide, finish, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type HistoryEntry, type Side } from "./cases";
+import { decide, finish, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Entry, type HistoryEntry, type Side } from "./cases";
 import { formatDate, safeLink, type Scope } from "./work";
 
 export const PER = [{ id: "hour", label: "per hour" }, { id: "day", label: "per day" }, { id: "fixed", label: "for the whole job" }] as const;
@@ -29,6 +29,8 @@ export type Application = {
   id: string; code: string; vacancyId: string; candidateId: string; at: string; stage: Stage; availability: string; experience: string; portfolio: string; answers: string[];
   /** Staff only. */
   reviews: Review[]; offers: Offer[]; caseId: string | null; history: HistoryEntry[];
+  /** Between the hiring team and the candidate. Both read them. */
+  messages?: Entry[];
 };
 export type Slot = { id: string; vacancyId: string; at: string; applicationId: string | null };
 /** `start` and `end` are local times at the worksite, in `zone`. `caseId` is the crew case of the person who works it. */
@@ -134,6 +136,15 @@ export function review(h: Hiring, id: string, score: number | null, text: string
   return withApp(h, { ...a, reviews: [...a.reviews, { id: `r${a.reviews.length + 1}`, ...act, score, text: text.trim() }] });
 }
 
+/** A message that both sides read. Reviews stay with the hiring team. */
+export function write(h: Hiring, id: string, text: string, act: Act): R {
+  const a = appById(h, id);
+  if (!text.trim()) return "Write a message.";
+  if (over(a) && act.by === PARTY) return "This application is closed.";
+  const messages = a.messages ?? [];
+  return withApp(h, log({ ...a, messages: [...messages, { id: `m${messages.length + 1}`, ...act, text: text.trim() }] }, act, "Sent a message", act.by === PARTY ? "fon" : "them"));
+}
+
 /* ---------- Interviews ---------- */
 
 export const slotOf = (h: Hiring, id: string) => h.slots.find((s) => s.applicationId === id);
@@ -223,7 +234,19 @@ export function endEngagement(h: Hiring, cases: Case[], id: string, reason: stri
   return { hiring: withApp(h, log({ ...a, stage: "withdrawn" }, act, `Ended the engagement: ${reason.trim()}`, "them")), cases: stopped ? cases.map((x) => (x.id === stopped.id ? stopped : x)) : cases };
 }
 
-/** Everything a candidate may see: their own status, times and offer. Reviews and other people never appear. */
+export type CandidateStep = { label: string; state: "done" | "now" | "next" };
+/** How far an application is, in the words of the candidate. A selected person without an offer reads the same as one in review. */
+function candidateSteps(a: Application, offered: boolean): CandidateStep[] {
+  const met = a.stage === "interview" || a.history.some((e) => e.text === "Moved to Interview" || e.text === "Booked an interview");
+  const labels = ["Received", "In review", "Interview", "Offer", "Accepted"];
+  const reached = a.stage === "hired" ? 5 : offered ? 3 : a.stage === "interview" ? 2 : met ? 3 : a.stage === "received" ? 0 : a.stage === "reserve" ? 2 : 1;
+  const running = a.stage === "hired" ? -1 : offered ? 3 : a.stage === "interview" ? 2 : met || a.stage === "reserve" ? -1 : reached;
+  return labels.map((label, i): CandidateStep => ({ label, state: i === running ? "now" : i < reached ? "done" : "next" }))
+    // Nobody is told they missed an interview that was never planned, and an ended application has no next step.
+    .filter((x) => !(x.label === "Interview" && !met && reached > 2) && !(over(a) && x.state !== "done"));
+}
+
+/** Everything a candidate may see: their own status, times, offer and messages. Reviews and other people never appear. */
 export function candidateView(h: Hiring, a: Application, now: string) {
   const v = vacancyOf(h, a);
   const offer = a.stage === "selected" || a.stage === "hired" ? currentOffer(a) : undefined;
@@ -234,6 +257,8 @@ export function candidateView(h: Hiring, a: Application, now: string) {
     interview: a.stage === "interview" && mine ? mine.at : null,
     times: a.stage === "interview" ? h.slots.filter((s) => s.vacancyId === v.id && !s.applicationId && s.at > now).map((s) => ({ id: s.id, at: s.at })).sort((x, y) => x.at.localeCompare(y.at)) : [],
     offer: offer ? { n: offer.n, text: offerText(v.title, offer), answer: offer.answer } : null,
+    steps: candidateSteps(a, !!offer), mayWrite: !over(a),
+    messages: (a.messages ?? []).map((m) => ({ id: m.id, at: m.at, us: m.by === PARTY, text: m.text })),
   };
 }
 

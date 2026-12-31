@@ -102,6 +102,8 @@
 .modal { width: min(1200px, calc(100vw - 32px)); height: calc(100vh - 72px); max-height: none; padding: 0; }
 .modal[open] { display: flex; flex-direction: column; }
 .modal-expanded { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32px); }
+.modal-small { width: min(640px, calc(100vw - 32px)); height: fit-content; max-height: calc(100vh - 48px); }
+.modal-small .modal-body { padding: 24px 28px 28px; }
 .modal-bar { display: flex; flex: none; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .modal-bar > span { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
 .modal-body { flex: 1; overflow-y: auto; padding: 38px clamp(24px, 5vw, 72px) 60px; }
@@ -889,7 +891,7 @@ button.run-item:hover { border-color: currentColor; }
   .panel { padding: 16px; }
   .inline-actions { flex-wrap: wrap; row-gap: 10px; }
   .record-fields, .record-fields.two { grid-template-columns: minmax(0, 1fr); }
-  .modal { width: 100vw; max-width: none; height: 100dvh; margin: 0; border-radius: 0; }
+  .modal:not(.modal-small) { width: 100vw; max-width: none; height: 100dvh; margin: 0; border-radius: 0; }
   .modal-body { padding: 20px 16px 40px; }
   .setup-nav { position: relative; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; }
   .setup-nav a { flex: none; }
@@ -982,3 +984,19 @@ button.run-item:hover { border-color: currentColor; }
 .guide-copy :is(p, h2, figure, hr, .table-scroll) { margin-top: 12px; }
 .guide-copy figure { margin-inline: 0; }
 .guide-copy .thumb { width: 100%; height: auto; max-height: 480px; object-fit: contain; }
+
+/* Package 5: progress of an application, and versions somebody outside has sent. */
+.progress-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; padding: 0; list-style: none; }
+.progress-steps li { flex: 1 1 90px; padding: 8px 10px; border-top: 3px solid var(--line); color: var(--ink-soft); font-size: 12.5px; }
+.progress-steps .done { border-color: var(--brand); color: inherit; }
+.progress-steps .now { border-color: var(--brand); background: var(--brand-tint); color: inherit; font-weight: 700; }
+.sent-item details { margin-top: 8px; }
+.sent-item .send-form { margin-top: 10px; }
+.sheet-logo { display: block; max-width: 180px; max-height: 70px; margin-bottom: 12px; object-fit: contain; }
+.sheet-signers { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 34px 24px; margin-top: 26px; }
+.sheet-signers div { padding-top: 6px; border-top: 1px solid currentColor; font-size: 12px; }
+.guide-steps { margin: 12px 0 0; padding-left: 20px; }
+.guide-steps li { padding: 4px 0; line-height: 1.55; }
+.guide-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
+.logo-field { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 14px; }
+.logo-field img { max-width: 180px; max-height: 70px; object-fit: contain; }

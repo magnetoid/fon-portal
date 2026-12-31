@@ -2,24 +2,27 @@
 
 import { useState } from "react";
 import { embedOf, isFigma } from "@/data/embed";
-import { fieldLabel, fieldsIn, FIGMA_TEMPLATES, type DraftDocument, type Stationery, type Template } from "@/data/setup";
+import { fieldLabel, fieldsIn, FIGMA_TEMPLATES, nextTemplate, wordingOf, type DraftDocument, type Stationery, type Template } from "@/data/setup";
 import { saveSetup, updateSetup, useSetup } from "@/data/setup-store";
 import { fillIn } from "@/data/settings";
-import { safeLink } from "@/data/work";
+import { CURRENT_PERSON_ID, personName, safeLink } from "@/data/work";
+import { When } from "../cases/parts";
 import { PrintButton } from "../print-button";
 import { Embed } from "../shared/embed";
 import { FormModal } from "../settings/form-modal";
 import { SelectField, TextField } from "../work/fields";
 import { useEpisode } from "./episode-parts";
+import { LogoField } from "./logo-field";
 
 const PAGES = [{ id: "of", label: "Page 1 of 2" }, { id: "number", label: "Page 1" }, { id: "none", label: "No page number" }];
 
-export function Sheet({ id, stationery: s, body, values = {} }: { id?: string; stationery: Stationery; body: string; values?: Record<string, string> }) {
+export function Sheet({ id, stationery: s, body, values = {}, signers = [] }: { id?: string; stationery: Stationery; body: string; values?: Record<string, string>; signers?: string[] }) {
   const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
   return (
     <article id={id} className="sheet" aria-label="Preview">
-      <header><b>{s.company}</b><small>{[s.identity, s.header].filter(Boolean).join(" · ")}</small></header>
+      <header>{s.logo ? <img className="sheet-logo" src={s.logo} alt="" /> : null}<b>{s.company}</b><small>{[s.identity, s.header].filter(Boolean).join(" · ")}</small></header>
       <p>{fillIn(body, filled)}</p>
+      {signers.length ? <div className="sheet-signers">{signers.map((x, i) => <div key={`${i} ${x}`}>{fillIn(x, filled)}<br />Name, date and signature</div>)}</div> : null}
       <footer><span>{s.footer}</span><span>{s.pages === "none" ? "" : PAGES.find((p) => p.id === s.pages)?.label}</span></footer>
     </article>
   );
@@ -35,14 +38,14 @@ export function DocumentsView() {
   function use(t: Template) {
     const known: Record<string, string> = { company: stationery.company, event: episode.name, date: episode.date ?? "" };
     setEditing({ kind: "document", item: {
-      id: crypto.randomUUID(), scope: episode.id, title: `${t.type}: ${episode.name}`, templateId: t.id, templateVersion: t.version, body: t.body, stationery, version: 0,
-      values: Object.fromEntries(fieldsIn(t.body).map((f) => [f, known[f] ?? ""])),
+      id: crypto.randomUUID(), scope: episode.id, title: `${t.type}: ${episode.name}`, templateId: t.id, templateVersion: t.version, body: t.body, signers: t.signers, stationery, version: 0,
+      values: Object.fromEntries(fieldsIn(wordingOf(t)).map((f) => [f, known[f] ?? ""])),
     } });
   }
   function saveTemplate(t: Template): string | void {
-    if (!t.name.trim() || !t.type.trim() || !t.body.trim()) return "Enter a name, a type and the text.";
-    if (t.body.replace(/{{\s*\w+\s*}}/g, "").includes("{{")) return "Write each blank as {{one_word}}, with letters, numbers and _ only.";
-    saveSetup("templates", { ...t, version: t.version + 1 });
+    const next = nextTemplate(templates.find((x) => x.id === t.id), t, { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
+    if (typeof next === "string") return next;
+    saveSetup("templates", next);
   }
 
   return (
@@ -53,7 +56,7 @@ export function DocumentsView() {
         {mine.length ? (
           <ul className="rows">
             {mine.map((d) => {
-              const open = fieldsIn(d.body).filter((f) => !d.values[f]?.trim()).length;
+              const open = fieldsIn(wordingOf(d)).filter((f) => !d.values[f]?.trim()).length;
               return <li key={d.id}><div><b>{d.title}</b><small>Version {d.version} · from template version {d.templateVersion}</small></div><span className="badge">{open ? `${open} blank` : "Filled in"}</span><button type="button" className="button button-small" aria-label={`Edit ${d.title}`} onClick={() => setEditing({ kind: "document", item: d })}>Edit</button></li>;
             })}
           </ul>
@@ -69,7 +72,7 @@ export function DocumentsView() {
             <li key={t.id}>
               <div><b>{t.name}</b><small>{t.type} · version {t.version}</small></div>
               <button type="button" className="button button-small" aria-label={`Edit ${t.name}`} onClick={() => setEditing({ kind: "template", item: t })}>Edit</button>
-              <button type="button" className="button button-small" aria-label={`Copy ${t.name}`} onClick={() => setEditing({ kind: "template", item: { ...t, id: crypto.randomUUID(), name: `${t.name} (copy)`, version: 0 } })}>Copy</button>
+              <button type="button" className="button button-small" aria-label={`Copy ${t.name}`} onClick={() => setEditing({ kind: "template", item: { ...t, id: crypto.randomUUID(), name: `${t.name} (copy)`, version: 0, past: undefined } })}>Copy</button>
               <button type="button" className="button button-small button-primary" aria-label={`Use ${t.name}`} onClick={() => use(t)}>Use</button>
             </li>
           ))}
@@ -94,6 +97,7 @@ export function DocumentsView() {
                 <TextField label="Footer" value={s.footer} onChange={(footer) => set({ footer })} />
                 <SelectField label="Page numbers" value={s.pages} options={PAGES} onChange={(v) => set({ pages: v as Stationery["pages"] })} />
               </div>
+              <LogoField logo={s.logo} onChange={(logo) => set({ logo })} />
               <Sheet stationery={s} body="Your text goes here." />
             </>
           )}
@@ -108,7 +112,9 @@ export function DocumentsView() {
                 <TextField label="Document type" value={t.type} onChange={(type) => set({ type })} />
               </div>
               <label className="field stacked"><span>Text</span><textarea rows={12} value={t.body} onChange={(e) => set({ body: e.target.value })} /></label>
-              <p className="quiet">Write a blank to fill in as {"{{fee}}"}. Blanks in this text: {fieldsIn(t.body).map(fieldLabel).join(", ") || "none"}.</p>
+              <label className="field stacked"><span>Lines to sign, one for each person</span><textarea rows={2} placeholder={"For {{company}}"} value={(t.signers ?? []).join("\n")} onChange={(e) => set({ signers: e.target.value ? e.target.value.split("\n") : [] })} /></label>
+              <p className="quiet">Write a blank to fill in as {"{{fee}}"}. Blanks in this text: {fieldsIn(wordingOf(t)).map(fieldLabel).join(", ") || "none"}.</p>
+              {t.past?.length ? <details><summary>Earlier versions ({t.past.length})</summary>{t.past.toReversed().map((p) => <div key={p.version} className="revision stacked"><p><b>Version {p.version}</b> <small>{p.name} · replaced by {personName(p.by)}, <When at={p.at} /></small></p><p>{p.body}</p>{p.signers?.length ? <p>To sign: {p.signers.join(", ")}</p> : null}<button type="button" className="button button-small" onClick={() => set({ name: p.name, type: p.type, body: p.body, signers: p.signers })}>Use the text of version {p.version}</button></div>)}</details> : null}
             </>
           )}
         </FormModal>
@@ -116,15 +122,15 @@ export function DocumentsView() {
       {editing?.kind === "document" ? (
         <FormModal title={editing.item.title} initial={editing.item} saveLabel="Save draft" onClose={close} onSave={(d) => (d.title.trim() ? saveSetup("documents", { ...d, version: d.version + 1 }) : "Enter a title.")}>
           {(d, set) => {
-            const open = fieldsIn(d.body).filter((f) => !d.values[f]?.trim());
+            const open = fieldsIn(wordingOf(d)).filter((f) => !d.values[f]?.trim());
             return (
               <>
                 <TextField label="Title" value={d.title} onChange={(title) => set({ title })} />
                 <div className="record-fields two stacked">
-                  {fieldsIn(d.body).map((f) => <TextField key={f} label={fieldLabel(f)} value={d.values[f] ?? ""} onChange={(v) => set({ values: { ...d.values, [f]: v } })} />)}
+                  {fieldsIn(wordingOf(d)).map((f) => <TextField key={f} label={fieldLabel(f)} value={d.values[f] ?? ""} onChange={(v) => set({ values: { ...d.values, [f]: v } })} />)}
                 </div>
                 {open.length ? <p className="quiet stacked" role="status">Still blank: {open.map(fieldLabel).join(", ")}.</p> : null}
-                <Sheet id="draft-on-paper" stationery={d.stationery} body={d.body} values={d.values} />
+                <Sheet id="draft-on-paper" stationery={d.stationery} body={d.body} values={d.values} signers={d.signers} />
                 <p className="stacked"><PrintButton target="draft-on-paper" about="Draft, not signed" /></p>
               </>
             );

@@ -6,6 +6,7 @@ import { isSignedIn, mayRun } from "@/data/me";
 import { resetSettings } from "@/data/settings-store";
 import { DefaultsView } from "./defaults-view";
 import { EmailsView, OutboxView } from "./emails-view";
+import { HistoryView } from "./history-view";
 import { IntegrationsView } from "./integrations-view";
 import { KnowledgeView } from "./knowledge-view";
 import { TeamsView } from "./people-views";
@@ -20,6 +21,7 @@ const VIEWS = [
   { id: "outbox", label: "Local outbox", View: OutboxView },
   { id: "integrations", label: "Integrations & APIs", View: IntegrationsView },
   { id: "knowledge", label: "Company knowledge", View: KnowledgeView },
+  { id: "history", label: "Change history", View: HistoryView },
 ];
 
 export function SettingsScreen() {

@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FeedbackScreen } from "@/components/feedback/list";
 import { forget, recent } from "@/components/feedback/watch";
+import { pageAsSvg } from "@/components/feedback/page-picture";
 import { TopBar } from "@/components/top-bar";
 import { WorkspaceProvider } from "@/components/workspace";
 import { crc32, feedbackFile, keepLast, zip, type Feedback } from "@/data/feedback";
 import { resetFeedback } from "@/data/feedback-store";
 
 const taken = vi.hoisted(() => ({ picture: null as Blob | null }));
-vi.mock("@/components/feedback/capture", () => ({ canCapture: () => true, takePicture: async () => taken.picture, readPicture: async () => null }));
+vi.mock("@/components/feedback/capture", () => ({ picturePage: async () => taken.picture, readPicture: async () => null }));
 vi.mock("@/app/login/actions", () => ({ signOut: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/finance", useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
@@ -70,11 +71,32 @@ it("keeps the words when the browser cannot keep the picture", async () => {
   show();
   await userEvent.click((await menu()).getByRole("button", { name: "Give feedback" }));
   const form = within(await screen.findByRole("dialog", { name: "Feedback" }));
-  expect(form.getByRole("img")).toBeTruthy();
+  expect(await form.findByRole("img")).toBeTruthy();
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
   await userEvent.type(form.getByLabelText(/What happened/), "Look here");
   await userEvent.click(form.getByRole("button", { name: "Save feedback" }));
   await screen.findByRole("region", { name: "Look here" });
   expect((JSON.parse(localStorage.getItem("fon-feedback-v1")!) as Feedback[])[0].picture).toBe(false);
+});
+
+it("copies the whole page without the menu, windows or passwords", async () => {
+  const sheet = document.head.appendChild(document.createElement("style"));
+  sheet.textContent = ".tall { height: calc(50vh - 10px); }";
+  const box = document.body.appendChild(document.createElement("div"));
+  box.innerHTML = '<input aria-label="a"><input type="password"><textarea></textarea><select><option>one</option><option>two</option></select><div id="account-menu">menu words</div><dialog open>window words</dialog>';
+  box.querySelector("input")!.value = "typed & kept";
+  box.querySelector<HTMLInputElement>("[type=password]")!.value = "hidden-word";
+  box.querySelector("textarea")!.value = "long\u0001 words";
+  box.querySelector("select")!.selectedIndex = 1;
+  const { svg } = await pageAsSvg();
+  sheet.remove(); box.remove();
+  const read = new DOMParser().parseFromString(svg, "image/svg+xml");
+  expect(read.querySelector("parsererror")).toBeNull();
+  expect(read.querySelector("input")!.getAttribute("value")).toBe("typed & kept");
+  expect(read.querySelector("textarea")!.textContent).toBe("long words");
+  expect(read.querySelector("option[selected]")!.textContent).toBe("two");
+  expect(svg).toMatch(new RegExp(`calc\\(.*\\b${innerHeight / 2}px`));
+  expect(svg).not.toMatch(/hidden-word|menu words|window words/);
 });
 
 it("notices failed requests without what stands after the question mark", async () => {

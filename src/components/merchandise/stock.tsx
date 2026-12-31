@@ -8,13 +8,16 @@ import { addHold, bookDelivery, canReverse, changeCondition, deliveries, holdsOf
 import { changeMerchandise } from "@/data/merchandise-store";
 import { cents } from "@/data/obligations";
 import { usePurchasing } from "@/data/purchases-store";
-import { personName } from "@/data/work";
+import { CURRENT_PERSON_ID, personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { MoneyTable } from "../finance/parts";
 import { dateText } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
+import { WaitsHere } from "../shared/waits-here";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { useWorkspace } from "../workspace";
+import { useMerchSteps } from "./my-steps";
 import { itemOptions, MerchPage, toLines, useMerchData, type Amounts, type MerchData } from "./parts";
 
 const SHOWN = 40;
@@ -28,6 +31,9 @@ export function StockScreen() {
   const [reversing, setReversing] = useState<Movement | null>(null);
   const close = () => setDoing("");
   const waiting = deliveries(s, usePurchasing()).filter((x) => x.scope === scope);
+  const { roleId } = useWorkspace();
+  const steps = useMerchSteps(roleId, scope, "");
+  const mine = useMerchSteps(roleId, scope, CURRENT_PERSON_ID).length;
   const items = itemOptions(s);
   const spots = places.map((p) => ({ id: p.id, label: p.name }));
   const history = s.movements.filter((m) => m.scope === scope).toReversed();
@@ -35,6 +41,7 @@ export function StockScreen() {
   return (
     <MerchPage d={d} title="Stock" note="What is where. Every number is the sum of recorded movements."
       action={d.canEdit ? <div className="inline-actions wrap"><button type="button" className="button button-primary" onClick={() => setDoing("receive")}>Receive goods</button><button type="button" className="button" onClick={() => setDoing("condition")}>Damaged goods</button><button type="button" className="button" onClick={() => setDoing("hold")}>Keep goods</button></div> : undefined}>
+      <WaitsHere steps={steps} mine={mine} />
       {waiting.length ? (
         <section className="panel" aria-label="Delivered orders">
           <h2>Delivered orders to put in stock</h2>

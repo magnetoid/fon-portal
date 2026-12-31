@@ -10,7 +10,7 @@ import { useFeedback } from "@/data/feedback-store";
 import { usePeople } from "@/data/people-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID } from "@/data/work";
-import { canCapture, takePicture } from "./feedback/capture";
+import { picturePage } from "./feedback/capture";
 import { Report } from "./feedback/report";
 import { logStep, recent, startWatching } from "./feedback/watch";
 import { Avatar } from "./people/photo";
@@ -19,7 +19,7 @@ import { useWorkspace } from "./workspace";
 /** The menu of the person: who they are, their settings, feedback, and the way out when sign-in is switched on. */
 export function Account() {
   const [open, setOpen] = useState(false);
-  const [report, setReport] = useState<{ context: Context; picture: Blob | null } | null>(null);
+  const [report, setReport] = useState<{ context: Context; picture: Promise<Blob | null> } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const path = usePathname();
@@ -42,14 +42,16 @@ export function Account() {
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
   }, [open]);
 
-  async function give() {
+  function give() {
     const context: Context = {
       path: location.pathname + location.search, title: document.title.replace(" · FoN Portal", ""), dialog: document.querySelector("dialog[open]")?.getAttribute("aria-label") ?? "",
       episode: scopes.find((s) => s.id === episodeId)?.label ?? "All operations", role, person: me?.name ?? "", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`,
       language: navigator.language, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...recent(),
     };
+    // The page is copied right here, before the popup covers it.
+    const picture = picturePage();
     setOpen(false);
-    setReport({ context, picture: canCapture() ? await takePicture() : null });
+    setReport({ context, picture });
   }
 
   return (
@@ -65,18 +67,18 @@ export function Account() {
             <small>{mayPreview ? `Previewing as ${role}` : role}</small>
           </div>
           <nav aria-label="Your menu" onClick={() => setOpen(false)}>
-            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link></> : null}
+            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link><Link href="/role-guides">Guide for your role</Link></> : null}
             {mayOpen(roleId, "/settings") ? <Link href="/settings">Workspace settings</Link> : null}
           </nav>
           <div className="account-part">
-            <button type="button" onClick={() => void give()}>Give feedback</button>
-            <small>Takes a picture of this screen and notes any errors.</small>
+            <button type="button" onClick={give}>Give feedback</button>
+            <small>Takes a picture of the whole page and notes any errors.</small>
             {staff ? <Link href="/feedback" onClick={() => setOpen(false)}>All feedback{waiting ? ` (${waiting})` : ""}</Link> : null}
           </div>
           {me ? <form action={signOut} className="account-part"><button>Sign out</button></form> : null}
         </div>
       ) : null}
-      {report ? <Report context={report.context} first={report.picture} onClose={() => { setReport(null); button.current?.focus(); }} /> : null}
+      {report ? <Report context={report.context} taking={report.picture} onClose={() => { setReport(null); button.current?.focus(); }} /> : null}
     </div>
   );
 }

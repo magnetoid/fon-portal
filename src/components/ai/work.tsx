@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { activeOf, aiKey, close, itemsFor, prepare, review, roleOf, runFor, stageOf, taskProblem, type Known, type Run, type Verdict } from "@/data/ai";
+import { activeOf, addTest, aiHref, aiKey, close, isTest, itemsFor, mayBeTest, prepare, review, roleOf, runFor, stageOf, taskProblem, TEST_KINDS, testFrom, type Known, type Run, type Verdict } from "@/data/ai";
 import { addTask, changeAi, useAi } from "@/data/ai-store";
 import { useAccess } from "@/data/settings-store";
 import { personName, type Scope } from "@/data/work";
@@ -12,6 +12,7 @@ import { useWorld } from "../assistant/world";
 import { When } from "../cases/parts";
 import { Badge } from "../production/parts";
 import { FormModal } from "../settings/form-modal";
+import { SelectField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 
 const STATE: Record<Run["state"], [string, string]> = { draft: ["Read it", "review"], good: ["Usable", "done"], corrected: ["Corrected", "done"], wrong: ["Wrong", "blocked"], handed: ["Needs a person", "review"], returned: ["Came back", "review"], closed: ["Taken over", "done"], added: ["Task added", "done"] };
@@ -27,6 +28,7 @@ export function WorkTab({ roleId, scope, known }: { roleId: string; scope: Scope
   const { waiting } = useWorld(viewer, scope === "company" ? "global" : scope);
   const work = useWork();
   const [asking, setAsking] = useState<{ kind: keyof typeof ASK; run: Run } | null>(null);
+  const [testing, setTesting] = useState<Run | null>(null);
   const [error, setError] = useState("");
   const role = roleOf(roleId)!;
   const key = aiKey(roleId, scope);
@@ -53,6 +55,7 @@ export function WorkTab({ roleId, scope, known }: { roleId: string; scope: Scope
           </span>
         ) : canEdit && ["handed", "returned"].includes(r.state) ? <button type="button" className="button button-small" onClick={() => setAsking({ kind: "close", run: r })}>Take over</button>
           : canEdit && ["good", "corrected"].includes(r.state) && !taskProblem(s, r, waiting, work, known) ? <button type="button" className="button button-small button-primary" onClick={() => act(addTask(r.id, waiting, work, known))}>Add as a task</button> : null}
+        {canEdit && mayBeTest(r) ? isTest(s, r) ? <small>In the <Link href={aiHref(roleId, scope, "train")}>tests of the next version</Link></small> : <button type="button" className="text-button" aria-label={`Make a test of ${r.item.title}`} onClick={() => setTesting(r)}>Make it a test</button> : null}
       </div>
     </li>
   );
@@ -75,6 +78,19 @@ export function WorkTab({ roleId, scope, known }: { roleId: string; scope: Scope
         ))}</ul> : <p className="empty">Nothing waits here.</p> : null}
       </section>
       {done.length ? <section className="panel" aria-label="Finished"><h2>Finished</h2><ul className="rows">{done.map(row)}</ul></section> : null}
+      {testing ? (
+        <FormModal title="Make it a test" saveLabel="Add the test" initial={testFrom(testing)} onClose={() => setTesting(null)} onSave={(t) => changeAi((x) => addTest(x, testing.id, t))}>
+          {(t, set) => (
+            <>
+              <p>The next version has to answer this right before it is released. Take out names and other personal details.</p>
+              <SelectField label="Kind" value={t.kind} options={TEST_KINDS} onChange={(kind) => set({ kind })} />
+              <Area label="Question" rows={2} value={t.question} onChange={(question) => set({ question })} />
+              <Area label="Right answer" rows={3} value={t.expected} onChange={(expected) => set({ expected })} />
+              <Area label="Must not show (optional)" rows={2} value={t.forbidden} onChange={(forbidden) => set({ forbidden })} />
+            </>
+          )}
+        </FormModal>
+      ) : null}
       {asking ? (
         <FormModal title={ASK[asking.kind][0]} saveLabel={ASK[asking.kind][2]} initial={{ text: asking.kind === "corrected" ? asking.run.text : "" }} onClose={() => setAsking(null)}
           onSave={(r) => changeAi((x, a) => (asking.kind === "close" ? close(x, asking.run.id, r.text, a) : review(x, asking.run.id, asking.kind, r.text, a)))}>

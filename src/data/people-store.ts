@@ -7,7 +7,9 @@ import { SAMPLE_HIRING, type Hiring, type NewApplication } from "./hiring";
 import { newPerson, SAMPLE_PEOPLE, type People, type PeopleResult } from "./people";
 import { createSavedState } from "./saved-state";
 import type { Right } from "./settings";
-import { useAccess } from "./settings-store";
+import { queueSteps, useAccess } from "./settings-store";
+import { episodeName } from "./setup-store";
+import { hiringMessages } from "./step-mail";
 import { CURRENT_PERSON_ID, type Scope } from "./work";
 
 const lists = (o: unknown, keys: string[]) => !!o && keys.every((k) => Array.isArray((o as Record<string, unknown>)[k]));
@@ -24,6 +26,12 @@ export function keepProfile({ id, name, title }: { id: string; name: string; tit
   if (!people.get().some((p) => p.id === id)) people.set([...people.get(), { ...newPerson(id), name, title }]);
 }
 export const useHiring = hiring.use;
+export const getHiring = hiring.get;
+function saveHiring(next: Hiring) {
+  const before = hiring.get();
+  hiring.set(next);
+  queueSteps((s) => hiringMessages(before, next, { ...s, episode: episodeName }));
+}
 export const resetPeople = () => { people.reset(); hiring.reset(); };
 
 const now = (by: string): Act => ({ by, at: new Date().toISOString() });
@@ -37,15 +45,16 @@ export function changePeople(change: (p: People) => PeopleResult): string {
 export function changeHiring(change: (h: Hiring, act: Act, cases: Case[]) => Hiring | string, by: string = CURRENT_PERSON_ID): string {
   const next = change(hiring.get(), now(by), getCases());
   if (typeof next === "string") return next;
-  hiring.set(next);
+  saveHiring(next);
   return "";
 }
 /** For the two changes that touch an application and its case together. */
 export function changeBoth(change: (h: Hiring, cases: Case[], act: Act) => { hiring: Hiring; cases: Case[] } | string, by: string = CURRENT_PERSON_ID): string {
   const next = change(hiring.get(), getCases(), now(by));
   if (typeof next === "string") return next;
-  saveCases(next.cases);
-  hiring.set(next.hiring);
+  // The hiring step writes the message. The case it opens or stops would only repeat it.
+  saveCases(next.cases, false);
+  saveHiring(next.hiring);
   return "";
 }
 

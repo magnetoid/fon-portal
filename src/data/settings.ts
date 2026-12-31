@@ -1,5 +1,6 @@
 /** Settings: sample records and the rules behind them. Nothing here grants access, sends mail or connects a service. */
 import { SAMPLE_EPISODES, scopesOf } from "./setup";
+import type { About } from "./step-mail";
 import { SAMPLE_STAFF, type Scope } from "./work";
 
 export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean };
@@ -99,15 +100,23 @@ export const unknownVariables = (text: string) => [...text.matchAll(/{{\s*(.*?)\
 export const fillIn = (text: string, values: Record<string, string>) => text.replace(/{{\s*(\w+)\s*}}/g, (whole, name) => values[name] ?? whole);
 export const testValues = (rule: EmailRule, defaults: Defaults) => ({ recipient: "Alex Example", trigger: rule.trigger, record: "Sample record", episode: "Lis Be Freaks", organisation: defaults.organisation });
 
-export type Message = { id: string; ruleId: string; subject: string; body: string; sender: string; dueAt: string; outcome: null | "Simulated" | "Blocked" | "Skipped"; reason: string };
+export type Message = { id: string; ruleId: string; subject: string; body: string; sender: string; dueAt: string; outcome: null | "Simulated" | "Blocked" | "Skipped"; reason: string;
+  /** Only for a message that a step in a case or in hiring wrote (step-mail.ts). `key` keeps one step from writing twice. */
+  key?: string; about?: About; to?: string; side?: EmailRule["recipient"]; ruleVersion?: number; reminder?: boolean;
+  /** When it was last worked out, and the attempts that were blocked before. */
+  checkedAt?: string; tries?: { at: string; reason: string }[];
+};
 export const messageStatus = (m: Message, now: number) => m.outcome ?? (Date.parse(m.dueAt) <= now ? "Due" : "Scheduled");
 /** Works out what would happen to every message that is due. Finished messages never change again. */
-export function simulateDue(messages: Message[], rules: EmailRule[], now: number): Message[] {
+export function simulateDue(messages: Message[], rules: EmailRule[], now: number, problem: (m: Message) => Pick<Message, "outcome" | "reason"> | null = () => null): Message[] {
+  const checkedAt = new Date(now).toISOString();
   return messages.map((m) => {
     if (messageStatus(m, now) !== "Due") return m;
-    if (!rules.find((r) => r.id === m.ruleId)?.enabled) return { ...m, outcome: "Skipped", reason: "The rule is switched off" };
-    if (!m.sender) return { ...m, outcome: "Blocked", reason: "No sender address was set when this was queued" };
-    return { ...m, outcome: "Simulated", reason: "Nothing was sent" };
+    if (!rules.find((r) => r.id === m.ruleId)?.enabled) return { ...m, checkedAt, outcome: "Skipped", reason: "The rule is switched off" };
+    const no = problem(m);
+    if (no) return { ...m, checkedAt, ...no };
+    if (!m.sender) return { ...m, checkedAt, outcome: "Blocked", reason: "No sender address was set when this was queued" };
+    return { ...m, checkedAt, outcome: "Simulated", reason: "Nothing was sent" };
   });
 }
 
@@ -141,7 +150,24 @@ export const PROVIDERS: { id: string; use: string }[] = [
   ["Supplier / procurement API", "Quotes and orders"],
   ["Identity / account provisioning", "Accounts and invitations"],
 ].map(([id, use]) => ({ id, use }));
-export type Connection = { baseUrl: string; account: string; secretRef: string; owner: string; scopes: string; disabled: boolean };
+export type Connection = {
+  /** `account` and `secretRef` are for the test account. The live one is kept apart, so a test never touches real guests. */
+  baseUrl: string; account: string; secretRef: string; owner: string; scopes: string; disabled: boolean;
+  liveAccount?: string; liveSecretRef?: string;
+  /** What the service reports back, how work goes on without it, and who compares both sides. */
+  events?: string; fallback?: string; reconciler?: string;
+  /** The last time a person checked it, and what they found. */
+  checkedOn?: string | null; checkNote?: string;
+};
+export const MORE_OF_CONNECTION = ["liveAccount", "liveSecretRef", "events", "fallback", "reconciler", "checkNote"] as const;
+/** What is still missing in the record. It looks only at what is written here and calls nobody. */
+export function connectionGaps(c: Connection): string[] {
+  const gaps: [unknown, string][] = [
+    [c.owner, "Name an owner"], [c.account, "Enter the test account"], [c.secretRef, "Say where the test secret is kept"], [c.scopes, "Write the permissions it needs"], [c.liveAccount, "Enter the live account"], [c.liveSecretRef, "Say where the live secret is kept"],
+    [c.events, "Write which events it reports"], [c.fallback, "Say how work goes on without it"], [c.reconciler, "Name who compares the records"], [c.checkedOn, "Nobody has checked it yet"],
+  ];
+  return [...gaps.filter(([x]) => !x).map(([, text]) => text), ...(c.secretRef && c.secretRef === c.liveSecretRef ? ["Test and live use the same secret"] : [])];
+}
 export const EMPTY_CONNECTION: Connection = { baseUrl: "", account: "", secretRef: "", owner: "", scopes: "", disabled: false };
 export const connectionKey = (scope: Scope, provider: string) => `${scope}|${provider}`;
 export function connectionStatus(c?: Connection) {

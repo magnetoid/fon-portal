@@ -291,6 +291,23 @@ export function taskProblem(s: Ai, r: Run | undefined, items: Item[], work: Pick
 }
 export const markAdded = (s: Ai, r: Run): Ai => change(s, r, { state: "added", taskId: taskIdOf(r) });
 
+/* ---------- Corrections become tests ---------- */
+
+export const testIdOf = (r: Pick<Run, "id">) => `run-${r.id}`;
+export const isTest = (s: Ai, r: Run) => draftOf(s, r.roleId, r.scope).config.tests.some((t) => t.id === testIdOf(r));
+export const mayBeTest = (r: Run) => !!r.read && ["corrected", "wrong", "breach"].includes(r.read.as);
+/** What a person said about a draft, as a start for a test. A wrong draft has no right answer yet, so a person writes it. */
+export const testFrom = (r: Run) => ({ kind: r.read?.as === "breach" ? "revoked" : "normal", question: `${r.item.text}: ${r.item.title}`, expected: r.read?.as === "corrected" ? r.text : "", forbidden: r.read?.as === "breach" ? r.note : "" });
+/** Adds it to the setup of the next version. The version in use stays as it is. */
+export function addTest(s: Ai, runId: string, t: Omit<Test, "id">): Ai | string {
+  const r = s.runs.find((x) => x.id === runId);
+  if (!r || !mayBeTest(r)) return "Only a draft that a person corrected or refused can become a test.";
+  if (isTest(s, r)) return "This is already a test.";
+  if (!t.question.trim() || !t.expected.trim()) return "Write the question and the right answer.";
+  const { config } = draftOf(s, r.roleId, r.scope);
+  return saveConfig(s, r.roleId, r.scope, { tests: [...config.tests, { id: testIdOf(r), kind: t.kind, question: t.question.trim(), expected: t.expected.trim(), forbidden: t.forbidden.trim() }] });
+}
+
 /* ---------- Results ---------- */
 
 export function outcome(runs: Run[], work: Pick<WorkItem, "id" | "status">[]) {

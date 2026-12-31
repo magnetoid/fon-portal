@@ -7,10 +7,12 @@ import { addPerson, changePerson, checkPlace, inChart, leaveChart, newPerson, pl
 import { changePeople, usePeople, usePeopleAccess } from "@/data/people-store";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
-import { scopeLabel } from "@/data/work";
+import { CURRENT_PERSON_ID, scopeLabel } from "@/data/work";
 import { FormModal } from "../settings/form-modal";
 import { InlineText, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
+import { WaitsHere } from "../shared/waits-here";
+import { useHiringSteps } from "./my-steps";
 import { PeoplePage, TeamCard } from "./parts";
 import { Avatar } from "./photo";
 
@@ -22,7 +24,9 @@ export function DirectoryScreen() {
   const router = useRouter();
   const people = usePeople();
   const scopes = useScopes();
-  const { roleId } = useWorkspace();
+  const { roleId, episodeId } = useWorkspace();
+  const steps = useHiringSteps(roleId, episodeId, "");
+  const mine = useHiringSteps(roleId, episodeId, CURRENT_PERSON_ID).length;
   const may = usePeopleAccess(roleId);
   const readable = scopes.filter((s) => may("People & organisation", s.id, "read"));
   const [scope, setScope] = useState("company");
@@ -38,6 +42,7 @@ export function DirectoryScreen() {
   return (
     <PeoplePage title="People & organisation" note="Who reports to whom. Permissions are in Settings and do not change here." needs="People & organisation"
       action={canEdit ? <button type="button" className="button button-primary" onClick={() => start(null)}>Add person</button> : undefined}>
+      {may("Crew & freelancers", scope, "read") || steps.length ? <WaitsHere steps={steps} mine={mine} /> : null}
       <div className="view-options">
         <div className="view-tabs" role="group" aria-label="Show">{[["chart", "Chart"], ["list", "Directory"]].map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => open({ view: id })}>{label}</button>)}</div>
         <SelectField label="Reporting in" value={scope} options={readable} onChange={setScope} />

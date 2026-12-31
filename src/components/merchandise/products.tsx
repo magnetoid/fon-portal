@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { money } from "@/data/artists";
 import { emptyProduct, priceOf, saveProduct, setPrice, stockEverywhere, type Product } from "@/data/merchandise";
 import { changeMerchandise } from "@/data/merchandise-store";
+import { approved, assetById, problemWith, versionOf } from "@/data/media";
+import { useMedia } from "@/data/media-store";
 import { CURRENCIES } from "@/data/plan";
+import { assetHref, PickFile, RefLine, Thumb } from "../media/parts";
 import { FileLink } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, SelectField, TextField } from "../work/fields";
@@ -18,6 +22,8 @@ export function ProductsScreen() {
   const { s, scope } = d;
   const [editing, setEditing] = useState<Product | null>(null);
   const [pricing, setPricing] = useState<Product | null>(null);
+  const [choosing, setChoosing] = useState<Product | null>(null);
+  const m = useMedia();
   const now = pricing ? priceOf(s, scope, pricing.id) : undefined;
   return (
     <MerchPage d={d} title="Products" note="Products are shared by every episode. Each episode has its own price." action={d.canEdit ? <button type="button" className="button button-primary" onClick={() => setEditing(emptyProduct())}>Add a product</button> : undefined}>
@@ -30,7 +36,8 @@ export function ProductsScreen() {
               <span className={`badge badge-${STATUS[p.status][1]}`}>{STATUS[p.status][0]}</span>
             </header>
             {p.variants.length ? <ul className="rows">{p.variants.map((v) => <li key={v.id}><div><b>{[v.colour, v.size].filter(Boolean).join(", ") || p.name}</b><small>{v.sku}{v.barcode ? ` · barcode ${v.barcode}` : ""}</small></div><span>{stockEverywhere(s, v.id)} in stock</span></li>)}</ul> : <p className="quiet">No sizes or colours yet.</p>}
-            <div className="inline-actions wrap">{d.canEdit ? <><button type="button" className="button button-small" onClick={() => setPricing(p)}>{price ? "Change the price" : "Set the price"}</button><button type="button" className="text-button" onClick={() => setEditing(p)}>Edit</button></> : null}<FileLink link={p.artwork}>Open the artwork</FileLink></div>
+            {p.art ? <div className="idea stacked"><Thumb v={versionOf(m, p.art)} kind={assetById(m, p.art.assetId)?.kind ?? "image"} /><div><Link href={assetHref(p.art.assetId)}><b>{assetById(m, p.art.assetId)?.name ?? "Artwork"}</b></Link><RefLine m={m} r={p.art} channel="" today={d.today} /></div></div> : null}
+            <div className="inline-actions wrap">{d.canEdit ? <><button type="button" className="button button-small" onClick={() => setPricing(p)}>{price ? "Change the price" : "Set the price"}</button><button type="button" className="text-button" onClick={() => setEditing(p)}>Edit</button><button type="button" className="text-button" aria-label={`Approved artwork for ${p.name}`} onClick={() => setChoosing(p)}>{p.art ? "Change the artwork" : "Choose approved artwork"}</button>{p.art ? <button type="button" className="text-button" aria-label={`Remove the artwork of ${p.name}`} onClick={() => changeMerchandise((x) => saveProduct(x, { ...x.products.find((y) => y.id === p.id)!, art: null }))}>Remove the artwork</button> : null}</> : null}<FileLink link={p.artwork}>Open the artwork</FileLink></div>
           </section>
         );
       }) : <p className="empty">No products yet.</p>}
@@ -54,6 +61,15 @@ export function ProductsScreen() {
             </>
           )}
         </FormModal>
+      ) : null}
+      {choosing ? (
+        <PickFile title={`Artwork for ${choosing.name}`} scope={scope} whole onClose={() => setChoosing(null)} onPick={(r) => {
+          const a = assetById(m, r.assetId);
+          const no = problemWith(m, r, "", d.today);
+          const pin = r.pin ?? (a && approved(a)?.n);
+          // The product keeps one exact version, so a later file never changes what was ordered.
+          return no || !pin ? no || "No version is approved yet." : changeMerchandise((x) => saveProduct(x, { ...x.products.find((p) => p.id === choosing.id)!, art: { assetId: r.assetId, pin } }));
+        }} />
       ) : null}
       {pricing ? (
         <FormModal title={`Price of ${pricing.name}`} initial={{ price: (now?.price ?? null) as number | null, currency: now?.currency ?? "EUR", taxRate: (now?.taxRate ?? null) as number | null }} onClose={() => setPricing(null)} onSave={(r) => changeMerchandise((x, act) => setPrice(x, { ...r, scope, productId: pricing.id }, act))}>

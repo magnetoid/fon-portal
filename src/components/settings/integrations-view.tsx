@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { connectionKey, connectionStatus, EMPTY_CONNECTION, isSecretRef, PROVIDERS, type Connection } from "@/data/settings";
+import { connectionGaps, connectionKey, connectionStatus, EMPTY_CONNECTION, isSecretRef, PROVIDERS, type Connection } from "@/data/settings";
 import { mayRun } from "@/data/me";
 import { updateSettings, useSettings } from "@/data/settings-store";
-import { safeLink, type Scope } from "@/data/work";
+import { formatDate, safeLink, type Scope } from "@/data/work";
 import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
-import { SelectField, TextField } from "../work/fields";
+import { DateField, SelectField, TextField } from "../work/fields";
+import { Area } from "../artists/parts";
 import { FormModal } from "./form-modal";
 
 export function IntegrationsView() {
-  const { connections } = useSettings();
+  const { connections, messages } = useSettings();
+  const pending = messages.filter((m) => !m.outcome || m.outcome === "Blocked").length;
   const { episodeId } = useWorkspace();
   const scopes = useScopes();
   const [scope, setScope] = useState<Scope>(scopes.find((s) => s.id === episodeId)?.id ?? "company");
@@ -21,7 +23,7 @@ export function IntegrationsView() {
 
   function save(c: Connection): string | void {
     if (c.baseUrl && !safeLink(c.baseUrl)) return "The address must start with https://";
-    if (c.secretRef && !isSecretRef(c.secretRef)) return "Enter only where the secret is kept, such as vault/gmail/staging. Never paste the secret itself.";
+    if ([c.secretRef, c.liveSecretRef].some((x) => x && !isSecretRef(x))) return "Enter only where the secret is kept, such as vault/gmail/staging. Never paste the secret itself.";
     updateSettings({ connections: { ...connections, [connectionKey(scope, editing!)]: { ...c } } });
   }
 
@@ -38,7 +40,7 @@ export function IntegrationsView() {
           const connection = connections[connectionKey(scope, p.id)];
           return (
             <li key={p.id}>
-              <div><b>{p.id}</b><small>{p.use}{connection?.owner ? ` · ${connection.owner}` : ""}</small></div>
+              <div><b>{p.id}</b><small>{p.use}{connection?.owner ? ` · ${connection.owner}` : ""}</small>{connection?.checkedOn ? <small>Checked {formatDate(connection.checkedOn)} {connection.checkedOn.slice(0, 4)}{connection.checkNote ? `: ${connection.checkNote}` : ""}</small> : null}{p.id === "Gmail" && pending ? <small>{pending} {pending === 1 ? "message waits" : "messages wait"} in the outbox</small> : null}</div>
               <span className="badge">{connectionStatus(connection)}</span>
               <button type="button" className="button button-small" disabled={!mayRun(scope)} aria-label={`Configure ${p.id}`} onClick={() => setEditing(p.id)}>Configure</button>
             </li>
@@ -50,13 +52,23 @@ export function IntegrationsView() {
         <FormModal title={editing} initial={connections[connectionKey(scope, editing)] ?? EMPTY_CONNECTION} saveLabel="Save configuration" onClose={() => setEditing(null)} onSave={save}>
           {(c, set) => (
             <>
+              <p>{PROVIDERS.find((p) => p.id === editing)!.use}. The first account and secret are for tests, the second ones for the live service.</p>
               <div className="record-fields two">
                 <TextField label="Owner" value={c.owner} onChange={(owner) => set({ owner })} />
+                <TextField label="Who compares the records" value={c.reconciler ?? ""} onChange={(reconciler) => set({ reconciler })} />
                 <TextField label="Account name or ID" value={c.account} onChange={(account) => set({ account })} />
                 <TextField label="Where the secret is kept" placeholder="vault/service/staging" autoComplete="off" value={c.secretRef} onChange={(secretRef) => set({ secretRef })} />
                 <TextField label="Service address" type="url" placeholder="https://" value={c.baseUrl} onChange={(baseUrl) => set({ baseUrl })} />
                 <TextField label="Permissions it needs" value={c.scopes} onChange={(scopes) => set({ scopes })} />
+                <TextField label="Live account" value={c.liveAccount ?? ""} onChange={(liveAccount) => set({ liveAccount })} />
+                <TextField label="Where the live secret is kept" placeholder="vault/service/live" autoComplete="off" value={c.liveSecretRef ?? ""} onChange={(liveSecretRef) => set({ liveSecretRef })} />
+                <TextField label="Events it reports" placeholder="order.paid, order.refunded" value={c.events ?? ""} onChange={(events) => set({ events })} />
+                <DateField label="Last checked on" value={c.checkedOn ?? null} onSave={(checkedOn) => set({ checkedOn })} />
+                <TextField label="What the check found" value={c.checkNote ?? ""} onChange={(checkNote) => set({ checkNote })} />
               </div>
+              <Area label="How work goes on without the connection" rows={2} value={c.fallback ?? ""} onChange={(fallback) => set({ fallback })} />
+              {connectionGaps(c).length ? <details><summary>{connectionGaps(c).length} things still to fill in</summary><ul className="warnings">{connectionGaps(c).map((x) => <li key={x}>{x}</li>)}</ul></details> : <p className="stacked">The record is complete.</p>}
+              <p className="quiet">This looks only at what is written here. It does not call the service.</p>
               <p className="quiet stacked">Never paste a password or key here. Enter only the place where it is kept.</p>
               <label className="check"><input type="checkbox" checked={c.disabled} onChange={(e) => set({ disabled: e.target.checked })} /> Switch off for this episode</label>
             </>

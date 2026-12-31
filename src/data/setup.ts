@@ -1,6 +1,7 @@
 /** Setup: episodes, the work they need and documents. Nothing here signs, sends or runs anything. */
 import type { Archived } from "./archive";
 import type { Act } from "./cases";
+import type { ScopeVersion } from "./episode-scope";
 import { CATALOGUE_VERSION, deliverable, forScale, type Deliverable } from "./catalogue";
 import { emptyPlan, EXAMPLE_PLAN, STREAMS, type Holder, type Plan } from "./plan";
 import { addDays, createItem, withPast, type Department, type Scope, type ScopeOption, type WorkItem } from "./work";
@@ -35,6 +36,8 @@ export type Episode = {
   date: string | null; capacity: number | null;
   /** Every confirmed date that this event left. */
   moves?: DateMove[];
+  /** Every saved list of work, the last one in use. */
+  scopeVersions?: ScopeVersion[];
   holders: Record<string, Holder>; parties: string[]; raci: Record<string, "R" | "C" | "I">;
   scope: string[]; plan: Plan;
 };
@@ -142,9 +145,23 @@ export function dueChanges(work: WorkItem[], e: Episode) {
 
 /* ---------- Documents ---------- */
 
-export type Stationery = { company: string; identity: string; header: string; footer: string; pages: "of" | "number" | "none" };
-export type Template = { id: string; name: string; type: string; body: string; version: number };
-export type DraftDocument = { id: string; scope: Scope; title: string; templateId: string; templateVersion: number; body: string; values: Record<string, string>; stationery: Stationery; version: number };
+/** `logo` is a small picture kept as text. */
+export type Stationery = { company: string; identity: string; header: string; footer: string; pages: "of" | "number" | "none"; logo?: string };
+/** `signers` are the lines to sign on. `past` holds every earlier version. */
+type TemplateText = { name: string; type: string; body: string; version: number; signers?: string[] };
+export type PastTemplate = TemplateText & Act;
+export type Template = TemplateText & { id: string; past?: PastTemplate[] };
+/** The next version of a template. The one before stays readable. */
+export function nextTemplate(old: Template | undefined, t: Template, act: Act): Template | string {
+  if (!t.name.trim() || !t.type.trim() || !t.body.trim()) return "Enter a name, a type and the text.";
+  const signers = (t.signers ?? []).map((x) => x.trim()).filter(Boolean);
+  if ([t.body, ...signers].join(" ").replace(/{{\s*\w+\s*}}/g, "").includes("{{")) return "Write each blank as {{one_word}}, with letters, numbers and _ only.";
+  const { id: _id, past, ...before } = old ?? { ...t, past: undefined };
+  return { ...t, signers, version: (old?.version ?? 0) + 1, past: old ? [...(past ?? []), { ...before, ...act }] : [] };
+}
+/** The text of a document together with its lines to sign, where blanks can be. */
+export const wordingOf = (d: { body: string; signers?: string[] }) => [d.body, ...(d.signers ?? [])].join("\n");
+export type DraftDocument = { id: string; scope: Scope; title: string; templateId: string; templateVersion: number; body: string; values: Record<string, string>; stationery: Stationery; version: number; signers?: string[] };
 const NOT_LEGAL = "Sample wording. A lawyer must check it before use.";
 const outline = (type: string, body: string): Template => ({ id: type.toLowerCase().replaceAll(" ", "-"), name: `${type} outline`, type, version: 1, body: `${body}\n\n${NOT_LEGAL}` });
 export const SAMPLE_TEMPLATES: Template[] = [

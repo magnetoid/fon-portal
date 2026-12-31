@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { saveScope, scopeChanges, scopeVersions, type ScopeChange } from "@/data/episode-scope";
 import { evaluate, euro } from "@/data/plan";
 import { checkEpisode, dueChanges, FUNCTIONS_OF_AN_EVENT, moveDate, planOf, stillOpen } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
@@ -18,7 +19,6 @@ export function ScopeView() {
   const work = useWork();
   const [draft, setDraft] = useState<typeof episode | null>(null);
   const [error, setError] = useState("");
-  // Only the detail fields wait for Save. The work list saves at once.
   const shown = draft ?? episode;
   const [reason, setReason] = useState("");
   const leaves = !!episode.date && shown.date !== episode.date;
@@ -55,9 +55,54 @@ export function ScopeView() {
       <section className="panel">
         <h2>Work this episode needs</h2>
         <p>Choosing work creates no tasks. Removing it here keeps tasks that already exist. <Link href="/setup?view=tasks">Open the task generator</Link></p>
-        <WorkPicker episode={episode} set={save} />
+        <WorkList key={episode.id} />
       </section>
       <Compare />
+    </>
+  );
+}
+
+/** Chosen first, then compared with the list in use, and only then saved as a new version. */
+function WorkList() {
+  const { episode, save } = useEpisode();
+  const work = useWork();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState("");
+  const shown = draft ?? episode.scope;
+  const { added, removed } = scopeChanges(episode, shown, work);
+  const versions = scopeVersions(episode);
+  const now = versions.at(-1)!;
+  const stop = () => { setDraft(null); setNote(""); setProblem(""); };
+  function keep() {
+    const next = saveScope(episode, shown, note, { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
+    if (typeof next === "string") return setProblem(next);
+    save(next);
+    stop();
+  }
+  const list = (title: string, items: ScopeChange[], say: string) => (items.length ? <><h3>{title}</h3><ul className="rows">{items.map((x) => <li key={x.id}><div><b>{x.name}</b>{x.task ? <small>{say}</small> : null}</div></li>)}</ul></> : null);
+  return (
+    <>
+      <WorkPicker episode={{ ...episode, scope: shown }} set={(change) => { setDraft(change.scope ?? shown); setProblem(""); }} />
+      {added.length || removed.length ? (
+        <section className="revision stacked" aria-label="Review the changes">
+          <p><b>{[added.length && `${added.length} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(", ")}.</b> Nothing is saved yet.</p>
+          {list("Added", added, "Its task from before is still there.")}
+          {list("Removed", removed, "Its task stays. Close it yourself if nobody needs it.")}
+          <TextField label="Why it changes (optional)" value={note} onChange={setNote} />
+          <div className="form-actions"><button type="button" className="button button-primary" onClick={keep}>Save as version {now.n + 1}</button><button type="button" className="button" onClick={stop}>Drop the changes</button></div>
+        </section>
+      ) : null}
+      {problem ? <p role="alert" className="field-error">{problem}</p> : null}
+      {versions.length > 1 ? (
+        <details className="stacked"><summary>Version {now.n} is in use. Earlier versions</summary>
+          <ul className="rows">{versions.toReversed().map((v, i) => {
+            const before = versions[versions.length - 2 - i];
+            const diff = before ? scopeChanges({ id: episode.id, scope: before.scope }, v.scope, []) : null;
+            return <li key={v.n}><div><b>Version {v.n}</b><small>{v.scope.length} chosen{diff ? ` · ${diff.added.length} added, ${diff.removed.length} removed` : ""}{v.by ? <> · {personName(v.by)}, <When at={v.at} /></> : ""}</small>{v.note ? <small>{v.note}</small> : null}{diff ? <small>{[...diff.added.map((x) => `+ ${x.name}`), ...diff.removed.map((x) => `− ${x.name}`)].slice(0, 6).join(", ")}{diff.added.length + diff.removed.length > 6 ? ` and ${diff.added.length + diff.removed.length - 6} more` : ""}</small> : null}</div>{i ? <button type="button" className="button button-small" aria-label={`Compare with version ${v.n}`} onClick={() => setDraft(v.scope)}>Compare and use again</button> : <span className="badge badge-done">In use</span>}</li>;
+          })}</ul>
+        </details>
+      ) : null}
     </>
   );
 }

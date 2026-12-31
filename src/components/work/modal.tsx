@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../icon";
 
 /** A page that opens over the screen. Mount it to open; `onClose` runs after focus has returned. */
-export function Modal({ label, onClose, mayClose = () => true, children }: {
-  label: string; onClose: () => void; mayClose?: () => boolean; children: ReactNode;
+export function Modal({ label, onClose, mayClose = () => true, small, children }: {
+  label: string; onClose: () => void; mayClose?: () => boolean; /** A popup as high as what is in it. */ small?: boolean; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -18,7 +18,7 @@ export function Modal({ label, onClose, mayClose = () => true, children }: {
     <dialog
       ref={dialog}
       aria-label={label}
-      className={expanded ? "modal modal-expanded" : "modal"}
+      className={small ? "modal modal-small" : expanded ? "modal modal-expanded" : "modal"}
       onClose={onClose}
       onCancel={(event) => {
         event.preventDefault();
@@ -28,7 +28,7 @@ export function Modal({ label, onClose, mayClose = () => true, children }: {
     >
       <div className="modal-bar">
         <span><Icon name="page" size={14} /> {label}</span>
-        <button type="button" className="text-button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Shrink page" : "Expand page"}</button>
+        {small ? null : <button type="button" className="text-button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Shrink page" : "Expand page"}</button>}
         <button type="button" className="icon-button" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
       </div>
       <div className="modal-body">{children}</div>

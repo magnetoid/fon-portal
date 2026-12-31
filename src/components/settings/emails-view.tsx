@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DEFAULT_RULES, fillIn, messageStatus, testValues, unknownVariables, WORKFLOWS, type EmailRule } from "@/data/settings";
-import { queueTest, runOutbox, saveRecord, useSettings } from "@/data/settings-store";
+import { retryMessage, runOutbox } from "@/data/outbox-store";
+import { queueTest, saveRecord, useSettings } from "@/data/settings-store";
 import { SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
 
@@ -102,7 +103,7 @@ export function OutboxView() {
   return (
     <section className="panel">
       <header>
-        <div><h2>Local outbox</h2><p>Shows what would happen to each message. Nothing leaves this browser.</p></div>
+        <div><h2>Local outbox</h2><p>Steps in cases and hiring that you take in this browser write their message here once. It shows what would happen to each one. Nothing leaves this browser.</p></div>
         <button type="button" className="button button-primary" disabled={!count("Due")} onClick={runOutbox}>Simulate due messages</button>
       </header>
       <dl className="counts">{STATUSES.map((s) => <div key={s}><dt>{s}</dt><dd>{count(s)}</dd></div>)}</dl>
@@ -110,8 +111,11 @@ export function OutboxView() {
       <ul className="rows">
         {found.map((m) => (
           <li key={m.id}>
-            <div><b>{m.subject}</b><small>Due {new Date(m.dueAt).toLocaleString(defaults.format, { dateStyle: "medium", timeStyle: "short", timeZone: defaults.timeZone })}{m.reason ? ` · ${m.reason}` : ""}</small></div>
+            <div><b>{m.subject}</b><small>Due {new Date(m.dueAt).toLocaleString(defaults.format, { dateStyle: "medium", timeStyle: "short", timeZone: defaults.timeZone })}{m.reason ? ` · ${m.reason}` : ""}</small>
+              {m.to ? <small>To {m.to}{m.ruleVersion ? ` · from version ${m.ruleVersion} of the message` : ""}</small> : null}
+              {m.tries?.length ? <details><summary>{m.tries.length === 1 ? "1 earlier attempt" : `${m.tries.length} earlier attempts`}</summary><ul className="rows">{m.tries.map((t) => <li key={t.at}><small>{new Date(t.at).toLocaleString(defaults.format, { dateStyle: "medium", timeStyle: "short", timeZone: defaults.timeZone })} · {t.reason}</small></li>)}</ul></details> : null}</div>
             <span className="badge">{m.status}</span>
+            {m.status === "Blocked" ? <button type="button" className="button button-small" aria-label={`Try again: ${m.subject}`} onClick={() => retryMessage(m.id)}>Try again</button> : null}
           </li>
         ))}
       </ul>

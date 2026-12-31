@@ -25,6 +25,7 @@ export const onEpisodeChange = (f: (id?: string) => void) => { watchers.add(f); 
 const tell = (id?: string) => watchers.forEach((f) => f(id));
 /** For events-sync.ts: every saved event, and a change that came from the database. */
 export const getEpisodes = () => store.get().episodes;
+export const episodeName = (scope: string) => (scope === "company" ? "the company" : store.get().episodes.find((e) => e.id === scope)?.name ?? "an event");
 export const setEpisodes = (episodes: Episode[]) => updateSetup({ episodes });
 
 export const resetSetup = () => { store.reset(); tell(); };

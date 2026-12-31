@@ -11,13 +11,15 @@ import { PARTY } from "@/data/cases";
 import { useAccess } from "@/data/settings-store";
 import { planOf } from "@/data/setup";
 import { useScopes, useSetup } from "@/data/setup-store";
-import { inEpisode, personName, scopeLabel } from "@/data/work";
+import { CURRENT_PERSON_ID, inEpisode, personName, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { Area, bookingHref, useArtistData } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
+import { WaitsHere } from "../shared/waits-here";
+import { usePurchaseSteps } from "./my-steps";
 import { OrdersPanel } from "./orders";
 import { dateText, FileLink, Problem, PurchaseBadge, purchaseHref, PurchasesPage } from "./parts";
 import { PurchaseForm } from "./purchase-form";
@@ -38,6 +40,8 @@ export function PurchasesScreen() {
   const [show, setShow] = useState("open");
   const [ownerId, setOwnerId] = useState("");
   const [filter, setFilter] = useState({ text: "", status: "", department: "", vendorId: "" });
+  const steps = usePurchaseSteps(roleId, episodeId, "");
+  const forMe = usePurchaseSteps(roleId, episodeId, CURRENT_PERSON_ID).length;
   const readable = s.purchases.filter((p) => may("Purchases", p.scope, "read"));
   const asked = params.get("purchase");
   const purchase = readable.find((p) => p.id === asked);
@@ -48,6 +52,7 @@ export function PurchasesScreen() {
     <PurchasesPage title="Purchases" note="From the request to the matched invoice." action={first && !asked ? <button type="button" className="button button-primary" onClick={() => setAdding(true)}>New purchase request</button> : undefined}>
       {purchase ? <PurchaseView key={purchase.id} s={s} p={purchase} tab={params.get("tab") ?? ""} /> : asked ? <p className="empty">This purchase does not exist here, or your role cannot open it. <Link href="/purchases">All purchases</Link></p> : (
         <>
+          <WaitsHere steps={steps} mine={forMe} />
           <div className="view-options">
             <SelectField label="Show" value={show} options={[{ id: "open", label: "Open purchases" }, { id: "all", label: "Also complete and closed" }]} onChange={setShow} />
             <SelectField label="Buyer" value={ownerId} empty="All buyers" options={OPTIONS.people} onChange={setOwnerId} />

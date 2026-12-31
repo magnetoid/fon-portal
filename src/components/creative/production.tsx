@@ -10,7 +10,7 @@ import { embedOf } from "@/data/embed";
 import { mayChange, NOT_YOURS } from "@/data/me";
 import { FIGMA_TEMPLATES } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
-import { STATUSES, type Status, type WorkItem } from "@/data/work";
+import { CURRENT_PERSON_ID, STATUSES, type Status, type WorkItem } from "@/data/work";
 import { updateWork } from "@/data/work-store";
 import { Area } from "../artists/parts";
 import { DueText } from "../cases/parts";
@@ -18,16 +18,24 @@ import { assetHref, CHANNEL_OPTIONS, Checks, PickFile, Thumb } from "../media/pa
 import { FileLink } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { Embed } from "../shared/embed";
+import { WaitsHere } from "../shared/waits-here";
 import { TimelineView } from "../work/views";
 import { DateField, InlineText, OPTIONS, Person, SelectField, StatusBadge, NumberField, TextField } from "../work/fields";
 import { artistProblem } from "@/data/artist-use";
 import { useArtists } from "@/data/artists-store";
 import { ArtistUseList } from "../artists/artist-use";
+import { useWorkspace } from "../workspace";
 import { BriefChoices, BriefExtras } from "./brief-extras";
+import { useCreativeSteps } from "./my-steps";
 import { CreativePage, useCreativeData, type CreativeData } from "./parts";
 
 const pieceHref = (p: Piece) => `/creative-production?piece=${p.id}&episode=${p.scope}`;
 type Draft = Omit<Output, "quantity"> & { quantity: number | null };
+
+function Waits({ scope }: { scope: string }) {
+  const { roleId } = useWorkspace();
+  return <WaitsHere steps={useCreativeSteps(roleId, scope, "")} mine={useCreativeSteps(roleId, scope, CURRENT_PERSON_ID).length} />;
+}
 
 export function CreativeProductionScreen() {
   const d = useCreativeData("Creative production");
@@ -52,6 +60,7 @@ export function CreativeProductionScreen() {
   return (
     <CreativePage d={d} title="Creative production" note="What this episode needs, and the work for it. Titles, owners and dates are the same as in Projects & Tasks."
       action={d.canEdit ? <button type="button" className="button button-primary" onClick={() => setEditing({ id: "", scope, title: "", templateId: "", quantity: 1, channel: "", size: "", format: "", follows: ["name", "look"] })}>Add what we need</button> : undefined}>
+      <Waits scope={scope} />
       <section className="panel" aria-label="What we need">
         <h2>What we need</h2>
         {outputs.length ? <ul className="rows">{outputs.map((o) => { const made = s.pieces.filter((p) => p.outputId === o.id && work.some((w) => w.id === p.id)).length; return (

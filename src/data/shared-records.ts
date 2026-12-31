@@ -2,7 +2,7 @@
 import { isShared as isSharedEvent } from "./events";
 import { SOURCES, type Suggestion } from "./knowledge-review";
 import type { Episode } from "./setup";
-import { checkDefaults, connectionKey, DEFAULT_RULES, isSecretRef, KNOWLEDGE_ACCESS, KNOWLEDGE_KINDS, KNOWLEDGE_RIGHTS, PROVIDERS, SAMPLE_SETTINGS, unknownVariables, type Connection, type Defaults, type EmailRule, type Knowledge, type Settings, type Team } from "./settings";
+import { checkDefaults, connectionKey, DEFAULT_RULES, isSecretRef, MORE_OF_CONNECTION, KNOWLEDGE_ACCESS, KNOWLEDGE_KINDS, KNOWLEDGE_RIGHTS, PROVIDERS, SAMPLE_SETTINGS, unknownVariables, type Connection, type Defaults, type EmailRule, type Knowledge, type Settings, type Team } from "./settings";
 import { isDay, isRecord, isText } from "./shared-work";
 import { safeLink } from "./work";
 
@@ -100,8 +100,9 @@ const CHECKS: Record<Kind, (d: Record<string, unknown>, recordId: string) => boo
       && isWritten(d.subject) && isWritten(d.body, 20_000) && !unknownVariables(`${d.subject}${d.body}`).length;
   },
   // A secret itself is never accepted, only the place where it is kept.
-  connection: (d) => only(d, "baseUrl account secretRef owner scopes disabled") && texts(d, "baseUrl account secretRef owner scopes", 2000) && typeof d.disabled === "boolean"
-    && (d.baseUrl === "" || !!safeLink(d.baseUrl as string)) && (d.secretRef === "" || isSecretRef(d.secretRef as string)),
+  connection: (d) => only(d, `baseUrl account secretRef owner scopes disabled checkedOn ${MORE_OF_CONNECTION.join(" ")}`) && texts(d, "baseUrl account secretRef owner scopes", 2000) && typeof d.disabled === "boolean"
+    && (d.baseUrl === "" || !!safeLink(d.baseUrl as string)) && (d.secretRef === "" || isSecretRef(d.secretRef as string))
+    && MORE_OF_CONNECTION.every((k) => isMissing(d[k]) || isText(d[k], 2000)) && (isMissing(d.liveSecretRef) || isSecretRef(d.liveSecretRef as string)) && (isMissing(d.checkedOn) || isDay(d.checkedOn)),
   knowledge: (d, id) => d.id === id && only(d, "id scope access rights owner source reviewBy title text version released kind from until replaces past")
     && isIn(KNOWLEDGE_ACCESS, d.access) && isIn(KNOWLEDGE_RIGHTS, d.rights) && [d.owner, d.source, d.title].every((x) => isWritten(x)) && isWritten(d.text, 20_000) && isCount(d.version)
     && [d.reviewBy, d.from, d.until].every((x) => isMissing(x) || isDay(x)) && (isMissing(d.kind) || isIn(KNOWLEDGE_KINDS, d.kind)) && (isMissing(d.replaces) || isText(d.replaces, 200))

@@ -1,39 +1,38 @@
 "use client";
 
 import { MAX_PICTURE } from "@/data/shared-feedback";
+import { pageAsSvg } from "./page-picture";
 
 const WIDEST = 1600;
 async function toJpeg(from: CanvasImageSource, w: number, h: number): Promise<Blob> {
-  const scale = Math.min(1, WIDEST / w), canvas = document.createElement("canvas");
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-  canvas.getContext("2d")!.drawImage(from, 0, 0, canvas.width, canvas.height);
-  // A busy screen gets a little less sharp, so that it still fits.
-  for (const quality of [0.82, 0.6, 0.4, 0.2]) {
-    const b = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
-    if (!b) break;
-    if (b.size <= MAX_PICTURE) return b;
+  const canvas = document.createElement("canvas");
+  // A long or busy page gets less sharp first, and then smaller, so that it still fits.
+  for (const size of [1, 0.8, 0.6, 0.45]) {
+    const scale = Math.min(1, WIDEST / w) * size;
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(from, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.6, 0.45]) {
+      const b = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
+      if (!b) break;
+      if (b.size <= MAX_PICTURE) return b;
+    }
   }
   throw new Error("No picture.");
 }
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export const canCapture = () => !!navigator.mediaDevices?.getDisplayMedia;
-/** One picture of the tab. The browser asks first, and sharing stops at once. Null when the person says no. */
-export async function takePicture(): Promise<Blob | null> {
-  let stream: MediaStream | undefined;
-  try {
-    // Chrome offers this tab first. Other browsers ignore the wish and let the person choose.
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true } as DisplayMediaStreamOptions);
-    const video = Object.assign(document.createElement("video"), { srcObject: stream, muted: true });
-    await video.play();
-    // The browser's own question needs a moment to leave the screen.
-    await wait(400);
-    return await toJpeg(video, video.videoWidth, video.videoHeight);
-  } catch {
-    return null;
-  } finally {
-    stream?.getTracks().forEach((t) => t.stop());
-  }
+/** The whole page, from top to bottom. Nobody is asked anything. Null when this browser cannot draw it. */
+export async function picturePage(): Promise<Blob | null> {
+  const draw = async () => {
+    const { svg, w, h } = await pageAsSvg();
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await img.decode();
+    return toJpeg(img, w, h);
+  };
+  return Promise.race([draw().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 15_000))]);
 }
 /** A picture the person already has, as a new smaller file without its hidden details. */
 export async function readPicture(file: File): Promise<Blob | null> {

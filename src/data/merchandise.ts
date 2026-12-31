@@ -13,7 +13,10 @@ import { current, type Purchasing } from "./purchases";
 import { formatDate, safeLink, type Scope } from "./work";
 
 export type Variant = { id: string; sku: string; size: string; colour: string; barcode: string };
-export type Product = { id: string; name: string; status: "draft" | "active" | "archived"; artwork: string; unit: string; cost: number | null; currency: string; variants: Variant[] };
+export type Product = { id: string; name: string; status: "draft" | "active" | "archived"; artwork: string; unit: string; cost: number | null; currency: string; variants: Variant[];
+  /** One approved version of a file in the Media Library. `artwork` is a plain link, for files that are not there. */
+  art?: { assetId: string; pin: number } | null;
+};
 /** One price list for each episode. Sales keep the price they were made at. */
 export type Price = { scope: Scope; productId: string; price: number; currency: string; taxRate: number; by: string; at: string };
 /** Warehouses and online fulfilment belong to the company. A stand belongs to one episode. */

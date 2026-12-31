@@ -46,7 +46,7 @@ export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: 
           const last = i.revisions.at(-1);
           return (
             <li key={i.id}>
-              <div><b>{i.title}</b><small>{last ? <>Version {last.n}, <When at={last.at} /> · Receipt {last.receipt}{last.text ? ` · ${last.text}` : ""}</> : i.waitsFor ? `After “${i.waitsFor}”` : i.later ? "Later" : ""}</small>{last?.link ? <a href={last.link} target="_blank" rel="noopener noreferrer">Open the file</a> : null}</div>
+              <div className="sent-item"><b>{i.title}</b><small>{last ? <>Version {last.n}, <When at={last.at} /> · Receipt {last.receipt}{last.text ? ` · ${last.text}` : ""}</> : i.waitsFor ? `After “${i.waitsFor}”` : i.later ? "Later" : ""}</small>{last?.link ? <a href={last.link} target="_blank" rel="noopener noreferrer">Open the file</a> : null}<Sent item={i} open={!view.closed} onSend={onSend(i.id)} /></div>
               {i.side === "fon" ? <span className="badge">From FoN</span> : i.state === "submitted" ? <span className="badge badge-review">FoN is reviewing</span> : <StateBadge state={i.state} />}
             </li>
           );
@@ -63,6 +63,20 @@ export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: 
         <button className="button button-small" disabled={!text.trim()}>Send to FoN</button>
       </form>}
       </> : null}
+    </>
+  );
+}
+
+/** Earlier versions stay readable. A correction becomes a new version, also after FoN accepted one. */
+function Sent({ item: i, open, onSend }: { item: OutsideView["items"][number]; open: boolean; onSend: Parameters<typeof SendForm>[0]["onSend"] }) {
+  if (i.side !== "them" || !i.revisions.length) return null;
+  const valid = i.revisions.findLast((r) => r.answer === "accepted");
+  const earlier = i.revisions.slice(0, -1).toReversed();
+  return (
+    <>
+      {valid && valid.n < i.revisions.length ? <small>Version {valid.n} stays valid until FoN accepts the new one.</small> : null}
+      {earlier.length ? <details><summary>Earlier versions</summary><ul className="rows">{earlier.map((r) => <li key={r.n}><div><b>Version {r.n}</b><small><When at={r.at} /> · Receipt {r.receipt}{r.text ? ` · ${r.text}` : ""}</small>{r.note ? <small>FoN: {r.note}</small> : null}{r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer">Open version {r.n}</a> : null}</div></li>)}</ul></details> : null}
+      {open && (i.state === "submitted" || i.state === "accepted") ? <details><summary aria-label={`Send a new version of ${i.title}`}>Send a new version</summary><SendForm label="What changed" seen={i.revisions.length} onSend={onSend} /></details> : null}
     </>
   );
 }
