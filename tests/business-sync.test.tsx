@@ -4,6 +4,11 @@ import { PurchasesScreen } from "@/components/purchases/purchases";
 import { WorkspaceProvider } from "@/components/workspace";
 import { addNote, agree, askApproval, endBooking, emptyTerms, issue, respond, SAMPLE_ARTISTS, saveDraft, startBooking, swapSets } from "@/data/artists";
 import { changeArtists, changeArtistsAndCases, getArtists, resetArtists } from "@/data/artists-store";
+import { EMPTY_AUDIENCE } from "@/data/audience";
+import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
+import { EMPTY_MARKETING } from "@/data/marketing";
+import { EMPTY_PRESS } from "@/data/press";
+import { EMPTY_SERVICE } from "@/data/service";
 import { forgetBusiness, syncBusiness } from "@/data/business-sync";
 import { PARTY, SAMPLE_CASES, say, type Case } from "@/data/cases";
 import { changeCase, getCases, resetCases, startCase } from "@/data/cases-store";
@@ -65,7 +70,7 @@ const FIXED = "What was already sent or written down cannot change.", NAME = "Th
 
 it("accepts everything the screens make, and refuses other fields, ids, links and codes", () => {
   const real = (id: string) => (/^\w\d+$/.test(id) ? `${id[0]}abcde${id.slice(1)}` : id);
-  const all = businessEntries({ cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, production: EMPTY_PRODUCTION, hiring: { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] } }).map((e) => {
+  const all = businessEntries({ cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, growth: { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE }, production: EMPTY_PRODUCTION, hiring: { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] } }).map((e) => {
     const r = JSON.parse(JSON.stringify(toBusinessInput(e, 0))) as BusinessInput, x = r.record as Record<string, string>;
     for (const k of ["id", "bookingId", "purchaseId", "caseId"]) if (x[k]) x[k] = real(x[k]);
     if (x.code) x.code = x.code.replace(/-.*/, `-${x.id.slice(1).toUpperCase()}`);

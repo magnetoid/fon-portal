@@ -1,5 +1,6 @@
 /** What each person agreed to receive. Records are only added, so the last one for a channel decides and the older ones stay as proof. */
 import type { Act } from "./cases";
+import { nextId } from "./numbering";
 import type { Scope } from "./work";
 
 export const CHANNELS = [
@@ -30,7 +31,7 @@ export function signUp(s: Consent, input: SignUp, act: Act): Consent | string {
   const old = s.contacts.find((c) => c.email === email);
   // A new number has no permission until its owner gives one again.
   const moved = !!old?.phone && !!phone && old.phone !== phone;
-  let contact: Contact = old ?? { id: `k${Math.max(0, ...s.contacts.map((c) => Number(c.id.slice(1)))) + 1}`, email, phone, records: [], interests: [] };
+  let contact: Contact = old ?? { id: nextId("k", s.contacts), email, phone, records: [], interests: [] };
   const add = (channel: Channel, granted: boolean, source: string) => { contact = { ...contact, records: [...contact.records, { id: `r${contact.records.length + 1}`, channel, granted, wording: input.wording ?? wordingOf(s, channel).n, scope: input.scope, source, at: act.at }] }; };
   if (moved) for (const c of CHANNELS) if (c.needs === "phone" && mayReceive(contact, c.id) && !input.channels.includes(c.id)) add(c.id, false, "The phone number changed");
   contact = { ...contact, phone: phone || contact.phone };

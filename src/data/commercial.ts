@@ -5,6 +5,8 @@
  */
 import { finish, itemNamed, itemState, openCase, type Act, type Case } from "./cases";
 import { toCsv } from "./csv";
+import { ownerOr } from "./me";
+import { codeOf, nextId } from "./numbering";
 import type { Episode } from "./setup";
 import { addDays, createItem, formatDate, personName, safeLink, type Scope, type WorkItem } from "./work";
 import type { Sheet } from "./worksheet";
@@ -53,7 +55,6 @@ type Filled = (typeof FILL)[number];
 export type R = Commercial | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
 export const accountOf = (s: Commercial, o: Pick<Opportunity, "accountId">) => s.accounts.find((a) => a.id === o.accountId)!;
 export const opportunity = (s: Commercial, id: string) => s.opportunities.find((o) => o.id === id)!;
 const put = (s: Commercial, o: Opportunity): Commercial => ({ ...s, opportunities: swap(s.opportunities, o) });
@@ -157,12 +158,12 @@ export function addOpportunity(s: Commercial, input: NewOpportunity, act: Act): 
   const same = s.opportunities.find((o) => isOpen(o) && o.accountId === input.accountId && o.scope === input.scope && o.title.toLowerCase() === title.toLowerCase());
   if (same) return `This opportunity is already open: ${same.code}.`;
   const id = nextId("o", s.opportunities);
-  return put(s, log({ ...input, title, id, code: `S-${id.slice(1).padStart(3, "0")}`, stage: "backlog", value: 0, currency: "EUR", category: "", exclusive: false, next: "", due: null, reason: "", notes: [], decks: [], proposals: [], hold: null, deal: null }, act, "Opened the opportunity"));
+  return put(s, log({ ...input, title, id, code: codeOf("S", id), stage: "backlog", value: 0, currency: "EUR", category: "", exclusive: false, next: "", due: null, reason: "", notes: [], decks: [], proposals: [], hold: null, deal: null }, act, "Opened the opportunity"));
 }
 /** The add row: a new name makes the company and its opportunity in one step. A known name stops with its owner. */
 export function claim(s: Commercial, name: string, scope: Scope, act: Act): R {
   const next = saveAccount(s, { ...emptyAccount(act.by), name });
-  return typeof next === "string" ? next : addOpportunity(next, { accountId: next.accounts.at(-1)!.id, scope, title: "" }, act);
+  return typeof next === "string" ? next : addOpportunity(next, { accountId: next.accounts.find((a) => !s.accounts.includes(a))!.id, scope, title: "" }, act);
 }
 export type OpportunityChange = Partial<Pick<Opportunity, "title" | "value" | "currency" | "category" | "exclusive" | "next" | "due">>;
 export function editOpportunity(s: Commercial, id: string, change: OpportunityChange, today: string): R {
@@ -446,7 +447,7 @@ export function saveScope(s: Commercial, caseId: string, seen: number, input: Sc
   if (!input.duties.length && !extra.length) return "Add at least one responsibility.";
   const next: ScopeVersion = { ...input, extra, name: input.name.trim(), decides: input.decides.trim(), n: seen + 1, ...act };
   if (last && !scopeChanges(last, next).length) return "Nothing changed.";
-  return { ...s, agreements: swap(s.agreements, { id: old?.id ?? nextId("g", s.agreements), caseId, versions: [...(old?.versions ?? []), next] }) };
+  return { ...s, agreements: swap(s.agreements, { ...old, id: old?.id ?? nextId("g", s.agreements), caseId, versions: [...(old?.versions ?? []), next] }) };
 }
 export function scopeChanges(a: ScopeVersion, b: ScopeVersion): string[] {
   const all = (v: ScopeVersion) => [...v.duties, ...v.extra];
@@ -492,7 +493,7 @@ export function saveGuest(s: Commercial, input: Guest): R {
 
 export type CommercialStep = { id: string; text: string; title: string; scope: Scope; ownerId: string; href: string; fn: string; right: "edit" | "approve" };
 export function commercialSteps(s: Commercial, today: string, personId: string): CommercialStep[] {
-  const reviewer = "commercial-lead";
+  const reviewer = ownerOr("commercial-lead");
   const soon = (d: string | null, days: number) => !!today && !!d && d <= addDays(today, days);
   return [
     ...s.opportunities.flatMap((o): CommercialStep[] => {

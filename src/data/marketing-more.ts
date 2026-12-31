@@ -1,8 +1,9 @@
 /** Accounts we publish from, figures for a part of the time, and the three rules of attribution next to each other. */
 import type { Finance } from "./finance";
 import { creditTable, credits, MODELS, ordersOf, type Credit } from "./credit";
-import { nextId, same, swap, type AdDay, type Marketing, type ModelId, type Placement, type R } from "./marketing";
+import { same, swap, type AdDay, type Marketing, type ModelId, type Placement, type R } from "./marketing";
 import { cents, sum } from "./money";
+import { nextId } from "./numbering";
 import type { Scope } from "./work";
 
 export type Account = { id: string; name: string; channel: string; kind: "social" | "ads"; ownerId: string; /** What may go out from it, like pictures or stories. */ formats: string; /** Who answers what people write there. */ inboxId: string; /** What its reports cover. */ covers: string; currency: string; zone: string };

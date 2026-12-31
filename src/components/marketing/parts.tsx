@@ -11,6 +11,7 @@ import type { Names } from "@/data/marketing";
 import { resetMarketing, useAudience, useMarketing } from "@/data/marketing-store";
 import { useMedia } from "@/data/media-store";
 import { useSetup } from "@/data/setup-store";
+import { isSignedIn } from "@/data/me";
 import { useToday } from "@/data/work-store";
 import { useOneEpisode } from "../episode-choice";
 import { ModulePage } from "../module-page";
@@ -28,8 +29,8 @@ export type MarketingData = ReturnType<typeof useMarketingData>;
 export function MarketingPage({ d, children, ...props }: { d: Pick<MarketingData, "fn"> & { picker: ReactNode }; title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} needs={d.fn} module="Marketing & CRM" links={LINKS} onReset={resetMarketing} resetLabel="Reset marketing"
-      sample="Sample marketing with invented names, saved in this browser only. No account, ticket shop or sender is connected, so nothing is published or sent."
-      resetQuestion="Remove your changes to marketing, the audience, press and visitor service and bring back the samples? Permissions, files and finance stay as they are.">
+      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside in an event that has its own records. No account, ticket shop or sender is connected, so nothing is published or sent." : "Sample marketing with invented names, saved in this browser only. No account, ticket shop or sender is connected, so nothing is published or sent."}
+      resetQuestion={isSignedIn() ? "Bring back the sample marketing, audience, press and visitor service? What you share with others stays." : "Remove your changes to marketing, the audience, press and visitor service and bring back the samples? Permissions, files and finance stay as they are."}>
       {d.picker}
       {children}
     </ModulePage>

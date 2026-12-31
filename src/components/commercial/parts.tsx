@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { placementName, proposalState, stageLabel, type Commercial, type Line, type Opportunity, type Proposal, type ProposalState, type Stage } from "@/data/commercial";
 import { resetCommercial, useCommercial } from "@/data/commercial-store";
 import { money } from "@/data/artists";
+import { isSignedIn } from "@/data/me";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { inEpisode } from "@/data/work";
@@ -17,8 +18,8 @@ const LINKS: [string, string, CommercialFunction][] = [["Sponsor pipeline", "/sp
 export function CommercialPage(props: { title: string; note?: string; needs: CommercialFunction; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage {...props} module="Commercial & Partners" links={LINKS} onReset={resetCommercial} resetLabel="Reset sponsors and partners"
-      sample="Sample companies and people with invented names, saved in this browser only. Nothing is sent, signed or invoiced."
-      resetQuestion="Remove your changes to sponsors, partners and consent and bring back the samples? Cases and tasks stay as they are." />
+      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside in an event that has its own records. Nothing is sent, signed or invoiced." : "Sample companies and people with invented names, saved in this browser only. Nothing is sent, signed or invoiced."}
+      resetQuestion={isSignedIn() ? "Bring back the sample sponsors, partners and consent? What you share with others stays." : "Remove your changes to sponsors, partners and consent and bring back the samples? Cases and tasks stay as they are."} />
   );
 }
 

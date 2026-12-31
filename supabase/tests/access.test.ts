@@ -3,6 +3,15 @@ import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, swapSets, type Artists, type Booking } from "@/data/artists";
 import { CASE_TYPES, isPrivate, itemState, openCase, PARTY, type Act, type Case } from "@/data/cases";
+import { emptyMessage, saveMessage, saveProfile, saveSegment, EMPTY_AUDIENCE, type Audience, type Message, type Run } from "@/data/audience";
+import { acceptIntake, addNote as addSalesNote, addOpportunity, addProof, addProposal, checkProof, CHECKS as SEEN, emptyAccount, holdPlaces, joinAccounts, reviewProposal, saveAccount, savePlacement as savePlace, saveScope, sendProposal, submitIntake, win, type Commercial, type Opportunity } from "@/data/commercial";
+import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
+import { SAMPLE_CONSENT, signUp, withdraw, type Consent } from "@/data/consent";
+import { decide, emptyCampaign, emptyPlacement, EMPTY_MARKETING, saveCampaign, savePlacement, type Marketing } from "@/data/marketing";
+import { addPitch, EMPTY_PRESS, saveJournalist, saveOutlet, type Press } from "@/data/press";
+import { isBusinessInput } from "@/data/shared-business";
+import { wireOf, type GrowthKind } from "@/data/shared-growth";
+import { emptySheet, freezeAnnex, annexRows, addRows, saveParty, setRole, sheetOf } from "@/data/worksheet";
 import { answerOffer, apply, makeOffer, moveTo, newVacancy, saveVacancy, type Hiring } from "@/data/hiring";
 import { signInAs } from "@/data/me";
 import { nextId } from "@/data/numbering";
@@ -1040,5 +1049,248 @@ describe("production, show day and crew", () => {
     // Somebody in the chart gets no rights from it.
     expect((await access("ivo")).has("yard|People & organisation|edit")).toBe(false);
     expect([(await rest("profiles", key.boss)).status, (await rest("rpc/my_profiles", token({ role: "anon" }), "POST")).status >= 400]).toEqual([403, true]);
+  });
+});
+
+describe("partners, sponsors and marketing", () => {
+  // Kim runs the quay. Lou is creative there and gets single rights. Mia is a Local Hero. Kim also works in the mole.
+  const TODAY = new Date().toISOString().slice(0, 10), LATER = "2099-01-01", at = (n: number) => new Date(Date.now() + n * 1000).toISOString();
+  let tick = 0;
+  const act = (who: string): Act => ({ by: who === PARTY ? PARTY : id[who], at: at(tick++) });
+  const ok = <T,>(x: T | string): T => { if (typeof x === "string") throw new Error(x); return x; };
+  const put = (kind: GrowthKind | "case", record: object, version = 0) => ({ kind, version, record: kind === "case" ? record : wireOf(kind, record) });
+  const save = (who: string, ...entries: object[]) => rest("rpc/save_business", key[who], "POST", { entries });
+  type Saved = { id: string; kind: string; version: number; record: Record<string, unknown> };
+  const see = async (who: string) => new Map((await must("rpc/my_business", key[who], "POST") as Saved[]).map((x) => [x.id, x]));
+  const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
+  const allow = (fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "quay", person_id: id.lou, preset_id: null, function_name: fn, right, allowed: true })));
+  const forget = () => must(`grants?person_id=eq.${id.lou}`, SERVICE, "DELETE");
+  const says = (r: { status: number; data: { message?: string } }) => [r.status, r.data.message];
+  const good = async (r: Promise<{ status: number; data: unknown }>) => { const x = await r; expect(x.status, JSON.stringify(x.data)).toBe(200); return x.data as Record<string, number>; };
+  let c: Commercial = EMPTY_COMMERCIAL, cases: Case[] = [];
+  const company = (name: string, owner: string, more: object = {}) => ok(saveAccount({ ...EMPTY_COMMERCIAL }, { ...emptyAccount(id[owner]), name, ...more })).accounts[0];
+  const deal = (accountId: string, quantity: number) => {
+    c = ok(addOpportunity(c, { accountId, scope: "quay", title: `Deal ${tick}` }, act("kim")));
+    const o = c.opportunities.at(-1)!;
+    c = ok(addProposal(c, o.id, 0, { link: "https://files.test/deck", lines: [{ placementId: c.placements[0].id, quantity }], cash: 100, contra: 0, inKind: 0, validUntil: null }, act("kim")));
+    return o.id;
+  };
+  const now = (oid: string) => c.opportunities.find((o) => o.id === oid)!;
+
+  beforeAll(async () => {
+    await must("scopes", SERVICE, "POST", [{ id: "quay", name: "Quay" }, { id: "mole", name: "Mole" }]);
+    for (const [name, preset_id] of [["kim", "full"], ["lou", "creative"], ["mia", "local-hero"]]) { id[name] = await addPerson(name); await must("memberships", SERVICE, "POST", [{ person_id: id[name], scope_id: "quay", preset_id }, ...(name === "kim" ? [{ person_id: id[name], scope_id: "mole", preset_id }] : [])]); await account(`${name}@fon.test`); key[name] = await signIn(`${name}@fon.test`); }
+    signInAs({ id: id.kim, name: "Kim", title: "", isAdmin: false, events: [], colleagues: [] });
+  });
+
+  it("keeps one record and one owner for each company", async () => {
+    const a = company("Sunny Drinks", "kim", { domain: "sunny.test" });
+    await good(save("kim", put("company", a)));
+    await allow("Sponsor pipeline", "read", "edit");
+    for (const twin of [company("Sunny-Drinks, Lda.", "lou"), company("Other", "lou", { domain: "https://www.sunny.test/about" }), company("Third", "lou", { aliases: "Nice, SUNNY DRINKS" })])
+      expect(says(await save("lou", put("company", twin)))).toEqual([422, "Sunny Drinks is already here. kim owns the relationship."]);
+    // Two sellers in the same moment.
+    const race = await Promise.all([save("kim", put("company", company("Tide Cola", "kim"))), save("lou", put("company", company("TIDE COLA", "lou")))]);
+    expect(race.map((x) => x.status).sort()).toEqual([200, 422]);
+    c = { ...c, accounts: [a, { ...[...(await see("kim")).values()].find((x) => x.record.name !== a.name && x.kind === "company")!.record } as unknown as typeof a] };
+    expect((await save("mia", put("company", company("Mine", "mia")))).status).toBe(403);
+    expect(await kinds("mia")).toEqual([]);
+    await forget();
+  });
+
+  it("never sells one place twice, and wins a deal together with its case", async () => {
+    c = ok(savePlace(c, { id: "", scope: "quay", name: "Bar", site: "", total: 2 }, TODAY));
+    await good(save("kim", put("place", c.placements[0])));
+    const [one, two] = [deal(c.accounts[0].id, 2), deal(c.accounts[1].id, 1)];
+    c = { ...c, opportunities: c.opportunities.map((o) => ({ ...o, category: "Drinks" })) };
+    await good(save("kim", put("opportunity", now(one)), put("opportunity", now(two))));
+    const held = (oid: string) => ok(holdPlaces({ ...c, opportunities: [now(oid)] }, oid, LATER, TODAY, act("kim"))).opportunities[0];
+    const race = await Promise.all([save("kim", put("opportunity", held(one), 1)), save("kim", put("opportunity", held(two), 1))]);
+    expect(race.map((x) => x.status).sort()).toEqual([200, 422]);
+    expect(says(race.find((x) => x.status === 422)!)[1]).toMatch(/^Bar: only [01] left\.$/);
+    const winner = race[0].status === 200 ? one : two, other = winner === one ? two : one;
+    c = { ...c, opportunities: c.opportunities.map((o) => (o.id === winner ? held(winner) : o)) };
+    c = ok(reviewProposal(c, winner, 1, true, SEEN, "", act("kim")));
+    c = ok(sendProposal(c, winner, 1, "brand@test.example", TODAY, act("kim")));
+    const won = ok(win(c, [], winner, 1, { due: LATER, payments: [{ label: "All", amount: 100, when: "signed", due: null }] }, TODAY, act("kim")));
+    // Without its case nothing is saved, and with it everything is.
+    expect(says(await save("kim", put("opportunity", won.commercial.opportunities.find((o) => o.id === winner)!, 2)))).toEqual([424, "Its case is not saved yet."]);
+    c = won.commercial; cases = won.cases;
+    await good(save("kim", put("opportunity", now(winner), 2), put("case", cases[0])));
+    expect((await save("kim", put("place", { ...c.placements[0], total: 0 }, 1))).status).toBe(422);
+    expect((await save("kim", put("opportunity", { ...now(winner), deal: { ...now(winner).deal!, payments: [] } }, 3))).status).toBe(422);
+    // A promise that no rival gets a place.
+    expect(says(await save("kim", put("opportunity", { ...held(other), exclusive: true }, 1)))[1]).toMatch(/promised exclusivity/);
+  });
+
+  it("shows whoever delivers what was promised, and neither the money nor the talks", async () => {
+    const o = c.opportunities.find((x) => x.deal)!, name = `opportunity:${o.id}`;
+    expect((await see("lou")).has(name)).toBe(false);
+    await allow("Sponsorship fulfilment", "read", "edit");
+    const seen = (await see("lou")).get(name)!, r = seen.record as unknown as Opportunity & { hidden: string };
+    expect([r.hidden, r.value, r.notes, r.hold, r.proposals[0].cash, r.proposals[0].link, r.deal!.payments, r.deal!.benefits.length]).toEqual(["sales money", 0, [], null, 0, "", [], 1]);
+    expect((await see("lou")).get(`company:${o.accountId}`)!.record).toMatchObject({ contact: "", email: "", hidden: "contact" });
+    // An opportunity that is not won stays with sales.
+    expect([...(await see("lou")).values()].filter((x) => x.kind === "opportunity").length).toBe(1);
+    const mine = ok(addProof({ ...c, opportunities: [r] }, o.id, "b1", "https://files.test/photo", act("lou"))).opportunities[0];
+    expect((await save("lou", put("opportunity", ok(checkProof({ ...c, opportunities: [mine] }, o.id, "b1", 1, act("lou"))).opportunities[0], seen.version))).status).toBe(403);
+    await good(save("lou", put("opportunity", mine, seen.version)));
+    // Nothing that was hidden got lost, and the note counts on from the others.
+    const now2 = (await see("kim")).get(name)!.record as unknown as Opportunity;
+    expect([now2.value, now2.deal!.payments.length, now2.proposals[0].cash, now2.notes.map((n) => n.id)]).toEqual([100, 1, 100, [...o.notes.map((n) => n.id), `n${o.notes.length + 1}`]]);
+    expect((await save("lou", put("opportunity", { ...mine, hidden: undefined }, seen.version + 1))).status).toBe(409);
+    await forget();
+  });
+
+  it("joins two companies with everything that moves, and brings one back", async () => {
+    const [keep, other] = c.accounts, versions = async () => { const all = await see("kim"); return (k: string) => all.get(k)?.version ?? 0; };
+    let v = await versions();
+    const next = ok(joinAccounts({ ...c, joins: [] }, keep.id, other.id, "Same office", act("kim"))), j = next.joins![0], moved = next.opportunities.find((o) => j.moved.includes(o.id))!;
+    const fresh = (await see("kim")).get(`opportunity:${moved.id}`)!.record as unknown as Opportunity;
+    const gone = put("company", { ...other, removed: act("kim") }, v(`company:${other.id}`)), kept = put("company", next.accounts[0], v(`company:${keep.id}`));
+    expect((await save("kim", gone)).status).toBe(422);
+    await good(save("kim", put("join", j), kept, gone, put("opportunity", { ...fresh, accountId: keep.id }, v(`opportunity:${moved.id}`))));
+    expect((await see("kim")).has(`company:${other.id}`)).toBe(false);
+    v = await versions();
+    expect(says(await save("kim", put("company", company("Tide Cola", "kim"))))[1]).toMatch(/is already here/);
+    await good(save("kim", put("join", { ...j, undone: { why: "Wrong", ...act("kim") } }, 1), put("company", keep, v(`company:${keep.id}`)), put("company", other), put("opportunity", fresh, v(`opportunity:${moved.id}`))));
+    expect((await see("kim")).get(`company:${other.id}`)!.record).toMatchObject({ name: other.name });
+  });
+
+  it("shows a Local Hero their own side only, and opens a case with an accepted form", async () => {
+    let s = ok(submitIntake({ ...EMPTY_COMMERCIAL }, { scope: "quay", organisation: "Casa Azul", email: "casa@test.example", duties: ["Fencing"], text: "" }, act(PARTY)));
+    await good(save("kim", put("intake", s.intakes[0])));
+    const hero = ok(acceptIntake(s, [], s.intakes[0].id, "local-hero", id.kim, act("kim"))); s = hero.commercial;
+    await good(save("kim", put("intake", s.intakes[0], 1), put("case", hero.cases[0])));
+    const friend = ok(openCase([], { typeId: "partner", scope: "quay", party: "Radio Mar", contact: "", ownerId: id.kim }, act("kim")));
+    await good(save("kim", put("case", friend)));
+    const all = [...hero.cases, friend];
+    for (const x of all) { s = ok(saveScope(s, x.id, 0, { name: x.party, from: TODAY, share: 5, duties: ["Fencing"], extra: "", decides: "" }, act("kim"))); await good(save("kim", put("agreement", s.agreements.at(-1)!))); }
+    expect(says(await save("kim", put("agreement", { ...s.agreements[0], id: "gabcdef" })))[0]).toBe(422);
+    s = ok(saveParty(s, all, "quay", { id: "p1", name: "", caseId: all[0].id })); s = ok(saveParty(s, all, "quay", { id: "", name: "", caseId: friend.id }));
+    s = ok(addRows(s, "quay", [{ group: "Site", work: "Fencing" }])); s = ok(setRole(s, "quay", "w1", "p1", "R")); s = ok(setRole(s, "quay", "w1", "p2", "C"));
+    s = ok(freezeAnnex(s, "quay", "p1", 0, annexRows(sheetOf(s, "quay"), "p1"), act("kim"))); s = ok(freezeAnnex(s, "quay", "p2", 0, annexRows(sheetOf(s, "quay"), "p2"), act("kim")));
+    expect(sheetOf(s, "quay").id).toBe(emptySheet("quay").id);
+    await good(save("kim", put("sheet", sheetOf(s, "quay"))));
+    const hers = await see("mia"), sheet = hers.get("sheet:s-quay")!.record as unknown as ReturnType<typeof sheetOf>;
+    expect([[...hers.values()].filter((x) => x.kind === "agreement").length, sheet.parties, sheet.rows, sheet.annexes.map((a) => a.name)]).toEqual([1, [], [], ["Casa Azul"]]);
+    expect((await save("mia", put("sheet", { ...sheet, annexes: [] }, 1))).status).toBe(403);
+    expect((await save("mia", put("sheet", { ...sheet, rows: [{ id: "w9", group: "", work: "Mine", details: "", roles: {}, decides: "", note: "", remark: "", ownerId: "", link: "" }] }, 1))).status).toBe(403);
+    // Reading and sending it back changes nothing for the others.
+    await save("mia", put("sheet", sheet, 1));
+    expect((await see("kim")).get("sheet:s-quay")!.record).toMatchObject({ parties: sheetOf(s, "quay").parties, annexes: sheetOf(s, "quay").annexes });
+    expect(await kinds("mia")).toEqual(expect.not.arrayContaining(["intake", "contact", "opportunity", "company", "campaign"]));
+  });
+
+  it("asks every permission again when a send list is saved", async () => {
+    let people: Consent = { ...SAMPLE_CONSENT, contacts: [] };
+    for (const email of ["one@test.example", "two@test.example"]) people = ok(signUp(people, { email, phone: "", channels: ["email"], scope: "quay", source: "Counter" }, act("kim")));
+    const [p1, p2] = people.contacts, wording = people.wordings.find((w) => w.channel === "email")!;
+    expect(says(await save("kim", put("contact", p1)))).toEqual([424, "The sentence this person agreed to is not saved yet."]);
+    await good(save("kim", put("contact", p1), put("contact", p2), put("wording", wording)));
+    expect((await save("kim", put("contact", { ...p1, id: "kabcdef" }))).status).toBe(422);
+    let m: Marketing = ok(saveCampaign(EMPTY_MARKETING, { ...emptyCampaign("quay", id.kim), name: "Spring", objective: "Sell", ceiling: 500 }));
+    let a: Audience = ok(saveSegment(EMPTY_AUDIENCE, { id: "", scope: "quay", name: "All", interest: "quay", bought: "", event: "", market: "", quietDays: null }));
+    a = saveProfile(a, { id: p1.id, name: "One", market: "" });
+    a = ok(saveMessage(a, { ...emptyMessage("quay", id.kim), campaignId: m.campaigns[0].id, name: "Hello", segmentId: a.segments[0].id, subject: "Hi", text: "Come" }));
+    const letter = a.messages[0], fine: Message = { ...letter, tested: act("kim"), review: "approved", reviewed: act("kim") };
+    await good(save("kim", put("campaign", m.campaigns[0]), put("segment", a.segments[0]), put("profile", a.profiles[0]), put("message", letter)));
+    const run = (...list: typeof people.contacts): Run => ({ id: nextId("v", []), messageId: letter.id, n: 1, scope: "quay", purpose: "promo", channel: "email", given: list.map((x) => ({ personId: x.id, contactId: x.id })), held: [], ...act("kim") });
+    expect(says(await save("kim", put("run", run(p1))))).toEqual([422, "This version of the message is not approved."]);
+    await allow("Campaign drafts", "read", "edit");
+    expect((await save("lou", put("message", fine, 1))).status).toBe(403);
+    await good(save("kim", put("message", fine, 1)));
+    // One of them says no while the list is made.
+    const left = ok(withdraw(people, p2.id, "email", "Reply STOP", act("kim"))).contacts[1];
+    await good(save("kim", put("contact", left, 1)));
+    expect(says(await save("kim", put("run", run(p1, p2))))).toEqual([422, "One person on this list may not receive it any more. Make the list again."]);
+    expect((await save("lou", put("run", run(p1)))).status).toBe(403);
+    await good(save("kim", put("run", run(p1))));
+    expect(says(await save("kim", put("run", run(p1))))).toEqual([422, "Somebody is already on a list of this message."]);
+    expect(says(await save("kim", put("message", { ...fine, stopped: "Late" }, 2)))).toEqual([422, "This message is finished. Write a new one."]);
+    // Two addresses of one person: a no on the newest one counts for both.
+    await good(save("kim", put("merge", { id: "jabcdef", keep: p1.id, other: p2.id, proof: "Asked", undone: null, ...act("kim") })));
+    const again = { ...fine, id: "labcdef" };
+    expect((await save("lou", put("message", { ...again, reviewed: act("lou"), tested: act("lou") }))).status).toBe(403);
+    await good(save("kim", put("message", again)));
+    expect(says(await save("kim", put("run", { ...run(p1), messageId: "labcdef" })))[1]).toMatch(/may not receive it/);
+    // Lou may write messages, but sees no addresses and no money.
+    const lou = await see("lou");
+    expect([[...lou.values()].some((x) => x.kind === "contact"), lou.get(`campaign:${m.campaigns[0].id}`)!.record.ceiling]).toEqual([(await access("lou")).has("quay|Audience CRM|read"), null]);
+    m = { ...m, campaigns: [{ ...m.campaigns[0], ceiling: 900 }] };
+    expect((await save("lou", put("campaign", m.campaigns[0], 1))).status).toBe(409);
+    await forget();
+  });
+
+  it("gives each code, article and order to one", async () => {
+    const m = ok(saveCampaign(EMPTY_MARKETING, { ...emptyCampaign("quay", id.kim), name: "Codes", objective: "Sell", ceiling: 100 })), campaignId = m.campaigns[0].id;
+    const promoter = { id: "mabcdef", scope: "quay", name: "Rita", kind: "Creator", email: "rita@test.example", deals: [], approved: [] };
+    const link = (more: object) => ok(savePlacement({ ...m, promoters: [promoter] }, { ...emptyPlacement("quay", "Europe/Lisbon", "partner", campaignId), title: "Link", promoterId: promoter.id, code: "RITA", ...more }, act("kim"))).placements[0];
+    const first = link({});
+    expect((await save("kim", put("placement", first))).status).toBe(424);
+    await good(save("kim", put("placement", first), put("campaign", m.campaigns[0]), put("promoter", promoter)));
+    expect(says(await save("kim", put("placement", link({}))))).toEqual([422, "The code RITA is already used."]);
+    const issued = { ...first, code: "", tags: { link: "https://fon.test/?x", source: "a", medium: "b", campaign: "c", content: "d" } };
+    const more = ok(decide({ ...m, placements: [issued] }, { placementId: first.id, choice: "more", reason: "Good", next: "", ownerId: id.kim, due: null }, act("lou"))).decisions[0];
+    await allow("Ads & decisions", "read", "edit", "finance");
+    expect((await save("lou", put("choice", more))).status).toBe(403);
+    await good(save("lou", put("choice", { ...more, choice: "stop" })));
+    const ruling = { id: "zabcdef", scope: "quay", order: "T-1", promoterId: promoter.id, reason: "First", ...act("kim") };
+    await good(save("kim", put("ruling", ruling)));
+    expect((await save("kim", put("ruling", { ...ruling, id: "zabcdeg" }))).status).toBe(422);
+    const story = { id: "cabcdef", scope: "quay", outlet: "Paper", url: "https://paper.test/a", title: "Festival", date: TODAY, summary: "", state: "check", originId: "", gone: "", inReport: false, ...act("kim") };
+    await good(save("kim", put("coverage", story)));
+    expect(says(await save("kim", put("coverage", { ...story, id: "cabcdeg" })))).toEqual([422, "This article is already here: Festival."]);
+    // It turned out to be about another event.
+    await good(save("kim", put("coverage", { ...story, scope: "mole" }, 1)));
+    await forget();
+    await allow("PR workspace", "read", "edit");
+    expect([...(await see("lou")).values()].some((x) => x.kind === "coverage")).toBe(false);
+    await forget();
+  });
+
+  it("saves and shows every other kind, and only to people who may see it", async () => {
+    const by = act("kim"), base = { scope: "quay" }, contact = [...(await see("kim")).values()].find((x) => x.kind === "contact")!.record.id as string, placement = [...(await see("kim")).values()].find((x) => x.kind === "placement")!.record, issued = placement.id as string;
+    const hers = placement.scope as string, stage = { id: "gabcdef", ...base, name: "Hear", goal: "", friction: "", proof: "guess", feeling: null, ownerId: id.kim }, tier = { id: "kabcdex", ...base, name: "Early", type: "Day", allocation: 10, from: null, to: null };
+    const list: [GrowthKind, object][] = [
+      ["guest", { id: "gabcdeg", ...base, name: "Guest", type: "Press", needs: "", ownerId: id.kim, state: "new", note: "" }], ["bounce", { id: "babcdef", contactId: contact, channel: "email", reason: "Full", lifted: null, ...by }],
+      ["buyer", { id: "yabcdef", ...base, order: "T-9", contactId: contact, holders: "", proof: "Showed it", removed: "", ...by }], ["pause", { id: "habcdef", contactId: contact, ...base, until: null, reason: "Asked", ...by }],
+      ["page", { id: "uabcdef", ...base, url: "https://fon.test/quay" }], ["tier", tier], ["report", { scope: hers, placementId: issued, ref: "ad-1", day: TODAY, spend: 5, seen: null, clicks: 2, results: null, currency: "EUR" }],
+      ["import", { id: "nabcdef", ...base, source: "Ads", what: "ads", rows: 1, lastDay: TODAY, ...by }], ["touch", { id: "tabcdef", scope: hers, order: "T-9", placementId: issued, at: TODAY, via: "link", fixes: [] }],
+      ["model", { scope: "quay", n: 1, id: "even", days: 14, ...by }], ["count", { id: "qabcdef", ...base, source: "Shop", counts: [{ tierId: tier.id, paid: 1, free: 0, held: 0, voided: 0, refunded: 0 }], ...by }],
+      ["channel", { id: "wabcdef", name: "FoN", channel: "Instagram", kind: "social", ownerId: id.kim, formats: "", inboxId: id.kim, covers: "", currency: "", zone: "" }],
+      ["journey", { id: "jabcdex", ...base, name: "Welcome", ownerId: id.kim, off: true, versions: [{ n: 1, entry: "Signed up", segmentId: "", goal: "", exitOnPurchase: true, again: false, limit: 2, quietFrom: 22, quietTo: 8, approved: null, ...by, steps: [{ id: "e1", wait: 0, channel: "email", only: "all", text: "Hi", template: false, fallback: "" }] }] }],
+      ["stage", stage], ["touchpoint", { id: "pabcdex", stageId: stage.id, title: "Poster", channel: "Print", ownerId: id.kim, link: "" }], ["voice", { id: "vabcdex", title: "Short", text: "We dance.", why: "", approved: null, ...by }], ["example", { id: "xabcdef", question: "When?", reply: "In March." }],
+    ];
+    const wire = ([kind, record]: [GrowthKind, object]): { kind: string; version: number; record: { id: string } } => (kind === "report" ? { kind, version: 0, record: { id: `r-${issued}`, ...{ scope: hers, placementId: issued, days: [record] } } } : { kind, version: 0, record: wireOf(kind, record) });
+    const all = list.map(wire);
+    expect(all.filter((e) => !isBusinessInput(e)).map((e) => e.kind)).toEqual([]);
+    // Without rights, each one is refused.
+    for (const e of all) expect([e.kind, (await save("mia", e)).status >= 400]).toEqual([e.kind, true]);
+    for (const e of all) { const r = await save("kim", e); expect([e.kind, r.status, r.data]).toEqual([e.kind, 200, { [`${e.kind}:${e.record.id}`]: 1 }]); }
+    const mine = await see("kim"), theirs = await see("mia");
+    expect(all.filter((e) => !mine.has(`${e.kind}:${e.record.id}`)).map((e) => e.kind)).toEqual([]);
+    expect(all.filter((e) => theirs.has(`${e.kind}:${e.record.id}`)).map((e) => e.kind)).toEqual([]);
+  });
+
+  it("does not write to a journalist from two desks, and keeps guests with visitor service", async () => {
+    let p: Press = ok(saveOutlet(EMPTY_PRESS, { id: "", name: "Paper", site: "", country: "" }));
+    p = ok(saveJournalist(p, { id: "", outletId: p.outlets[0].id, name: "Ada", beat: "", route: "ada@paper.test", market: "", ownerId: id.kim, prefers: "", declined: null }));
+    const issue = { n: 1, title: "News", text: "Text", facts: ["A"], ...act("kim") }, story = { id: "rabcdef", scope: "quay", kind: "press" as const, title: "News", text: "Text", ownerId: id.kim, embargo: null, facts: [], review: "" as const, note: "", issues: [], correction: "" };
+    await good(save("kim", put("outlet", p.outlets[0]), put("journalist", p.journalists[0]), put("story", story)));
+    await good(save("kim", put("story", { ...story, review: "approved", issues: [issue] }, 1)));
+    p = { ...p, releases: [{ ...story, issues: [issue] }] };
+    await allow("PR workspace", "read", "edit");
+    const pitch = (who: string) => put("pitch", ok(addPitch(p, p.journalists[0].id, "rabcdef", false, TODAY, act(who))).pitches[0]);
+    expect((await save("lou", put("story", { ...story, title: "Changed", review: "approved", issues: [issue] }, 2))).status).toBe(422);
+    const race = await Promise.all([save("kim", pitch("kim")), save("lou", pitch("lou"))]);
+    expect(race.map((x) => x.status).sort()).toEqual([200, 422]);
+    const talk = { id: "vabcdef", scope: "", inbox: "Email", guest: "Guest", topic: "Refund", urgent: false, ownerId: "", due: "", lines: [], checked: null, closed: null, people: true, by: PARTY, at: at(0) };
+    expect((await save("kim", put("conversation", talk))).status).toBe(403);
+    await good(save("kim", put("conversation", { ...talk, scope: "quay" })));
+    expect([(await kinds("kim")).includes("conversation"), (await kinds("lou")).includes("conversation")]).toEqual([true, (await access("lou")).has("quay|Customer service|read")]);
+    expect((await save("kim", put("desk", { from: 9, to: 17, contact: "" }))).status).toBe(200);
+    expect(addSalesNote(c, c.opportunities[0].id, "Hi", act("kim"))).toBeTruthy();
+    await forget();
   });
 });

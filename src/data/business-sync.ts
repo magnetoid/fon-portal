@@ -1,23 +1,25 @@
 "use client";
 
-/** Keeps cases, bookings, purchases, production, hiring and shifts the same as in the database. */
+/** Keeps cases, bookings, purchases, production, hiring, shifts, partners and marketing the same as in the database. */
 import { getArtists, setArtists } from "./artists-store";
 import { onBusinessChange } from "./business-changes";
 import { getCases, setCases } from "./cases-store";
+import { getGrowth, setGrowth } from "./growth-store";
 import { getAllHiring, setHiring } from "./people-store";
 import { getProduction, setProduction } from "./production-store";
 import { getPurchasing, setPurchasing } from "./purchases-store";
 import { createRecordSync, keepApart } from "./record-sync";
 import { getEpisodes } from "./setup-store";
 import { businessEntries, businessId, isSharedBusiness, toBusiness, toBusinessEntry, toBusinessInput, type Business, type BusinessEntry, type SavedBusiness } from "./shared-business";
+import { growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
 import type { SiteKind } from "./shared-production";
 
-const now = (): Business => ({ cases: getCases(), artists: getArtists(), purchasing: getPurchasing(), production: getProduction(), hiring: getAllHiring() });
+const now = (): Business => ({ cases: getCases(), artists: getArtists(), purchasing: getPurchasing(), production: getProduction(), hiring: getAllHiring(), growth: getGrowth() });
 const all = () => businessEntries(now());
 function setAll(entries: BusinessEntry[]) {
-  const { cases, artists, purchasing, production, hiring } = toBusiness(entries);
+  const { cases, artists, purchasing, production, hiring, growth } = toBusiness(entries, getGrowth());
   // The cases first, because the status of a booking is read from its case.
-  setCases(cases); setPurchasing(purchasing); setArtists(artists); setProduction(production); setHiring(hiring);
+  setCases(cases); setPurchasing(purchasing); setArtists(artists); setProduction(production); setHiring(hiring); setGrowth(growth);
 }
 const artistOf = (bookingId: string) => getArtists().bookings.find((b) => b.id === bookingId)?.artist ?? "an artist";
 type SiteEntry = Extract<BusinessEntry, { kind: SiteKind }>;
@@ -45,7 +47,37 @@ function siteName(e: SiteEntry): string {
     case "hours": return `The hours of ${hired(e.record.caseId)}`;
   }
 }
+const companyOf = (accountId: unknown) => getGrowth().commercial.accounts.find((a) => a.id === accountId)?.name ?? "a company";
+const placementName = (id: unknown) => getGrowth().marketing.placements.find((p) => p.id === id)?.title ?? "a post or an ad";
+function growthName(kind: GrowthKind, r: GrowthRecord): string {
+  const { press, consent, audience } = getGrowth(), who = (id: unknown) => consent.contacts.find((c) => c.id === id)?.email ?? "a visitor", party = (id: unknown) => getCases().find((c) => c.id === id)?.party ?? "a partner";
+  switch (kind) {
+    case "opportunity": return `${companyOf(r.accountId)}, ${r.title},`;
+    case "join": return `Joining companies into ${companyOf(r.keep)}`;
+    case "agreement": return `The scope of ${party(r.caseId)}`;
+    case "sheet": return "The worksheet";
+    case "intake": return `The form of ${r.organisation}`;
+    case "guest": return `The request of ${r.name}`;
+    case "wording": return `The sentence for ${r.channel}`;
+    case "contact": return String(r.email);
+    case "profile": case "bounce": case "pause": case "buyer": return `A note about ${who(r.id === undefined || kind !== "profile" ? r.contactId : r.id)}`;
+    case "merge": return `Joining two records of ${who(r.keep)}`;
+    case "page": return String(r.url);
+    case "report": case "choice": case "touch": return `${kind === "report" ? "The figures" : kind === "choice" ? "The decision" : "A step to an order"} for ${placementName(r.placementId)}`;
+    case "import": return `The list from ${r.source}`;
+    case "model": return "The rule of attribution";
+    case "ruling": return `The decision about order ${r.order}`;
+    case "count": return "The ticket count";
+    case "run": return `The send list of ${audience.messages.find((m) => m.id === r.messageId)?.name ?? "a message"}`;
+    case "pitch": return `The contact with ${press.journalists.find((j) => j.id === r.journalistId)?.name ?? "a journalist"}`;
+    case "conversation": return `The conversation with ${r.guest || "a guest"}`;
+    case "example": return `The answer to ${String(r.question).slice(0, 80)}`;
+    case "desk": return "The opening hours";
+    default: return String(r.name ?? r.title ?? "");
+  }
+}
 function nameOf(e: BusinessEntry): string {
+  if (isGrowthKind(e.kind)) return growthName(e.kind, e.record as GrowthRecord);
   if (e.kind === "case") return `The case of ${e.record.party}`;
   if (e.kind === "booking") return `The booking of ${e.record.artist}`;
   if (e.kind === "approval" || e.kind === "cue") return `${e.record.title}, for ${artistOf(e.record.bookingId)},`;
@@ -53,10 +85,19 @@ function nameOf(e: BusinessEntry): string {
   if (e.kind === "order") return `Order ${e.record.code}`;
   if (e.kind === "vendor") return e.record.name;
   if (e.kind === "purchase") return e.record.title;
-  return siteName(e);
+  return siteName(e as SiteEntry);
 }
 /** An application with its person and the case that it opened. */
 const applicationsWith = (kind: string, key: string) => getAllHiring().applications.filter((a) => (kind === "application" ? a.id : kind === "case" ? a.caseId : a.candidateId) === key);
+/** A won deal and an accepted form open a case. */
+const dealsWith = (caseId: string) => { const { opportunities, intakes } = getGrowth().commercial; return [...opportunities.filter((o) => o.deal?.caseId === caseId).map((o) => businessId("opportunity", o.id)), ...intakes.filter((i) => i.caseId === caseId).map((i) => businessId("intake", i.id))]; };
+/** Companies that were joined or separated, with the opportunities that moved. */
+function joinWith(kind: string, key: string): string[] {
+  const { joins = [], opportunities } = getGrowth().commercial;
+  const near = joins.filter((j) => (kind === "join" ? j.id === key : kind === "company" ? j.keep === key || j.other.id === key : j.moved.includes(key)));
+  const last = near.toSorted((a, b) => (a.undone?.at ?? a.at).localeCompare(b.undone?.at ?? b.at)).at(-1);
+  return last ? [businessId("join", last.id), businessId("company", last.keep), businessId("company", last.other.id), ...opportunities.filter((o) => last.moved.includes(o.id)).map((o) => businessId("opportunity", o.id))].filter((x) => x !== businessId(kind as "join", key)) : [];
+}
 /** An agreed offer and its case, a purchase and its orders, an application and its person, or a pass and the one it replaces. */
 function together(id: string): string[] {
   const { artists: { bookings }, purchasing: { orders }, production: { nominations } } = now(), at = id.indexOf(":"), kind = id.slice(0, at), key = id.slice(at + 1);
@@ -65,7 +106,9 @@ function together(id: string): string[] {
   if (applied.length || kind === "candidate" || kind === "application")
     return [...new Set(applied.flatMap((a) => [businessId("application", a.id), businessId("candidate", a.candidateId), ...(a.caseId ? [businessId("case", a.caseId)] : [])]))].filter((x) => x !== id);
   if (kind === "booking") return bookings.flatMap((b) => (b.id === key && b.caseId ? [businessId("case", b.caseId)] : []));
-  if (kind === "case") return bookings.flatMap((b) => (b.caseId === key ? [businessId("booking", b.id)] : []));
+  if (kind === "case") return [...bookings.flatMap((b) => (b.caseId === key ? [businessId("booking", b.id)] : [])), ...dealsWith(key)];
+  if (kind === "opportunity" || kind === "intake") { const { opportunities, intakes } = getGrowth().commercial, caseId = kind === "intake" ? intakes.find((i) => i.id === key)?.caseId : opportunities.find((o) => o.id === key)?.deal?.caseId; return [...(caseId ? [businessId("case", caseId)] : []), ...(kind === "opportunity" ? joinWith(kind, key) : [])]; }
+  if (kind === "join" || kind === "company") return joinWith(kind, key);
   if (kind === "purchase") return orders.filter((o) => o.purchaseId === key).map((o) => businessId("order", o.id));
   if (kind !== "order") return [];
   const purchaseId = orders.find((o) => o.id === key)?.purchaseId;
@@ -74,6 +117,9 @@ function together(id: string): string[] {
 /** What one step changed in several records: sets that changed places, control with its open incidents, an interview with its application. */
 function atOnce(id: string): string[] {
   const at = id.indexOf(":"), kind = id.slice(0, at), key = id.slice(at + 1), { incidents, handovers } = getProduction(), { slots } = getAllHiring();
+  // A deal ends together with its case, and companies join or part together with their opportunities.
+  if (kind === "opportunity" || kind === "join" || kind === "company") return together(id);
+  if (kind === "case") return dealsWith(key);
   // Only when somebody takes control. An incident never waits for a handover that may be refused.
   if (kind === "handover") { const h = handovers.find((x) => x.id === key); return h?.taken && h.from ? incidents.filter((i) => i.scope === h.scope && i.updates.some((u) => u.at === h.taken)).map((i) => businessId("incident", i.id)) : []; }
   if (kind === "incident") { const i = incidents.find((x) => x.id === key); return handovers.filter((h) => h.taken && h.from && h.scope === i?.scope && i.updates.some((u) => u.at === h.taken)).map((h) => businessId("handover", h.id)); }
@@ -81,8 +127,9 @@ function atOnce(id: string): string[] {
   if (kind === "slot") return slots.flatMap((s) => (s.id === key && s.applicationId ? [businessId("application", s.applicationId)] : []));
   return kind !== "booking" ? [] : [...new Set(getArtists().bookings.find((b) => b.id === key)?.history.flatMap((h) => (h.swap ? [businessId("booking", h.swap)] : [])))];
 }
-/** The record that has to be there first. */
+/** The record that it belongs to. */
 function parentOf(e: BusinessEntry): string | null {
+  if (isGrowthKind(e.kind)) { const up = ownerOf(e.kind, e.record); return up && businessId(up[0], up[1]); }
   switch (e.kind) {
     case "approval": case "cue": case "plan": return businessId("booking", e.record.bookingId);
     case "order": return businessId("purchase", e.record.purchaseId);
@@ -95,11 +142,17 @@ function parentOf(e: BusinessEntry): string | null {
     default: return null;
   }
 }
+/** Everything that has to be there first. */
+const needs = (e: BusinessEntry) => (isGrowthKind(e.kind) ? growthNeeds(e.kind, e.record).map(([kind, id]) => businessId(kind, id)) : parentOf(e));
+const within = (id: string) => all().filter((e) => !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id).map((e) => e.id);
 /** These mean something only when everybody has them: a released time, control, a decision, a pass, a promise to a person. */
-const ONLY_SHARED: string[] = ["release", "handover", "offline", "decision", "batch", "nomination", "application", "slot", "shift", "hours", "deadline"];
+const ONLY_SHARED: string[] = ["release", "handover", "offline", "decision", "batch", "nomination", "application", "slot", "shift", "hours", "deadline",
+  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch"];
 function refusedNew(e: BusinessEntry): string {
   if (!ONLY_SHARED.includes(e.kind)) return "It stays in this browser only.";
-  setAll(all().filter((x) => x.id !== e.id));
+  // What was added to a refused company or person goes with it.
+  const gone = new Set([e.id, ...(isGrowthKind(e.kind) ? within(e.id).filter((x) => !sync.isKnown(x)) : [])]);
+  setAll(all().filter((x) => !gone.has(x.id)));
   return "";
 }
 const hiddenIn = (e: BusinessEntry) => ("hidden" in e.record ? e.record.hidden : undefined);
@@ -109,8 +162,7 @@ const sync = createRecordSync<BusinessEntry, SavedBusiness>({
   all, setAll, name: nameOf, isShared: (e) => isSharedBusiness(e, now(), getEpisodes()), toInput: toBusinessInput, fromSaved: toBusinessEntry, onChange: onBusinessChange, together, atOnce,
   // Somebody's rights changed, so they now see more or less of the same version. Or others confirmed a timetable in the same moment.
   differs: (saved, here) => hiddenIn(saved) !== hiddenIn(here) || (saved.kind === "release" && here.kind === "release" && saved.record.acks.length !== here.record.acks.length),
-  parent: parentOf,
-  within: (id) => all().filter((e) => !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id).map((e) => e.id),
+  parent: needs, within,
   refusedNew,
   onSwitch: keepApart("fon-business-kept-v1", all, setAll),
 });

@@ -3,7 +3,9 @@
  * Nothing is sent from here. Every change returns a new state, or a sentence that says why nothing changed.
  */
 import type { Act } from "./cases";
-import { nextId, swap } from "./marketing";
+import { swap } from "./marketing";
+import { ownerOr } from "./me";
+import { nextId } from "./numbering";
 import { lookUp, type Knowledge } from "./settings";
 import type { Scope } from "./work";
 
@@ -73,4 +75,4 @@ export function saveHours(s: Service, h: { from: number | null; to: number | nul
   if (![h.from, h.to].every((n) => Number.isInteger(n) && n! >= 0 && n! <= 24) || h.from! >= h.to!) return "Enter full hours, the first before the last.";
   return { ...s, hours: { from: h.from!, to: h.to!, contact: h.contact.trim() } };
 }
-export const serviceSteps = (s: Service) => s.conversations.filter((c) => ["new", "mine"].includes(queueOf(c))).map((c) => ({ id: `guest ${c.id}`, text: c.urgent ? "Answer a guest now" : "Answer a guest", title: `${c.guest}: ${c.topic}`, scope: c.scope || "company", ownerId: c.ownerId || "marketing-lead", href: `/service?conversation=${c.id}`, fn: "Customer service", right: "edit" as const }));
+export const serviceSteps = (s: Service) => s.conversations.filter((c) => ["new", "mine"].includes(queueOf(c))).map((c) => ({ id: `guest ${c.id}`, text: c.urgent ? "Answer a guest now" : "Answer a guest", title: `${c.guest}: ${c.topic}`, scope: c.scope || "company", ownerId: c.ownerId || ownerOr("marketing-lead"), href: `/service?conversation=${c.id}`, fn: "Customer service", right: "edit" as const }));

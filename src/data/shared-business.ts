@@ -6,6 +6,7 @@ import { isShared as isSharedEvent } from "./events";
 import { codeOf, isSharedId } from "./numbering";
 import { FIXES, VENDOR_CATEGORIES, type Order, type Purchase, type Purchasing, type Vendor } from "./purchases";
 import type { Hiring } from "./hiring";
+import { GROWTH_CHECKS, GROWTH_KINDS, growthEntries, growthScope, isGrowthKind, isOwnGrowth, toGrowth, whyGrowthNotSaved, type Growth, type GrowthRecord, type GrowthRecords } from "./shared-growth";
 import type { Production } from "./production";
 import type { Episode } from "./setup";
 import { HIRING_LISTS, isOwn, isSiteKind, listOf, PRODUCTION_LISTS, SITE_CHECKS, siteId, siteScope, whySiteNotSaved, type SiteKind, type SiteRecords } from "./shared-production";
@@ -14,13 +15,13 @@ import { DEPARTMENTS } from "./work";
 
 type Records = { vendor: Vendor; case: Case; booking: Booking; approval: Approval; output: Output; cue: Cue; purchase: Purchase; order: Order };
 type OldKind = keyof Records;
-type AllRecords = Records & SiteRecords;
+type AllRecords = Records & SiteRecords & GrowthRecords;
 export type BusinessKind = keyof AllRecords;
 /** One record of any kind. The same record always gives the same entry, so a change is a new entry. */
 export type BusinessEntry = { [K in BusinessKind]: { id: string; kind: K; record: AllRecords[K] } }[BusinessKind];
 export type SavedBusiness = BusinessEntry & { version: number };
 export type BusinessInput = { kind: BusinessKind; version: number; record: Record<string, unknown> };
-export type Business = { cases: Case[]; artists: Artists; purchasing: Purchasing; production: Production; hiring: Hiring };
+export type Business = { cases: Case[]; artists: Artists; purchasing: Purchasing; production: Production; hiring: Hiring; growth: Growth };
 
 export const businessId = (kind: BusinessKind, id: string) => `${kind}:${id}`;
 const known = new WeakMap<object, BusinessEntry>();
@@ -30,14 +31,17 @@ function entry<K extends BusinessKind>(kind: K, record: AllRecords[K]): Business
   return next;
 }
 export const toBusinessEntry = (s: SavedBusiness) => entry(s.kind, s.record as never);
-export const businessEntries = ({ cases, artists, purchasing, production, hiring }: Business): BusinessEntry[] => [
+export const businessEntries = ({ cases, artists, purchasing, production, hiring, growth }: Business): BusinessEntry[] => [
   ...purchasing.vendors.map((x) => entry("vendor", x)), ...cases.map((x) => entry("case", x)), ...artists.bookings.map((x) => entry("booking", x)), ...artists.approvals.map((x) => entry("approval", x)),
   ...artists.outputs.map((x) => entry("output", x)), ...artists.cues.map((x) => entry("cue", x)), ...purchasing.purchases.map((x) => entry("purchase", x)), ...purchasing.orders.map((x) => entry("order", x)),
   ...(Object.keys(PRODUCTION_LISTS) as SiteKind[]).flatMap((k) => listOf(production, k).map((x) => entry(k, x as never))), ...(Object.keys(HIRING_LISTS) as SiteKind[]).flatMap((k) => listOf(hiring, k).map((x) => entry(k, x as never))),
+  ...GROWTH_KINDS.flatMap((k) => growthEntries(growth, k).map((x) => entry(k, x))),
 ];
 const of = <K extends BusinessKind>(all: BusinessEntry[], kind: K) => all.filter((e) => e.kind === kind).map((e) => e.record as AllRecords[K]);
 const lists = (all: BusinessEntry[], names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([kind, key]) => [key, of(all, kind as SiteKind)]));
-export const toBusiness = (all: BusinessEntry[]): Business => ({
+/** `now` has what never travels. */
+export const toBusiness = (all: BusinessEntry[], now: Growth): Business => ({
+  growth: toGrowth(now, (k) => of(all, k) as GrowthRecord[]),
   production: lists(all, PRODUCTION_LISTS) as unknown as Production, hiring: lists(all, HIRING_LISTS) as unknown as Hiring,
   cases: of(all, "case"), artists: { bookings: of(all, "booking"), approvals: of(all, "approval"), outputs: of(all, "output"), cues: of(all, "cue") },
   purchasing: { vendors: of(all, "vendor"), purchases: of(all, "purchase"), orders: of(all, "order") },
@@ -50,6 +54,7 @@ export function isSharedBusiness(e: BusinessEntry, all: Business, episodes: Epis
     const s = { ...all.production, ...all.hiring };
     return isOwn(s, e.kind, e.record) && place(siteScope(s, e.kind, e.record, all.artists.bookings));
   }
+  if (isGrowthKind(e.kind)) return isOwnGrowth(all.growth, e.kind, e.record) && place(growthScope(all.growth, e.kind, e.record));
   const old = e as Extract<BusinessEntry, { kind: OldKind }>;
   return isSharedOld(old, all, episodes) && (!("scope" in old.record) || place(old.record.scope));
 }
@@ -76,7 +81,7 @@ const fix = oneOf(FIXES.map((f) => f.id));
 const use = shape({ channels: list(oneOf(CHANNELS), 20), territory: text(), from: maybeDay, until: maybeDay });
 
 const CHECKS: Record<BusinessKind, Check> = {
-  ...SITE_CHECKS,
+  ...SITE_CHECKS, ...GROWTH_CHECKS,
   case: shape({
     id: isSharedId, code: text(20), typeId: oneOf(CASE_TYPES.map((t) => t.id)), scope: text(80), party: name, contact: text(), ownerId: who, stage: whole,
     outcome: orNull(shape({ kind: oneOf(["completed", "cancelled"]), reason: LONG, at: time })),
@@ -121,7 +126,7 @@ const CHECKS: Record<BusinessKind, Check> = {
     invoices: list(shape({ id: text(80), number: name, ...act, link, freight: amount, lines: list(price, 500), credits: list(shape({ number: name, amount, at: time }), 200), cancelled: maybe(shape({ reason: LONG, ...act })), replaces: maybe(text(80)) })),
   }),
 };
-const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO", vacancy: "J", application: "A", incident: "I", batch: "ACC" };
+const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO", vacancy: "J", application: "A", incident: "I", batch: "ACC", opportunity: "S" };
 export const isBusinessInput = (x: unknown): x is BusinessInput => isRecord(x) && typeof x.kind === "string" && Object.hasOwn(CHECKS, x.kind) && Number.isInteger(x.version) && (x.version as number) >= 0 && CHECKS[x.kind as BusinessKind](x.record)
   && (!LETTER[x.kind as BusinessKind] || (x.record as Booking).code === codeOf(LETTER[x.kind as BusinessKind]!, (x.record as Booking).id));
 
@@ -133,6 +138,7 @@ export const isBusinessInput = (x: unknown): x is BusinessInput => isRecord(x) &
  */
 export function whyNotSaved(kind: BusinessKind, before: unknown, after: unknown, me: string): string {
   if (isSiteKind(kind)) return whySiteNotSaved(kind, before, after, me);
+  if (isGrowthKind(kind)) return whyGrowthNotSaved(kind, before, after, me);
   const { need, kept, numbered, once, answer } = changeRules(me);
   if (kind === "case") {
     const old = before as Case | null, x = after as Case;

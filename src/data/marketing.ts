@@ -8,10 +8,13 @@ import type { Act, Case } from "./cases";
 import { momentOf } from "./hiring";
 import { assetById, problemWith, versionOf, type Media, type Ref } from "./media";
 import type { Account } from "./marketing-more";
+import { isSignedIn } from "./me";
+import { nextId } from "./numbering";
+import { isUuid } from "./shared-work";
 import { formatDate, safeLink, type Scope } from "./work";
 
-export type Stage = { id: string; scope: Scope; name: string; goal: string; friction: string; proof: "guess" | "checked"; feeling: number | null; ownerId: string };
-export type Touchpoint = { id: string; stageId: string; title: string; channel: string; ownerId: string; link: string; /** What visitors told us or data showed here, and the tasks that should make it better. */ friction?: string; proof?: "guess" | "checked"; evidence?: string; workIds?: string[]; journeyId?: string };
+export type Stage = { id: string; scope: Scope; name: string; goal: string; friction: string; proof: "guess" | "checked"; feeling: number | null; ownerId: string; /** Where it stands on the map, once somebody moved it. */ order?: number };
+export type Touchpoint = { id: string; stageId: string; title: string; channel: string; ownerId: string; link: string; /** What visitors told us or data showed here, and the tasks that should make it better. */ friction?: string; proof?: "guess" | "checked"; evidence?: string; workIds?: string[]; journeyId?: string; order?: number };
 /** `tag` is made once from the name and never changes, so old links keep their meaning. */
 export type Campaign = { id: string; scope: Scope; name: string; tag: string; market: string; objective: string; hypothesis: string; audience: string; ownerId: string; from: string | null; to: string | null; ceiling: number | null; fee: number | null; currency: string };
 /** Addresses that belong to one event. A link may only lead to a page of its own event. */
@@ -44,16 +47,17 @@ export type PromoDeal = { n: number; agreement: string; revision: string; rate: 
 /** Another rate for one code, one ticket type, or one type sold with one code. Empty means any. */
 export type RateRule = { code: string; tierId: string; rate: number };
 export type Promoter = { id: string; scope: Scope; name: string; kind: string; email: string; deals: PromoDeal[]; approved: ({ currency: string; amount: number } & Act)[] };
-export type Ruling = { scope: Scope; order: string; promoterId: string; reason: string } & Act;
+export type Ruling = { /** Only when it is shared. */ id?: string; scope: Scope; order: string; promoterId: string; reason: string } & Act;
 export type Tier = { id: string; scope: Scope; name: string; type: string; allocation: number; from: string | null; to: string | null };
 export type Count = { tierId: string; paid: number; free: number; held: number; voided: number; refunded: number };
-export type Snapshot = { scope: Scope; source: string; counts: Count[] } & Act;
+export type Snapshot = { id?: string; scope: Scope; source: string; counts: Count[] } & Act;
 export type Marketing = { stages: Stage[]; touchpoints: Touchpoint[]; campaigns: Campaign[]; pages: EventPage[]; placements: Placement[]; ads: AdDay[]; imports: Import[]; decisions: Decision[]; touches: Touch[]; models: Model[]; promoters: Promoter[]; rulings: Ruling[]; tiers: Tier[]; snapshots: Snapshot[]; /** Newer than the first saved marketing, so it may be missing. */ accounts?: Account[] };
 export const EMPTY_MARKETING: Marketing = { stages: [], touchpoints: [], campaigns: [], pages: [], placements: [], ads: [], imports: [], decisions: [], touches: [], models: [], promoters: [], rulings: [], tiers: [], snapshots: [] };
 export type R = Marketing | string;
 
 export const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-export const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(letter.length)))) + 1}`;
+/** For the parts of one record. */
+export const nextPart = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(letter.length)))) + 1}`;
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const FULL_LINK = "Paste a full link that starts with https://";
 
@@ -75,11 +79,15 @@ export function saveStage(s: Marketing, input: Stage): R {
 export function removeStage(s: Marketing, id: string): R {
   return s.touchpoints.some((t) => t.stageId === id) ? "Move or remove its touchpoints first." : { ...s, stages: s.stages.filter((x) => x.id !== id) };
 }
-const shift = <T extends { id: string }>(list: T[], id: string, step: 1 | -1, mine: (x: T) => boolean): T[] => {
+const shift = <T extends { id: string; order?: number }>(list: T[], id: string, step: 1 | -1, mine: (x: T) => boolean): T[] => {
   const own = list.filter(mine);
   const other = own[own.findIndex((x) => x.id === id) + step];
   const me = list.find((x) => x.id === id)!;
-  return other ? list.map((x) => (x === me ? other : x === other ? me : x)) : list;
+  if (!other) return list;
+  const next = list.map((x) => (x === me ? other : x === other ? me : x));
+  // Others get these records one by one, so each one has to know its place.
+  let place = 0;
+  return isSignedIn() ? next.map((x) => (mine(x) && x.order !== place++ ? { ...x, order: place - 1 } : x)) : next;
 };
 export const moveStage = (s: Marketing, id: string, step: 1 | -1): Marketing => { const me = s.stages.find((x) => x.id === id)!; return { ...s, stages: shift(s.stages, id, step, (x) => x.scope === me.scope) }; };
 export const moveTouchpoint = (s: Marketing, id: string, step: 1 | -1): Marketing => { const me = s.touchpoints.find((x) => x.id === id)!; return { ...s, touchpoints: shift(s.touchpoints, id, step, (x) => x.stageId === me.stageId) }; };
@@ -376,7 +384,7 @@ export function importTiers(s: Marketing, scope: Scope, source: string, text: st
   }
   const missing = s.tiers.filter((x) => x.scope === scope && !counts.some((c) => c.tierId === x.id));
   if (missing.length) return `Nothing was added. ${missing.map((x) => x.name).join(", ")} is missing from the list.`;
-  return log({ ...s, snapshots: [...s.snapshots, { scope, source: source.trim(), counts, ...act }] }, { scope, source: source.trim(), what: "tiers", rows: counts.length, lastDay: act.at.slice(0, 10), ...act });
+  return log({ ...s, snapshots: [...s.snapshots, { ...(isSignedIn() ? { id: nextId("q", []) } : {}), scope, source: source.trim(), counts, ...act }] }, { scope, source: source.trim(), what: "tiers", rows: counts.length, lastDay: act.at.slice(0, 10), ...act });
 }
 export function tiersOf(s: Marketing, scope: Scope) {
   const [before, now] = [s.snapshots.filter((x) => x.scope === scope).at(-2), s.snapshots.findLast((x) => x.scope === scope)];
@@ -423,12 +431,13 @@ export function setModel(s: Marketing, scope: Scope, id: ModelId, days: number |
   if (!Number.isInteger(days) || days! < 1 || days! > 90) return "Enter from 1 to 90 days.";
   const old = s.models.findLast((x) => x.scope === scope);
   if (old && old.id === id && old.days === days) return "Nothing changed.";
-  return { ...s, models: [...s.models, { scope, n: (old?.n ?? 0) + 1, id, days: days!, ...act }] };
+  return { ...s, models: [...s.models, { scope, n: (old && (!isSignedIn() || isUuid(old.by)) ? old.n : 0) + 1, id, days: days!, ...act }] };
 }
 export function rule(s: Marketing, scope: Scope, order: string, promoterId: string, reason: string, act: Act): R {
   if (!promoterId) return "Choose who gets the commission.";
   if (!reason.trim()) return "Write why.";
-  return { ...s, rulings: [...s.rulings.filter((x) => !(x.scope === scope && x.order === order)), { scope, order, promoterId, reason: reason.trim(), ...act }] };
+  const id = s.rulings.find((x) => x.scope === scope && x.order === order)?.id ?? (isSignedIn() ? nextId("z", []) : undefined);
+  return { ...s, rulings: [...s.rulings.filter((x) => !(x.scope === scope && x.order === order)), { ...(id ? { id } : {}), scope, order, promoterId, reason: reason.trim(), ...act }] };
 }
 
 /* ---------- What waits for somebody ---------- */

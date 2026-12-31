@@ -7,7 +7,9 @@ import type { Act } from "./cases";
 import { CHANNELS, channelLabel, lastRecord, mayReceive, type Channel, type Consent, type Contact } from "./consent";
 import type { Order } from "./credit";
 import { momentOf } from "./hiring";
-import { nextId, same, swap } from "./marketing";
+import { nextPart, same, swap } from "./marketing";
+import { ownerOr } from "./me";
+import { nextId } from "./numbering";
 import { addDays, formatDate, safeLink, type Scope } from "./work";
 
 export type SendChannel = Exclude<Channel, "photo">;
@@ -237,7 +239,7 @@ export const ENTRIES = [
 ];
 export const ONLY = [{ id: "all", label: "Everybody" }, { id: "others", label: "People without a ticket" }, { id: "buyers", label: "People with a ticket" }];
 export const lastVersion = (j: Journey) => j.versions.at(-1)!;
-export const newStep = (steps: Step[]): Step => ({ id: nextId("e", steps), wait: 24, channel: "email", only: "all", text: "", template: false, fallback: "" });
+export const newStep = (steps: Step[]): Step => ({ id: nextPart("e", steps), wait: 24, channel: "email", only: "all", text: "", template: false, fallback: "" });
 export const emptyJourney = (scope: Scope, ownerId: string): JourneyInput => ({ id: "", scope, name: "", ownerId, entry: "signup", segmentId: "", goal: "", steps: [{ ...newStep([]), wait: 0 }], exitOnPurchase: true, again: false, limit: FREQUENCY, quietFrom: 21, quietTo: 9 });
 export type JourneyInput = Pick<Journey, "id" | "scope" | "name" | "ownerId"> & Omit<JourneyVersion, "n" | "approved" | keyof Act>;
 export function saveJourney(s: Audience, input: JourneyInput, act: Act): R {
@@ -317,4 +319,4 @@ export const switchJourney = (s: Audience, id: string, off: boolean): Audience =
 export const approvedVersion = (j: Journey) => j.versions.findLast((v) => v.approved);
 
 /** What waits for a person. */
-export const audienceSteps = (s: Audience) => s.messages.filter((m) => messageState(s, m) === "review").map((m) => ({ id: `message ${m.id}`, text: "Review a message", title: m.name, scope: m.scope, ownerId: "marketing-lead", href: `/campaigns?episode=${m.scope}&message=${m.id}`, fn: "Campaign drafts", right: "approve" as const }));
+export const audienceSteps = (s: Audience) => s.messages.filter((m) => messageState(s, m) === "review").map((m) => ({ id: `message ${m.id}`, text: "Review a message", title: m.name, scope: m.scope, ownerId: ownerOr("marketing-lead"), href: `/campaigns?episode=${m.scope}&message=${m.id}`, fn: "Campaign drafts", right: "approve" as const }));

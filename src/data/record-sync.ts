@@ -23,8 +23,8 @@ type Options<T extends { id: string }, S extends Saved> = {
   differs?: (saved: S, here: T) => boolean;
   /** True for what was deleted here, until the database knows. */
   hidden?: (saved: S) => boolean;
-  /** The record that has to be saved before this one. */
-  parent?: (record: T) => string | null;
+  /** The record that has to be saved before this one, or several. */
+  parent?: (record: T) => string | string[] | null;
   /** Records that belong to this one. */
   within?: (id: string) => string[];
   /** Records that a new one may only be saved with, all or none. Then `url` takes a list and answers with `versions`. */
@@ -195,8 +195,7 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
       if (isKnown(id)) { takeTheirs(id); notice.set(`${o.name(record)} is shared with others, so it cannot move to a draft or sample event.`); poke(); }
       return;
     }
-    const parent = o.parent?.(record);
-    if (parent && !isKnown(parent) && !isWaiting(parent)) touch(parent);
+    for (const parent of [o.parent?.(record) ?? []].flat()) if (!isKnown(parent) && !isWaiting(parent)) touch(parent);
     if (!isWaiting(id)) change({ waiting: [...state.get().waiting, id] });
     later(id, running);
   }

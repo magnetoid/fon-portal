@@ -1,6 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SAMPLE_ARTISTS } from "@/data/artists";
+import { EMPTY_AUDIENCE } from "@/data/audience";
+import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
+import { EMPTY_MARKETING } from "@/data/marketing";
+import { EMPTY_PRESS } from "@/data/press";
+import { EMPTY_SERVICE } from "@/data/service";
+import type { Growth } from "@/data/shared-growth";
 import { resetArtists } from "@/data/artists-store";
 import { forgetBusiness, syncBusiness } from "@/data/business-sync";
 import { PARTY, SAMPLE_CASES } from "@/data/cases";
@@ -22,6 +28,7 @@ import { businessEntries, isBusinessInput, toBusinessInput, whyNotSaved, type Bu
 import { isPersonCard, type PersonCard, type SavedPerson } from "@/data/shared-people";
 import { saveDeal, emptyDeal } from "@/data/site";
 
+const NO_GROWTH: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE };
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
 let db: Map<string, SavedBusiness>, cards: Map<string, SavedPerson>, puts: BusinessInput[][], cardPuts: PersonCard[], refuse: number, offline: boolean, who: string, stops: (() => void)[];
@@ -71,7 +78,7 @@ afterEach(() => { cleanup(); stop(); signInAs(null); vi.useRealTimers(); });
 
 it("accepts everything the screens make, and refuses other fields, days and people", () => {
   const LETTERS = "abcdefghjkmnpqrstuvwxyz", real = (id: string) => (/^[a-z]\d+$/.test(id) ? `${id[0]}abcd${LETTERS[Math.floor(Number(id.slice(1)) / 23)]}${LETTERS[Number(id.slice(1)) % 23]}` : id);
-  const all = businessEntries({ cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, production: SAMPLE_PRODUCTION, hiring: SAMPLE_HIRING }).map((e) => {
+  const all = businessEntries({ growth: NO_GROWTH, cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, production: SAMPLE_PRODUCTION, hiring: SAMPLE_HIRING }).map((e) => {
     const text = JSON.stringify(toBusinessInput(e, 0)).replace(/"([a-z]\d+)"(?!:)/g, (_m, x: string) => `"${real(x)}"`);
     const r = JSON.parse(text) as BusinessInput, x = r.record as Record<string, string | null>;
     // Entries inside a record count on from 1, and only real people hold control.

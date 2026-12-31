@@ -5,6 +5,7 @@ import { useState } from "react";
 import { MONEY } from "@/data/artists";
 import { accountOf, addNote, editOpportunity, handOffAccount, isOpen, liveHold, rivalOf, saveAccount, stop, type Account, type Commercial, type Opportunity } from "@/data/commercial";
 import { askForDeck, changeCommercial } from "@/data/commercial-store";
+import { ownerOr } from "@/data/me";
 import type { useAccess } from "@/data/settings-store";
 import { authorName } from "@/data/cases";
 import { addDays, formatDate, personName, statusLabel } from "@/data/work";
@@ -81,7 +82,7 @@ export function OpportunityPanel({ s, o, today, canEdit, money, may }: { s: Comm
         </FormModal>
       ) : null}
       {form === "deck" ? (
-        <FormModal title="Ask for a deck" saveLabel="Create the task" initial={{ objective: "", due: today ? addDays(today, 7) : null as string | null, ownerId: "creative-lead" }} onClose={close} onSave={(r) => askForDeck(work, o.id, r)}>
+        <FormModal title="Ask for a deck" saveLabel="Create the task" initial={{ objective: "", due: today ? addDays(today, 7) : null as string | null, ownerId: ownerOr("creative-lead") }} onClose={close} onSave={(r) => askForDeck(work, o.id, r)}>
           {(r, set) => <><p>Creative gets one task. A second request waits until the first deck is finished.</p><Area label="What it has to achieve, for whom, and which places to show" rows={4} value={r.objective} onChange={(objective) => set({ objective })} /><div className="record-fields two stacked"><DateField label="Needed by" value={r.due} onSave={(due) => set({ due })} /><SelectField label="Who makes it" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}
         </FormModal>
       ) : null}

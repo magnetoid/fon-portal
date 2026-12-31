@@ -4,6 +4,7 @@
  */
 import type { Act, Case } from "./cases";
 import type { Commercial } from "./commercial";
+import { isSignedIn } from "./me";
 import { safeLink, type Scope } from "./work";
 
 export type Role = "R" | "C" | "I";
@@ -20,7 +21,7 @@ export type Row = {
 /** `other` means that an organisation outside this annex does the work or helps with it. It is not named. */
 export type AnnexRow = { id: string; group: string; work: string; details: string; fon: Role | ""; theirs: Role; other: boolean; decides: string; note: string };
 export type Annex = { n: number; partyId: string; caseId: string; name: string; rows: AnnexRow[] } & Act;
-export type Sheet = { scope: Scope; parties: Party[]; rows: Row[]; annexes: Annex[] };
+export type Sheet = { /** Only when it is shared. */ id?: string; scope: Scope; parties: Party[]; rows: Row[]; annexes: Annex[] };
 type R = Commercial | string;
 
 export const WORK_LIST: { group: string; common: boolean; items: string[] }[] = [
@@ -38,7 +39,7 @@ export const WORK_LIST: { group: string; common: boolean; items: string[] }[] = 
   { group: "Other", common: false, items: ["Event control", "Contracts with food traders", "Marketing", "Running order", "Final report"] },
 ];
 
-const emptySheet = (scope: Scope): Sheet => ({ scope, parties: [{ id: FON, name: "FoN", caseId: "" }, { id: "p1", name: "", caseId: "" }], rows: [], annexes: [] });
+export const emptySheet = (scope: Scope): Sheet => ({ ...(isSignedIn() ? { id: `s-${scope}` } : {}), scope, parties: [{ id: FON, name: "FoN", caseId: "" }, { id: "p1", name: "", caseId: "" }], rows: [], annexes: [] });
 /** A new event starts with FoN and one partner without a name. */
 export const sheetOf = (s: Commercial, scope: Scope): Sheet => s.sheets?.find((x) => x.scope === scope) ?? emptySheet(scope);
 const put = (s: Commercial, x: Sheet): Commercial => ({ ...s, sheets: [...(s.sheets ?? []).filter((y) => y.scope !== x.scope), x] });

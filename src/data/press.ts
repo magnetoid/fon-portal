@@ -3,7 +3,9 @@
  * Journalists never join the audience. Every change returns a new state, or a sentence that says why nothing changed.
  */
 import type { Act } from "./cases";
-import { nextId, same, secretIn, swap, type Names } from "./marketing";
+import { nextPart, same, secretIn, swap, type Names } from "./marketing";
+import { ownerOr } from "./me";
+import { nextId } from "./numbering";
 import { formatDate, safeLink, type Scope } from "./work";
 
 export type Outlet = { id: string; name: string; site: string; country: string };
@@ -56,7 +58,7 @@ export function saveRelease(s: Press, input: Pick<Release, "id" | "scope" | "kin
 export function addFact(s: Press, id: string, text: string, source: string): R {
   if (!text.trim() || !source.trim()) return "Write the fact and where it comes from.";
   const r = one(s, id);
-  return withRelease(s, { ...r, review: "", facts: [...r.facts, { id: nextId("f", r.facts), text: text.trim(), source: source.trim(), confirmed: null }] });
+  return withRelease(s, { ...r, review: "", facts: [...r.facts, { id: nextPart("f", r.facts), text: text.trim(), source: source.trim(), confirmed: null }] });
 }
 export const confirmFact = (s: Press, id: string, factId: string, act: Act): Press => { const r = one(s, id); return withRelease(s, { ...r, facts: r.facts.map((f) => (f.id === factId ? { ...f, confirmed: act } : f)) }); };
 export const removeFact = (s: Press, id: string, factId: string): Press => { const r = one(s, id); return withRelease(s, { ...r, review: "", facts: r.facts.filter((f) => f.id !== factId) }); };
@@ -110,7 +112,7 @@ export function addPitch(s: Press, journalistId: string, releaseId: string, agai
   if (before?.n === n && !again) return "Somebody already wrote to this person about this story.";
   if (nextAt && nextAt < today) return "Pick a day that has not passed.";
   // The new contact is the follow-up, so the day on the earlier one is done.
-  return { ...s, pitches: [...s.pitches.map((p) => (p.journalistId === j.id && p.releaseId === r.id ? { ...p, nextAt: null } : p)), { id: nextId("p", s.pitches), journalistId, releaseId, n, scope: r.scope, state: "sent", notes: [], nextAt, ...act }] };
+  return { ...s, pitches: [...s.pitches.map((p) => (p.journalistId === j.id && p.releaseId === r.id && p.nextAt ? { ...p, nextAt: null } : p)), { id: nextId("p", s.pitches), journalistId, releaseId, n, scope: r.scope, state: "sent", notes: [], nextAt, ...act }] };
 }
 export function answerPitch(s: Press, id: string, state: Pitch["state"], note: string, act: Act, nextAt: string | null = null): R {
   if (!note.trim()) return "Write what was said.";
@@ -179,7 +181,7 @@ export function pressSteps(s: Press, today = "") {
   return [
     ...followUps(s, today).map((p) => ({ id: `follow ${p.id}`, text: "Write to a journalist again", title: `${s.journalists.find((j) => j.id === p.journalistId)!.name}: ${s.releases.find((r) => r.id === p.releaseId)?.title ?? ""}`, scope: p.scope, ownerId: p.by, right: "edit" as const })),
     ...s.releases.filter((r) => r.correction).map((r) => ({ id: `correct ${r.id}`, text: "Correct a release", title: `${r.title}: ${r.correction}`, scope: r.scope, ownerId: r.ownerId, right: "edit" as const })),
-    ...s.releases.filter((r) => r.review === "asked").map((r) => ({ id: `release ${r.id}`, text: "Review a release", title: r.title, scope: r.scope, ownerId: "marketing-lead", right: "approve" as const })),
-    ...s.coverage.filter((c) => c.state === "check").map((c) => ({ id: `coverage ${c.id}`, text: "Check if an article is about us", title: `${c.outlet}: ${c.title}`, scope: c.scope, ownerId: "marketing-lead", right: "edit" as const })),
+    ...s.releases.filter((r) => r.review === "asked").map((r) => ({ id: `release ${r.id}`, text: "Review a release", title: r.title, scope: r.scope, ownerId: ownerOr("marketing-lead"), right: "approve" as const })),
+    ...s.coverage.filter((c) => c.state === "check").map((c) => ({ id: `coverage ${c.id}`, text: "Check if an article is about us", title: `${c.outlet}: ${c.title}`, scope: c.scope, ownerId: ownerOr("marketing-lead"), right: "edit" as const })),
   ].map((x) => ({ ...x, href: `/press?episode=${x.scope}${x.id.startsWith("coverage") ? "&view=coverage" : ""}`, fn: "PR workspace" }));
 }

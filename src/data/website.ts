@@ -5,7 +5,7 @@
 import { announcement } from "./artists";
 import type { Act } from "./cases";
 import { momentOf } from "./hiring";
-import { nextId, same, secretIn, swap, type Names } from "./marketing";
+import { nextPart as nextId, same, secretIn, swap, type Names } from "./marketing";
 import { problemWith, versionOf, type Media, type Ref } from "./media";
 import type { Press } from "./press";
 import { lastRelease, showDay, type Production } from "./production";

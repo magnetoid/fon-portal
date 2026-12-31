@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { acceptIntake, closeIntake, dutiesFromSetup, emptyGuest, GUEST_TYPES, saveGuest, submitIntake, type Guest, type Intake } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases, changeConsent, useConsent } from "@/data/commercial-store";
+import { ownerOr } from "@/data/me";
 import { channelLabel, CHANNELS, lastRecord, mayReceive, saveWording, signUp, withdraw, wordingOf, type Channel, type Contact } from "@/data/consent";
 import { waiting } from "@/data/news";
 import { useNow } from "@/data/production-store";
@@ -54,7 +55,7 @@ function Partners({ d }: { d: Data }) {
       </section>
       {d.first ? <PartnerForm key={d.first.id} scope={d.first.id} place={d.first.label} duties={dutiesFromSetup(episodes.find((e) => e.id === d.first!.id), "local-hero")} /> : null}
       {closing ? <FormModal title={`Decline ${closing.organisation}`} saveLabel="Decline" initial={{ reason: "" }} onClose={() => setClosing(null)} onSave={(r) => changeCommercial((s) => closeIntake(s, closing.id, r.reason))}>{(r, set) => <Area label="Why" value={r.reason} onChange={(reason) => set({ reason })} />}</FormModal> : null}
-      {accepting ? <FormModal title={`Accept ${accepting.organisation}`} saveLabel="Open a case" initial={{ typeId: accepting.duties.length ? "local-hero" : "partner", ownerId: "commercial-lead" }} onClose={() => setAccepting(null)} onSave={(r) => changeCommercialAndCases((s, cases, act) => acceptIntake(s, cases, accepting.id, r.typeId as "partner" | "local-hero", r.ownerId, act))}>{(r, set) => <><p>This opens a case. Nothing is agreed or sent yet.</p><div className="record-fields two"><SelectField label="As" value={r.typeId} options={[{ id: "partner", label: "Partner" }, { id: "local-hero", label: "Local Hero" }]} onChange={(typeId) => set({ typeId })} /><SelectField label="FoN contact" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}</FormModal> : null}
+      {accepting ? <FormModal title={`Accept ${accepting.organisation}`} saveLabel="Open a case" initial={{ typeId: accepting.duties.length ? "local-hero" : "partner", ownerId: ownerOr("commercial-lead") }} onClose={() => setAccepting(null)} onSave={(r) => changeCommercialAndCases((s, cases, act) => acceptIntake(s, cases, accepting.id, r.typeId as "partner" | "local-hero", r.ownerId, act))}>{(r, set) => <><p>This opens a case. Nothing is agreed or sent yet.</p><div className="record-fields two"><SelectField label="As" value={r.typeId} options={[{ id: "partner", label: "Partner" }, { id: "local-hero", label: "Local Hero" }]} onChange={(typeId) => set({ typeId })} /><SelectField label="FoN contact" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}</FormModal> : null}
     </div>
   );
 }
