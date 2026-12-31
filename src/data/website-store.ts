@@ -1,20 +1,12 @@
 "use client";
 
-/** Keeps the website in this browser only. The database will replace this file. */
+/** The website for the screens of the portal. growth-store.ts keeps it. */
 import type { Act } from "./cases";
-import { createSavedState } from "./saved-state";
-import { EMPTY_WEBSITE, type Website } from "./website";
-import { SAMPLE_WEBSITE } from "./website-sample";
+import { changeGrowth, resetParts, useGrowth } from "./growth-store";
+import type { Website } from "./website";
 import { CURRENT_PERSON_ID } from "./work";
 
-const store = createSavedState<Website>("fon-website-v1", SAMPLE_WEBSITE, (s) => !!s && Object.keys(EMPTY_WEBSITE).every((k) => Array.isArray((s as Record<string, unknown>)[k])));
-export const useWebsite = store.use;
-export const resetWebsite = store.reset;
-
+export const useWebsite = () => useGrowth().website;
+export const resetWebsite = () => resetParts("website");
 /** Works on the latest saved state and returns the reason when nothing changed. */
-export function changeWebsite(change: (s: Website, act: Act) => Website | string): string {
-  const next = change(store.get(), { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
-  if (typeof next === "string") return next;
-  store.set(next);
-  return "";
-}
+export const changeWebsite = (change: (s: Website, act: Act) => Website | string) => changeGrowth("website", change, CURRENT_PERSON_ID);

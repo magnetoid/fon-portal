@@ -21,7 +21,7 @@ export type R = Service | string;
 const TOPICS: [string, RegExp][] = [["Refund", /refund|money back|cancel my/i], ["Missing order", /(not|never|n't) (get|got|receiv|arriv)|missing (ticket|order)|lost my ticket|where is my (ticket|order)/i], ["Wants a person", /human|real person|speak to|talk to (a|some)|agent/i], ["Safety", /unsafe|emergency|hurt|injur|harass|medical/i]];
 /** Things the assistant must never answer by itself. */
 export const topicOf = (text: string) => TOPICS.find(([, words]) => words.test(text))?.[0] ?? "";
-export const isOpenNow = (s: Service, hour: number) => hour >= s.hours.from && hour < s.hours.to;
+export const isOpenNow = (s: { hours: { from: number; to: number } }, hour: number) => hour >= s.hours.from && hour < s.hours.to;
 const hours = (at: string, n: number) => new Date(Date.parse(at) + n * 3_600_000).toISOString();
 export const needsPerson = (c: Conversation) => c.people && !c.closed;
 export const queueOf = (c: Conversation) => (c.closed ? "closed" : !c.people ? "assistant" : !c.ownerId ? "new" : c.lines.at(-1)?.from === "staff" ? "waiting" : "mine");

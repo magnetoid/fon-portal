@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Frame } from "@/components/frame";
+import { SiteShell } from "@/components/website/site-shell";
 import { Backdrop } from "@/components/website/parts";
 import { WebsiteCms } from "@/components/website/cms";
 import { About, Blog, EventPage, Events, Home, PostPage, Relive, SeasonPage } from "@/components/website/pages";
@@ -17,6 +18,8 @@ import { resetWebsite } from "@/data/website-store";
 let search = "";
 let path = "/website";
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(search) }));
+/** As app/website/layout.tsx: only the website has this frame. */
+const Shell = ({ children }: { children: React.ReactNode }) => (path.startsWith("/website") && path !== "/website-cms" ? <SiteShell>{children}</SiteShell> : children);
 beforeEach(() => {
   search = ""; path = "/website";
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T12:00:00Z") });
@@ -28,14 +31,14 @@ beforeEach(() => {
   resetWebsite(); resetMarketing(); resetMedia();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
-const show = (element: React.ReactNode, at = "/website") => { cleanup(); path = at; return render(<WorkspaceProvider><Frame>{element}</Frame></WorkspaceProvider>); };
+const show = (element: React.ReactNode, at = "/website") => { cleanup(); path = at; return render(<WorkspaceProvider><Frame><Shell>{element}</Shell></Frame></WorkspaceProvider>); };
 const saved = <T,>(key: string) => JSON.parse(localStorage.getItem(`fon-${key}-v1`)!) as T;
 const region = (name: string | RegExp) => within(screen.getByRole("region", { name }));
 const dialog = () => within([...document.querySelectorAll<HTMLElement>("dialog.modal")].at(-1)!);
 const type = (label: string | RegExp, value: string) => fireEvent.change(dialog().getByLabelText(label), { target: { value } });
 
 it("renders every page on the server", () => {
-  for (const [element, text] of [[<Home key="1" />, "Come as you are."], [<Events key="2" />, "Coming up"], [<EventPage key="3" slug="harbour-night" />, "Harbour Night"], [<Relive key="4" />, "Playlist"], [<About key="5" />, "A place to be yourself."], [<Blog key="6" />, "own colour"], [<PostPage key="7" slug="why-every-stage-has-its-own-colour" />, "midnight"], [<SeasonPage key="8" slug="season-1" />, "Paper Moon"]] as const) expect(renderToString(<WorkspaceProvider><Frame>{element}</Frame></WorkspaceProvider>)).toContain(text);
+  for (const [element, text] of [[<Home key="1" />, "Come as you are."], [<Events key="2" />, "Coming up"], [<EventPage key="3" slug="harbour-night" />, "Harbour Night"], [<Relive key="4" />, "Playlist"], [<About key="5" />, "A place to be yourself."], [<Blog key="6" />, "own colour"], [<PostPage key="7" slug="why-every-stage-has-its-own-colour" />, "midnight"], [<SeasonPage key="8" slug="season-1" />, "Paper Moon"]] as const) expect(renderToString(<WorkspaceProvider><Frame><Shell>{element}</Shell></Frame></WorkspaceProvider>)).toContain(text);
   path = "/website-cms";
   expect(renderToString(<WorkspaceProvider><Frame><WebsiteCms /></Frame></WorkspaceProvider>)).toContain("Website CMS");
 });

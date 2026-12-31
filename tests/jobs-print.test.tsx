@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OutsidePreview } from "@/components/cases/outside-preview";
 import { Frame } from "@/components/frame";
+import { SiteShell } from "@/components/website/site-shell";
 import { PrintButton } from "@/components/print-button";
 import { About } from "@/components/website/pages";
 import { JobPage, Jobs } from "@/components/website/jobs";
@@ -15,6 +16,8 @@ import { changeHiring, clearJobDraft, resetPeople } from "@/data/people-store";
 
 let path = "/website/jobs";
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams("") }));
+/** As app/website/layout.tsx: only the website has this frame. */
+const Shell = ({ children }: { children: React.ReactNode }) => (path.startsWith("/website") && path !== "/website-cms" ? <SiteShell>{children}</SiteShell> : children);
 beforeEach(() => {
   path = "/website/jobs";
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T12:00:00Z") });
@@ -22,7 +25,7 @@ beforeEach(() => {
   resetPeople(); resetCases(); clearJobDraft("v1"); clearJobDraft("v2");
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
-const show = (element: React.ReactNode) => { cleanup(); return render(<WorkspaceProvider><Frame>{element}</Frame></WorkspaceProvider>); };
+const show = (element: React.ReactNode) => { cleanup(); return render(<WorkspaceProvider><Frame><Shell>{element}</Shell></Frame></WorkspaceProvider>); };
 const saved = <T,>(key: string) => JSON.parse(localStorage.getItem(`fon-${key}-v1`)!) as T;
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const send = () => userEvent.click(screen.getByRole("button", { name: "Send application" }));
@@ -37,7 +40,7 @@ describe("jobs on the website", () => {
   it("can be reached from the footer and the About page, and renders on the server", () => {
     show(<About />);
     expect(screen.getAllByRole("link", { name: /^(Jobs|Work with us)$/ })).toHaveLength(2);
-    expect(renderToString(<WorkspaceProvider><Frame><JobPage code="j-002" /></Frame></WorkspaceProvider>)).toContain("Stage hand");
+    expect(renderToString(<WorkspaceProvider><Frame><Shell><JobPage code="j-002" /></Shell></Frame></WorkspaceProvider>)).toContain("Stage hand");
   });
   it("says the same for a draft, a closed role and one that does not exist", () => {
     const texts = ["j-003", "j-999"].map((code) => { show(<JobPage code={code} />); expect(screen.queryByLabelText("Your name")).toBeNull(); return document.querySelector("main")!.textContent; });

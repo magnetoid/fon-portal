@@ -83,7 +83,7 @@ export function saveVacancy(h: Hiring, input: Vacancy): R {
 export const publicJob = (v: Vacancy) => ({ code: v.code, title: v.title, description: v.description, requirements: v.requirements, location: v.location, contract: v.contract, start: v.start, end: v.end, closes: v.closes, fee: v.fee, per: v.per, questions: v.questions, contact: v.contact?.trim() ?? "" });
 export const jobSlug = (v: Pick<Vacancy, "code">) => v.code.toLowerCase();
 /** The public list, the first to close on top. Drafts and closed roles are not on it. */
-export const openJobs = (h: Hiring, today: string) => h.vacancies.filter((v) => isOpen(v, today)).toSorted((a, b) => (a.closes ?? "9").localeCompare(b.closes ?? "9") || a.code.localeCompare(b.code));
+export const openJobs = (h: Pick<Hiring, "vacancies">, today: string) => h.vacancies.filter((v) => isOpen(v, today)).toSorted((a, b) => (a.closes ?? "9").localeCompare(b.closes ?? "9") || a.code.localeCompare(b.code));
 
 /* ---------- Applications ---------- */
 

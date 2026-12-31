@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { articles, bySlug, dateLine, listed, longDate, newsLabel, placeLine, playlist, published, type PageContent, type PostContent } from "@/data/website";
-import { useWebsite } from "@/data/website-store";
+import { articles, bySlug, dateLine, emptyPage, listed, longDate, newsLabel, placeLine, playlist, published, type PageContent, type PostContent } from "@/data/website";
 import { useToday } from "@/data/work-store";
 import { EventView } from "./event-view";
 import { NewsForm } from "./news";
 import { Backdrop, Digits, EventCards, Face, Heading, Paragraphs, SitePicture } from "./parts";
+import { useIsReal, useSiteWebsite } from "./site-data";
 
 function useSite() {
-  const s = useWebsite();
+  const s = useSiteWebsite();
   const today = useToday();
   const events = listed(s, today);
-  const page = (id: string) => published(s.pages.find((d) => d.id === id));
-  return { s, today, page, coming: events.filter((e) => e.stage === "event"), old: events.filter((e) => e.stage !== "event").reverse() };
+  const real = useIsReal();
+  // A shared page that is not published yet has its name and its lists, but no words of its own.
+  const page = (id: string) => published(s.pages.find((d) => d.id === id)) ?? (real ? { ...emptyPage(), title: id === "about" ? "About us" : id === "relive" ? "Relive" : "Freaks of Nature" } : null);
+  return { s, today, page, real, coming: events.filter((e) => e.stage === "event"), old: events.filter((e) => e.stage !== "event").reverse() };
 }
 export function Missing() {
   return <div className="site-body"><Heading kicker="Not here" title="Page not found"><p>There is no public page at this address.</p></Heading><Link className="site-button" href="/website/events">Explore events</Link></div>;
@@ -42,7 +44,8 @@ export function HomeView({ c, children }: { c: PageContent; children?: ReactNode
     </>
   );
 }
-export function Home() { const c = useSite().page("home"); return c ? <HomeView c={c}><NewsForm place="home page" /></HomeView> : <Missing />; }
+/** Asking for news needs a letter with a link. No letters go out yet, so the real website does not ask. */
+export function Home() { const { page, real } = useSite(), c = page("home"); return c ? <HomeView c={c}>{real ? null : <NewsForm place="home page" />}</HomeView> : <Missing />; }
 
 export function AboutView({ c }: { c: PageContent }) {
   return (
@@ -72,9 +75,9 @@ export function SeasonPage({ slug }: { slug: string }) {
   return <div className="site-body"><Heading kicker="Seasons" title={`Season ${season.n}`}><p>{season.title}</p></Heading><EventCards events={mine} label="" /><p className="site-actions"><Link className="site-button" href="/website/events">All events</Link><Link className="site-button yellow" href="/website/relive">Relive</Link></p></div>;
 }
 export function EventPage({ slug }: { slug: string }) {
-  const { s, today } = useSite();
+  const { s, today, real } = useSite();
   const e = bySlug(s, slug, today);
-  return e ? <EventView c={e.c}>{e.stage === "event" && e.c.news !== "cancelled" ? <NewsForm key={e.id} scope={e.scope} place={`${e.c.name} page`} /> : null}</EventView> : <Missing />;
+  return e ? <EventView c={e.c}>{!real && e.stage === "event" && e.c.news !== "cancelled" ? <NewsForm key={e.id} scope={e.scope} place={`${e.c.name} page`} /> : null}</EventView> : <Missing />;
 }
 
 export function ReliveView({ c }: { c: PageContent }) {
@@ -101,7 +104,7 @@ export function ReliveView({ c }: { c: PageContent }) {
 export function Relive() { const c = useSite().page("relive"); return c ? <ReliveView c={c} /> : <Missing />; }
 
 export function Blog() {
-  const list = articles(useWebsite());
+  const list = articles(useSiteWebsite());
   return (
     <div className="site-body">
       <Heading kicker="Stories from the events" title="Blog" />

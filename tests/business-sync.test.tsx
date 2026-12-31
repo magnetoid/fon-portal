@@ -15,6 +15,7 @@ import { changeCase, getCases, resetCases, startCase } from "@/data/cases-store"
 import { signInAs, type Me } from "@/data/me";
 import { EMPTY_FINANCE } from "@/data/finance";
 import { EMPTY_MERCHANDISE } from "@/data/merchandise";
+import { EMPTY_WEBSITE } from "@/data/website";
 import { isSharedId } from "@/data/numbering";
 import { EMPTY_PRODUCTION } from "@/data/production-sample";
 import { askChange, correctInvoice, decideVendor, reviewDocument, award, decidePurchase, emptyVendor, invite, orderStatus, SAMPLE_PURCHASING, savePurchase, saveVendor, sendQuote, submitPurchase, vendorById, type Order } from "@/data/purchases";
@@ -72,7 +73,7 @@ const FIXED = "What was already sent or written down cannot change.", NAME = "Th
 
 it("accepts everything the screens make, and refuses other fields, ids, links and codes", () => {
   const real = (id: string) => (/^\w\d+$/.test(id) ? `${id[0]}abcde${id.slice(1)}` : id);
-  const all = businessEntries({ cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, growth: { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE }, production: EMPTY_PRODUCTION, hiring: { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] } }).map((e) => {
+  const all = businessEntries({ cases: SAMPLE_CASES, artists: SAMPLE_ARTISTS, purchasing: SAMPLE_PURCHASING, growth: { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE }, production: EMPTY_PRODUCTION, hiring: { vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] } }).map((e) => {
     const r = JSON.parse(JSON.stringify(toBusinessInput(e, 0))) as BusinessInput, x = r.record as Record<string, string>;
     for (const k of ["id", "bookingId", "purchaseId", "caseId"]) if (x[k]) x[k] = real(x[k]);
     if (x.code) x.code = x.code.replace(/-.*/, `-${x.id.slice(1).toUpperCase()}`);

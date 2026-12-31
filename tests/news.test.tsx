@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Frame } from "@/components/frame";
+import { SiteShell } from "@/components/website/site-shell";
 import { CookiesPage } from "@/components/website/cookies";
 import { NewsPage } from "@/components/website/news";
 import { EventPage, Home } from "@/components/website/pages";
@@ -93,15 +94,17 @@ describe("news", () => {
 let path = "/website";
 let search = "";
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(search) }));
+/** As app/website/layout.tsx: only the website has this frame. */
+const Shell = ({ children }: { children: React.ReactNode }) => (path.startsWith("/website") && path !== "/website-cms" ? <SiteShell>{children}</SiteShell> : children);
 beforeEach(() => { path = "/website"; search = ""; vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T12:00:00Z") }); localStorage.clear(); resetCommercial(); resetCookies(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); window.history.replaceState(null, "", "/"); });
-const show = (el: React.ReactNode) => { cleanup(); return render(<WorkspaceProvider><Frame>{el}</Frame></WorkspaceProvider>); };
+const show = (el: React.ReactNode) => { cleanup(); return render(<WorkspaceProvider><Frame><Shell>{el}</Shell></Frame></WorkspaceProvider>); };
 const region = (name: string) => within(screen.getByRole("region", { name }));
 const consent = () => JSON.parse(localStorage.getItem("fon-consent-v1")!) as Consent;
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 it("asks about cookies once, and lets the visitor change the answer", () => {
-  expect(renderToString(<WorkspaceProvider><Frame><Home /></Frame></WorkspaceProvider>)).not.toContain("May we count");
+  expect(renderToString(<WorkspaceProvider><Frame><Shell><Home /></Shell></Frame></WorkspaceProvider>)).not.toContain("May we count");
   show(<Home />);
   fireEvent.click(region("Cookies").getByRole("button", { name: "Only necessary" }));
   expect(screen.queryByRole("region", { name: "Cookies" })).toBeNull();

@@ -65,6 +65,29 @@ describe("without a sign-in", () => {
   it("keeps the website, shared pages and the offline script open", async () => {
     for (const path of ["/website", "/website/events", "/shared-page", "/login", "/set-password", "/sw.js"]) expect((await new Visitor().go(path)).status, path).toBe(200);
   });
+  it("shows only what is published, and takes an application and a question from anybody", async () => {
+    const v = new Visitor(), at = "2027-01-01T10:00:00.000Z", nobody = randomUUID(), json = (body: object | string) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+    const content = { name: "Lantern Walk", slug: "lantern-walk", season: 31, kind: "event", summary: "With lanterns.", start: "2099-06-01", end: null, when: "", doors: "", zone: "Europe/Lisbon", city: "Porto", venue: "Park", tickets: "https://tickets.example/walk", access: "", picture: null, alt: "", film: null, sets: [], from: 0, faq: [] };
+    const page = (id: string, draft: object, live: number | null) => ({ kind: "siteevent", id, scope_id: "company", data: { id, scope: "", ownerId: nobody, draft: { ...draft, summary: "Not yet public words" }, live, log: [], releases: live ? [{ n: 1, content: draft, note: "", restored: null, by: nobody, at }] : [] } });
+    await admin(`${REST_URL}/business_records`, "POST", [page("elanter", content, 1), page("ehidden", { ...content, name: "Hidden Walk", slug: "hidden-walk" }, null)]);
+    const vacancy = { id: "vlanter", code: "J-LANTER", scope: "s2-e03", teamId: "production", title: "Lantern keeper", description: "", requirements: "", location: "", contract: "Freelance", start: null, end: null, closes: null, places: 3, fee: null, per: "day", ownerId: nobody, questions: [], state: "open" };
+    await admin(`${REST_URL}/business_records`, "POST", { kind: "vacancy", id: "vlanter", scope_id: "s2-e03", data: vacancy });
+    const [list, one, hidden, job] = await Promise.all(["/website/events", "/website/events/lantern-walk", "/website/events/hidden-walk", "/website/jobs/j-lanter"].map((x) => v.go(x)));
+    expect([list.text.includes("Lantern Walk"), one.text.includes("<title>Lantern Walk"), job.text.includes("Lantern keeper"), hidden.text.includes("Page not found")]).toEqual([true, true, true, true]);
+    for (const x of [list, one, hidden, job]) expect([x.text.includes("Hidden Walk"), x.text.includes("Not yet public"), x.text.includes(nobody), x.text.includes("Harbour Night")]).toEqual([false, false, false, false]);
+    const form = { name: "Lee", email: "lee@lantern.test", phone: "", availability: "June", experience: "", portfolio: "", answers: [] };
+    const sent = await v.go("/api/website/apply", json({ job: "J-LANTER", form }));
+    expect([sent.status, JSON.parse(sent.text).code]).toEqual([200, expect.stringMatching(/^A-/)]);
+    expect([(await v.go("/api/website/apply", json({ job: "J-LANTER", form: { ...form, email: "x" } }))).status, (await v.go("/api/website/apply", json("{"))).status, (await v.go("/api/website/apply", json({ job: "J-LANTER", form: { ...form, experience: "x".repeat(70_000) } }))).status]).toEqual([422, 400, 400]);
+    const key = "K".repeat(43), look = (k: string) => v.go("/api/website/questions", { headers: { "X-Talk": k } });
+    const asked = await v.go("/api/website/questions", json({ key, about: "elanter", text: "Where can I buy tickets?" }));
+    expect([asked.status, JSON.parse(asked.text).lines[1].text]).toEqual([200, expect.stringContaining("https://tickets.example/walk")]);
+    expect([(await look(key)).status, (await look("L".repeat(43))).status, (await look("x")).status, (await v.go("/api/website/questions", json({ key, about: "ehidden", text: "Hi" }))).status]).toEqual([200, 404, 404, 422]);
+    // Nothing else opened with it.
+    for (const path of ["/api/website", "/api/website/other", "/api/website/apply/x"]) expect((await v.go(path)).status, path).toBe(401);
+    for (let i = 0; i < 10; i++) await v.go("/api/website/apply", json("{"));
+    expect([(await v.go("/api/website/apply", json({ job: "J-LANTER", form }))).status, (await new Visitor().go("/api/website/apply", json({ job: "J-LANTER", form }))).status]).toEqual([429, 200]);
+  });
   it("refuses made-up cookies", async () => {
     const v = new Visitor();
     v.cookies.set("fon-session", `base64-${Buffer.from(JSON.stringify({ access_token: SERVICE, refresh_token: "x", expires_at: 9999999999, token_type: "bearer", user: { id: randomUUID() } })).toString("base64url")}`);

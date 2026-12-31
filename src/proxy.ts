@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { connect, pageAfter, settings, whoIs } from "@/lib/supabase";
 
-/** Pages for people without a sign-in: the website, a shared page, and signing in. */
-const isOpen = (path: string) => path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/set-password";
+/** Pages for people without a sign-in: the website and what its visitors send, a shared page, and signing in. */
+const isOpen = (path: string) => path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/set-password" || path === "/api/website/apply" || path === "/api/website/questions";
 
 export async function proxy(request: NextRequest) {
   if (!settings()) return NextResponse.next();

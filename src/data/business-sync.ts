@@ -12,6 +12,8 @@ import { createRecordSync, keepApart } from "./record-sync";
 import { getEpisodes } from "./setup-store";
 import { businessEntries, businessId, isSharedBusiness, toBusiness, toBusinessEntry, toBusinessInput, type Business, type BusinessEntry, type SavedBusiness } from "./shared-business";
 import { asProduct, growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
+import { isWebKind, type WebKind } from "./shared-website";
+import { PAGES } from "./website";
 import { isMoneyKind, MONEY_KINDS, type MoneyKind } from "./shared-money";
 import type { SiteKind } from "./shared-production";
 
@@ -75,8 +77,19 @@ function moneyName(kind: MoneyKind, r: GrowthRecord): string {
     default: return String(r.name ?? "");
   }
 }
+function webName(kind: WebKind, r: GrowthRecord): string {
+  const draft = r.draft as { name?: string; title?: string } | undefined;
+  switch (kind) {
+    case "season": return `The title of season ${r.n}`;
+    case "sitepage": return `The website page ${PAGES.find(([id]) => id === r.id)?.[1] ?? ""}`;
+    case "siteevent": return `The website page of ${draft?.name}`;
+    case "sitepost": return `The article ${draft?.title}`;
+    case "recording": return `The recording of ${r.artist}`;
+  }
+}
 function growthName(kind: GrowthKind, r: GrowthRecord): string {
   if (isMoneyKind(kind)) return moneyName(kind, r);
+  if (isWebKind(kind)) return webName(kind, r);
   const { press, consent, audience } = getGrowth(), who = (id: unknown) => consent.contacts.find((c) => c.id === id)?.email ?? "a visitor", party = (id: unknown) => getCases().find((c) => c.id === id)?.party ?? "a partner";
   switch (kind) {
     case "opportunity": return `${companyOf(r.accountId)}, ${r.title},`;

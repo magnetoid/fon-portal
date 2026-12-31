@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PARTY } from "@/data/cases";
 import { applyInPublic, feeText, isOpen, jobSlug, openJobs, publicJob, type NewApplication, type Vacancy } from "@/data/hiring";
-import { changeHiring, clearJobDraft, saveJobDraft, useHiring, useJobDrafts } from "@/data/people-store";
+import { changeHiring, clearJobDraft, saveJobDraft, useJobDrafts } from "@/data/people-store";
 import { longDate } from "@/data/website";
 import { useToday } from "@/data/work-store";
 import { Heading, Paragraphs } from "./parts";
+import { useSiteJobs } from "./site-data";
 
 const datesOf = (j: Pick<Vacancy, "start" | "end">) => (j.start && j.end ? (j.start === j.end ? longDate(j.start) : `${longDate(j.start)} to ${longDate(j.end)}`) : "Dates to confirm");
 
 export function Jobs() {
-  const jobs = openJobs(useHiring(), useToday());
+  const jobs = openJobs({ vacancies: useSiteJobs().jobs }, useToday());
   return (
     <div className="site-body">
       <Heading kicker="Behind the scenes" title="Work with us"><p>The roles we are filling right now.</p></Heading>
@@ -27,10 +28,10 @@ export function Jobs() {
 }
 
 export function JobPage({ code }: { code: string }) {
-  const h = useHiring();
+  const { real, jobs } = useSiteJobs();
   const today = useToday();
   const [sent, setSent] = useState<{ code: string; email: string } | null>(null);
-  const v = h.vacancies.find((x) => jobSlug(x) === code.toLowerCase());
+  const v = jobs.find((x) => jobSlug(x) === code.toLowerCase());
   // Someone who has just applied keeps the confirmation, even when the role closes in the meantime.
   if (!v || (!isOpen(v, today) && !sent)) return <div className="site-body"><Heading kicker="Jobs" title="This role is not open"><p>It may be filled, or the closing date has passed.</p></Heading><p><Link className="site-button" href="/website/jobs">See open roles</Link></p></div>;
   const j = publicJob(v);
@@ -50,7 +51,7 @@ export function JobPage({ code }: { code: string }) {
           </dl>
           <p><Link href="/website/jobs">All open roles</Link></p>
         </section>
-        {sent ? <Sent code={sent.code} email={sent.email} /> : <Apply key={v.id} v={v} questions={j.questions} onSent={(code, email) => setSent({ code, email })} />}
+        {sent ? <Sent code={sent.code} email={sent.email} /> : <Apply key={v.id} v={v} real={real} questions={j.questions} onSent={(code, email) => setSent({ code, email })} />}
       </div>
     </div>
   );
@@ -68,15 +69,27 @@ function Sent({ code, email }: { code: string; email: string }) {
   );
 }
 
-function Apply({ v, questions, onSent }: { v: Vacancy; questions: string[]; onSent: (code: string, email: string) => void }) {
+function Apply({ v, real, questions, onSent }: { v: Vacancy; /** Goes to the team. A sample stays in this browser. */ real: boolean; questions: string[]; onSent: (code: string, email: string) => void }) {
   const today = useToday();
   const kept = useJobDrafts()[v.id];
   const [problem, setProblem] = useState("");
   const empty: NewApplication = { vacancyId: v.id, name: "", email: "", phone: "", availability: "", experience: "", portfolio: "", answers: [] };
   const d = kept ?? empty;
   const set = (change: Partial<NewApplication>) => { setProblem(""); saveJobDraft({ ...d, ...change }); };
-  function send(e: FormEvent) {
+  const [busy, setBusy] = useState(false);
+  const done = (code: string) => { clearJobDraft(v.id); onSent(code, d.email.trim()); };
+  async function send(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    if (real) {
+      setBusy(true);
+      const { vacancyId: _, ...form } = d;
+      const answer = await fetch("/api/website/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: v.code, form: { ...form, answers: questions.map((_q, i) => d.answers[i] ?? "") } }) })
+        .then(async (r) => (await r.json()) as { code?: string; error?: string }).catch(() => ({ code: "", error: "It was not sent. Check your connection, then try again." }));
+      setBusy(false);
+      if (answer.code) done(answer.code); else setProblem(answer.error || "It was not sent. Try again in a minute.");
+      return;
+    }
     let code = "";
     const no = changeHiring((h, act) => {
       const next = applyInPublic(h, { ...d, answers: questions.map((_, i) => d.answers[i] ?? "") }, today, act);
@@ -84,9 +97,7 @@ function Apply({ v, questions, onSent }: { v: Vacancy; questions: string[]; onSe
       return next;
     }, PARTY);
     setProblem(no);
-    if (no) return;
-    clearJobDraft(v.id);
-    onSent(code, d.email.trim());
+    if (!no) done(code);
   }
   return (
     <section aria-label="Apply" className="site-form">
@@ -100,7 +111,7 @@ function Apply({ v, questions, onSent }: { v: Vacancy; questions: string[]; onSe
         <label>Link to your work (optional)<input type="url" placeholder="https://" value={d.portfolio} onChange={(e) => set({ portfolio: e.target.value })} /></label>
         {questions.map((q, i) => <label key={i}>{q}<textarea rows={2} required value={d.answers[i] ?? ""} onChange={(e) => set({ answers: questions.map((_, n) => (n === i ? e.target.value : d.answers[n] ?? "")) })} /></label>)}
         {problem ? <p role="alert">{problem}</p> : null}
-        <div className="site-actions"><button className="site-button">Send application</button>{kept ? <button type="button" className="site-plain" onClick={() => { setProblem(""); clearJobDraft(v.id); }}>Clear the form</button> : null}</div>
+        <div className="site-actions"><button className="site-button" disabled={busy}>{busy ? "Sending" : "Send application"}</button>{kept ? <button type="button" className="site-plain" onClick={() => { setProblem(""); clearJobDraft(v.id); }}>Clear the form</button> : null}</div>
         <p className="site-small">What you type stays in this browser until you send it. The hiring team uses it only to choose people for this role.</p>
       </form>
     </section>

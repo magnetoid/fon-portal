@@ -41,7 +41,7 @@ export function CookiesPage() {
         <CookieForm key={known ? c!.at : ""} saved={known ? c! : NONE} at={known ? c!.at : ""} />
         <section aria-label="What stays in your browser" className="site-text">
           <h2>What stays in your browser</h2>
-          <p>Always, because the website needs it: this choice, and a job application you have started but not sent.</p>
+          <p>Always, because the website needs it: this choice, a job application you have started but not sent, and the key of a conversation with us.</p>
           <p>Right now this website measures nothing. Your answer counts from the day it starts to.</p>
           <p>We ask again after {DAYS} days, or when the list changes.</p>
         </section>

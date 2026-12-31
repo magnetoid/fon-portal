@@ -9,13 +9,12 @@ import { SideMenu } from "./side-menu";
 import { StaffOnly } from "./staff-only";
 import { Toasts } from "./toast";
 import { TopBar } from "./top-bar";
-import { SiteShell } from "./website/site-shell";
 
-/** The public website and the portal share one app, but never one frame. */
+/** The public website and the portal share one app, but never one frame. The website brings its own, in app/website/layout.tsx. */
 export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   useKeeper();
-  if (path === "/website" || path.startsWith("/website/")) return <SiteShell>{children}</SiteShell>;
+  if (path === "/website" || path.startsWith("/website/")) return children;
   // A reader outside, and anybody who is not signed in, gets the page alone, without menus or search.
   if (path === "/shared-page" || path === "/login" || path === "/set-password") return children;
   return (

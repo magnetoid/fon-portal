@@ -25,12 +25,13 @@ import { SAMPLE_PURCHASING } from "@/data/purchases";
 import { saveDeadline } from "@/data/readiness";
 import { EMPTY_FINANCE } from "@/data/finance";
 import { EMPTY_MERCHANDISE } from "@/data/merchandise";
+import { EMPTY_WEBSITE } from "@/data/website";
 import { resetSetup } from "@/data/setup-store";
 import { businessEntries, isBusinessInput, toBusinessInput, whyNotSaved, type BusinessInput, type SavedBusiness } from "@/data/shared-business";
 import { isPersonCard, type PersonCard, type SavedPerson } from "@/data/shared-people";
 import { saveDeal, emptyDeal } from "@/data/site";
 
-const NO_GROWTH: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE };
+const NO_GROWTH: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE };
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
 let db: Map<string, SavedBusiness>, cards: Map<string, SavedPerson>, puts: BusinessInput[][], cardPuts: PersonCard[], refuse: number, offline: boolean, who: string, stops: (() => void)[];

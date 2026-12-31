@@ -5,12 +5,16 @@
 import { announcement } from "./artists";
 import type { Act } from "./cases";
 import { momentOf } from "./hiring";
-import { nextPart as nextId, same, secretIn, swap, type Names } from "./marketing";
+import { same as equal } from "./checks";
+import { isSignedIn } from "./me";
+import { same, secretIn, swap, type Names } from "./marketing";
 import { problemWith, versionOf, type Media, type Ref } from "./media";
+import { isSharedId, nextId } from "./numbering";
 import type { Press } from "./press";
 import { lastRelease, showDay, type Production } from "./production";
 import type { Knowledge } from "./settings";
 import type { Episode } from "./setup";
+import { isUuid } from "./shared-work";
 import { addDays, formatDate, safeLink, type Scope } from "./work";
 
 /* ---------- Records ---------- */
@@ -36,8 +40,8 @@ export type Release<C> = { n: number; content: C; note: string; /** The older re
 export type Doc<C> = { id: string; /** Empty for an event that the portal does not run. */ scope: Scope; ownerId: string; draft: C; releases: Release<C>[]; live: number | null; log: ({ text: string } & Act)[] };
 /** `plannedAt` is a plan for the team. Visitors never see it, and nothing goes out by itself. */
 export type Post = Doc<PostContent> & { pressId: string; plannedAt?: string | null };
-export type Season = { n: number; title: string };
-export type Recording = { id: string; eventId: string; artist: string; link: string; ownerId: string; verified: null | Act };
+export type Season = { n: number; title: string } & /** Missing in a sample. */ Partial<Act>;
+export type Recording = { id: string; eventId: string; artist: string; link: string; ownerId: string; verified: null | Act; /** Only until the database knows. */ removed?: Act };
 export type Website = { pages: Doc<PageContent>[]; events: Doc<EventContent>[]; posts: Post[]; seasons: Season[]; recordings: Recording[] };
 export type List = "pages" | "events" | "posts";
 export type Content = PageContent | EventContent | PostContent;
@@ -152,7 +156,9 @@ export function problemOf(s: Website, list: List, d: AnyDoc, content: Content, a
   if (list === "events") {
     const c = content as EventContent;
     if (!c.name.trim()) return "Enter the public name.";
-    if (!s.seasons.some((x) => x.n === c.season)) return "Choose a season.";
+    const season = s.seasons.find((x) => x.n === c.season);
+    if (!season) return "Choose a season.";
+    if (isReal(d) && !isUuid(season.by)) return `Season ${c.season} is only a sample. Give it its title in Archive first.`;
     if (!c.summary.trim()) return "Write a short summary.";
     if (c.end && (!c.start || c.end < c.start)) return "The last day is before the first day.";
     if (c.doors && !c.start) return "Enter the date before the time when the doors open.";
@@ -182,33 +188,46 @@ export function problemOf(s: Website, list: List, d: AnyDoc, content: Content, a
 
 /* ---------- Drafts and releases ---------- */
 
+/** Shared with others, or on the way there. Everything else is a sample in this browser. */
+export const isReal = (d: { id: string }) => isSignedIn() && isSharedId(d.id);
+/** Somebody who is signed in writes the first draft of a shared page: the sample versions are not its history. */
+function begun(d: AnyDoc, act: Act): AnyDoc {
+  if (!isSignedIn() || !PAGES.some(([id]) => id === d.id) || isUuid(d.log[0]?.by)) return d;
+  return { ...d, ownerId: act.by, releases: [], live: null, log: [] };
+}
+/** Files are not shared yet, so a page that is shared has none. */
+const shareable = <C extends Content>(d: { id: string }, c: C): C => (isReal(d) || (isSignedIn() && PAGES.some(([id]) => id === d.id)) ? { ...c, picture: null, alt: "", ...("film" in c ? { film: null } : {}) } : c);
+
 const put = (s: Website, list: List, d: AnyDoc, act: Act, text: string): Website => ({ ...s, [list]: swap(docs(s, list), { ...d, log: [...d.log, { text, ...act }] }) });
 /** The files a page shows are fixed at the release, so a newer version of a file never changes a public page by itself. */
 const fixed = <C extends Content>(content: C, m: Media): C => {
   const fix = (r: Ref | null) => r && { assetId: r.assetId, pin: versionOf(m, r)?.n ?? r.pin };
   return { ...content, picture: fix(content.picture), ...("film" in content ? { film: fix(content.film) } : {}) };
 };
-export const isChanged = (d: AnyDoc, m: Media) => JSON.stringify(fixed(d.draft, m)) !== JSON.stringify(published(d));
+export const isChanged = (d: AnyDoc, m: Media) => !equal(fixed(d.draft, m), published(d));
 export const LABELS: Record<string, string> = { kicker: "Line above the title", title: "Title", text: "Text", picture: "Picture", alt: "Picture description", film: "Film", menu: "Menu", name: "Name", slug: "Address", season: "Season", kind: "Kind", news: "Sold out, postponed or cancelled", summary: "Summary", start: "First day", end: "Last day", when: "Month", doors: "Doors", zone: "Time zone", city: "City", venue: "Venue", tickets: "Ticket link", access: "Access", sets: "Lineup and times", faq: "Questions", issue: "Version of the text", author: "Author" };
 export function changesOf(d: AnyDoc, m: Media): string[] {
   const now = published(d) as Record<string, unknown> | null;
   const next = fixed(d.draft, m) as unknown as Record<string, unknown>;
-  return now ? Object.keys(LABELS).filter((k) => (k in next || k in now) && JSON.stringify(now[k]) !== JSON.stringify(next[k])).map((k) => LABELS[k]) : [];
+  return now ? Object.keys(LABELS).filter((k) => (k in next || k in now) && !equal(now[k], next[k])).map((k) => LABELS[k]) : [];
 }
 const trimmed = <T>(value: T): T => (typeof value === "string" ? value.trim() : Array.isArray(value) ? value.map(trimmed) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimmed(v)])) : value) as T;
 /** A draft may be unfinished. Only an address that people may already know cannot change. */
 export function saveDraft(s: Website, list: List, id: string, content: Content, act: Act): R {
   const d = docOf(s, list, id)!;
-  const next = trimmed(content);
+  const next = shareable(d, trimmed(content));
   if (list === "events" && !(next as EventContent).name) return "Enter the public name.";
   if ("slug" in next && d.releases.length && next.slug !== (d.draft as EventContent).slug) return "People may already use this address, so it cannot change.";
-  return JSON.stringify(next) === JSON.stringify(d.draft) ? s : put(s, list, { ...d, draft: next }, act, "Changed the draft");
+  return equal(next, d.draft) ? s : put(s, list, { ...begun(d, act), draft: next }, act, "Changed the draft");
 }
+/** A sample page is not in the way of the real one. */
+export const hasPage = (s: Website, scope: Scope) => !!scope && s.events.some((d) => d.scope === scope && (!isSignedIn() || isReal(d)));
 export function addEvent(s: Website, scope: Scope, content: EventContent, ownerId: string, act: Act): R {
   const c = trimmed({ ...content, slug: content.slug.trim() || slugOf(content.name) });
   if (!c.name) return "Enter the public name.";
-  if (scope && s.events.some((d) => d.scope === scope)) return "This event already has a page.";
-  return put(s, "events", { id: nextId("e", s.events), scope, ownerId, draft: c, releases: [], live: null, log: [] }, act, "Set up the page");
+  if (hasPage(s, scope)) return "This event already has a page.";
+  const id = nextId("e", s.events);
+  return put(s, "events", { id, scope, ownerId, draft: shareable({ id }, c), releases: [], live: null, log: [] }, act, "Set up the page");
 }
 export function publish(s: Website, list: List, id: string, note: string, a: Around, act: Act): R {
   const d = docOf(s, list, id)!;
@@ -266,7 +285,7 @@ export function takeDetails(s: Website, id: string, e: Episode, act: Act): R {
   const days = c.start && c.end ? Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86_400_000) : 0;
   const moved = !!e.date && e.date !== c.start;
   const next: EventContent = { ...c, venue: e.venue || c.venue, city: e.city || c.city, zone: e.timeZone || c.zone, ...(moved ? { start: e.date, end: c.end ? addDays(e.date!, days) : c.end, news: c.news === "postponed" ? undefined : c.news } : {}) };
-  return JSON.stringify(next) === JSON.stringify(c) ? "The draft already has the details from Setup." : put(s, "events", { ...d, draft: next }, act, "Took the details from Setup");
+  return equal(next, c) ? "The draft already has the details from Setup." : put(s, "events", { ...d, draft: next }, act, "Took the details from Setup");
 }
 /** Where the public page and the portal say different things. */
 export function drift(d: Doc<EventContent>, e: Episode | undefined, p: Production, a: Pick<Around, "names" | "today">): string[] {
@@ -277,7 +296,7 @@ export function drift(d: Doc<EventContent>, e: Episode | undefined, p: Productio
   return [
     ...(e.date && e.date !== c.start ? [`Date: ${longDate(e.date)} in Setup, ${dateLine(c)} on the page`] : []),
     ...differs("Venue", e.venue, c.venue), ...differs("City", e.city, c.city),
-    ...(sets.n && JSON.stringify(sets.sets) !== JSON.stringify(c.sets) ? [`Lineup and times: timetable version ${sets.n} is not on the page`] : []),
+    ...(sets.n && !equal(sets.sets, c.sets) ? [`Lineup and times: timetable version ${sets.n} is not on the page`] : []),
   ];
 }
 
@@ -303,11 +322,11 @@ export const newerText = (d: Post, press: Press) => { const last = issueOf(press
 
 /* ---------- Seasons and recordings ---------- */
 
-export function saveSeason(s: Website, n: number | null, title: string): R {
+export function saveSeason(s: Website, n: number | null, title: string, act?: Act): R {
   if (!n || !Number.isInteger(n) || n < 1) return "Enter the number of the season.";
   if (!title.trim()) return "Enter a title.";
   const rest = s.seasons.filter((x) => x.n !== n);
-  return { ...s, seasons: [...rest, { n, title: title.trim() }].sort((a, b) => b.n - a.n) };
+  return { ...s, seasons: [...rest, { n, title: title.trim(), ...(isSignedIn() ? act : {}) }].sort((a, b) => b.n - a.n) };
 }
 export const planPost = (s: Website, id: string, plannedAt: string | null): Website => ({ ...s, posts: s.posts.map((d) => (d.id === id ? { ...d, plannedAt } : d)) });
 export function addRecording(s: Website, input: Pick<Recording, "eventId" | "artist" | "link" | "ownerId">, today: string): R { return saveRecording(s, "", input, today); }

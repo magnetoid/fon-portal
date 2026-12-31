@@ -16,6 +16,7 @@ import { scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { useWorkspace } from "../workspace";
 import { Heading } from "./parts";
+import { useIsReal } from "./site-data";
 
 /** 128 random bits. Nobody can guess the address of another person's page. */
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -82,6 +83,11 @@ export function NewsForm({ scope = "", place }: { scope?: string; place: string 
 
 /** One address for signing up, confirming and changing. The key in the link decides what is shown. */
 export function NewsPage() {
+  // Without letters nobody can confirm, and nobody receives anything yet.
+  if (useIsReal()) return <div className="site-body"><Heading kicker="News" title="No news by email yet"><p>We do not send news at the moment. Come back to this page later.</p></Heading><p><Link className="site-button" href="/website/events">Explore events</Link></p></div>;
+  return <SampleNews />;
+}
+function SampleNews() {
   const s = useConsent();
   const q = useSearchParams();
   const confirm = q.get("confirm") ?? "";

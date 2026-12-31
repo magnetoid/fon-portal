@@ -7,13 +7,14 @@ import { useArtists } from "@/data/artists-store";
 import { useAllCases } from "@/data/cases-store";
 import { downloadFile } from "@/data/csv";
 import { usePress } from "@/data/marketing-store";
+import { isSignedIn } from "@/data/me";
 import { problemWith } from "@/data/media";
 import { useMedia } from "@/data/media-store";
 import { useProduction } from "@/data/production-store";
 import { useAccess } from "@/data/settings-store";
 import type { Episode } from "@/data/setup";
 import { useScopes, useSetup } from "@/data/setup-store";
-import { addEvent, addPost, addRecording, catalogue, changesOf, checkRecording, dateLine, docOf, drift, emptyEvent, freeTexts, fromEpisode, isChanged, nameOf, newerText, PAGES, planPost, problemOf, publicSets, publish, published, removeRecording, restore, saveRecording, saveSeason, setOwner, stageOf, takeOffline, takeDetails, takeSets, takeText, type Around, type Doc, type EventContent, type List, type PageContent, type Post, type PostContent, type R, type Recording, type Website } from "@/data/website";
+import { addEvent, addPost, addRecording, catalogue, changesOf, checkRecording, dateLine, docOf, drift, emptyEvent, freeTexts, fromEpisode, hasPage, isChanged, nameOf, newerText, PAGES, planPost, problemOf, publicSets, publish, published, removeRecording, restore, saveRecording, saveSeason, setOwner, stageOf, takeOffline, takeDetails, takeSets, takeText, type Around, type Doc, type EventContent, type List, type PageContent, type Post, type PostContent, type R, type Recording, type Website } from "@/data/website";
 import { compareContent, versionsOf } from "@/data/website-more";
 import { changeWebsite, resetWebsite, useWebsite } from "@/data/website-store";
 import { CURRENT_PERSON_ID, personName, scopeLabel } from "@/data/work";
@@ -47,8 +48,8 @@ export function WebsiteCms() {
   return (
     <ModulePage module="Website" links={LINKS} needs={FN} title="Website CMS" note="One website for every event. Visitors see only what is published here."
       action={<div className="page-actions"><Link href="/website" className="button button-primary">View website</Link><button type="button" className="button" onClick={() => downloadFile("catalog", "json", "application/json", catalogue(s, today))}>Download the public content</button></div>}
-      sample="Sample website with invented events, saved in this browser only. Nothing here is on the internet." resetLabel="Reset website" onReset={resetWebsite}
-      resetQuestion="Remove your changes to the website and bring back the sample? Files, press and visitor service stay as they are.">
+      sample={isSignedIn() ? "What you write is shared with colleagues who may see it, and what you publish is public at once. The samples are in this browser only: visitors see them until the first real page is published. Pictures and films come when files are shared." : "Sample website with invented events, saved in this browser only. Nothing here is on the internet."} resetLabel="Reset website" onReset={resetWebsite}
+      resetQuestion={isSignedIn() ? "Bring back the sample website? What you share with others stays, and so does everything that is public." : "Remove your changes to the website and bring back the sample? Files, press and visitor service stay as they are."}>
       <div className="view-tabs" role="group" aria-label="View">{VIEWS.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}</div>
       {view === "pages" ? <Shared /> : view === "posts" ? <Blog /> : view === "archive" ? <Archive /> : <Events />}
     </ModulePage>
@@ -177,7 +178,7 @@ function Events() {
   const may = useAccess(roleId);
   const [adding, setAdding] = useState<Episode | "alone" | null>(null);
   const season = s.seasons[0]?.n ?? 1;
-  const without = episodes.filter((e) => e.status === "active" && !s.events.some((d) => d.scope === e.id));
+  const without = episodes.filter((e) => e.status === "active" && !hasPage(s, e.id));
   const list = s.events.filter((d) => stageOf(d.draft, today) === "event");
   return (
     <>
@@ -239,7 +240,7 @@ function Archive() {
       </div>
       {canEdit ? <button type="button" className="button stacked" onClick={() => setDoing("event")}>Add a past event</button> : null}
       {list.map((d) => <EventCard key={d.id} d={d} episode={episodes.find((e) => e.id === d.scope)} />)}
-      {season ? <FormModal title={s.seasons.some((x) => x.n === season.n) ? `Rename season ${season.n}` : "Add a season"} initial={season} onClose={() => setSeason(null)} onSave={(r) => changeWebsite((x) => saveSeason(x, r.n, r.title))}>{(r, set) => <div className="record-fields two">{s.seasons.some((x) => x.n === season.n) ? null : <NumberField label="Number" min={1} value={r.n} onChange={(n) => set({ n })} />}<TextField label="Title" value={r.title} onChange={(title) => set({ title })} /></div>}</FormModal> : null}
+      {season ? <FormModal title={s.seasons.some((x) => x.n === season.n) ? `Rename season ${season.n}` : "Add a season"} initial={season} onClose={() => setSeason(null)} onSave={(r) => changeWebsite((x, act) => saveSeason(x, r.n, r.title, act))}>{(r, set) => <div className="record-fields two">{s.seasons.some((x) => x.n === season.n) ? null : <NumberField label="Number" min={1} value={r.n} onChange={(n) => set({ n })} />}<TextField label="Title" value={r.title} onChange={(title) => set({ title })} /></div>}</FormModal> : null}
       {doing === "event" ? <EventForm initial={{ ...emptyEvent(s.seasons.at(-1)?.n ?? 1), kind: "past" }} scope="" onAdd={(c, scope) => changeWebsite((x, act) => addEvent(x, scope, c, CURRENT_PERSON_ID, act))} onClose={() => setDoing("")} /> : null}
       {recording ? <FormModal title={recording.id ? `Edit the recording of ${recording.artist}` : "Add a recording"} initial={{ eventId: recording.eventId, artist: recording.artist, link: recording.link, ownerId: recording.ownerId }} onClose={() => setRecording(null)} onSave={(r) => changeWebsite((x): R => (recording.id ? saveRecording(x, recording.id, r, today) : addRecording(x, r, today)))}>{(r, set) => <>{recording.id ? <p>Another link, artist or event has to be checked again before visitors see it.</p> : null}<SelectField label="Event" value={r.eventId} empty="Choose" options={past.map((d) => ({ id: d.id, label: d.draft.name }))} onChange={(eventId) => set({ eventId })} /><TextField label="Who plays" value={r.artist} onChange={(artist) => set({ artist })} /><TextField label="Link to the recording" type="url" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /><SelectField label="Who checks it" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></>}</FormModal> : null}
     </>

@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { assetById, versionOf, type Ref } from "@/data/media";
+import { isSignedIn } from "@/data/me";
 import { useMedia } from "@/data/media-store";
-import { MENU, NEWS, readAnswer, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
+import { isReal, MENU, NEWS, readAnswer, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
 import { factChoices } from "@/data/website-more";
 import { changeWebsite, useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
@@ -13,12 +14,13 @@ import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 
 /** The files of a page. They are picked in a second window, so they live next to the form and not in it. */
-function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: string) {
+function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: string, /** Shared with others. Files are not yet, so such a page has none. */ shared: boolean) {
   const m = useMedia();
   const today = useToday();
   const [files, setFiles] = useState({ picture: initial.picture, film: initial.film ?? null });
   const [picking, setPicking] = useState<"picture" | "film" | "">("");
   const field = (key: "picture" | "film", label: string) => {
+    if (shared) return null;
     const r = files[key];
     const a = r && assetById(m, r.assetId);
     return (
@@ -29,12 +31,12 @@ function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: st
     );
   };
   const picker = picking ? <PickFile title={`Choose a ${picking}`} scope={scope || "company"} channel="Website" kinds={picking === "film" ? ["video"] : ["image", "design"]} whole onPick={(r) => setFiles({ ...files, [picking]: r })} onClose={() => setPicking("")} /> : null;
-  return { files, field, picker };
+  const alt = (value: string, onChange: (v: string) => void) => (shared ? <p className="quiet">Pictures and films come when files are shared. Until then visitors see a drawing.</p> : <TextField label="What the picture shows, for people who cannot see it" value={value} onChange={onChange} />);
+  return { files, field, alt, picker };
 }
-const Alt = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => <TextField label="What the picture shows, for people who cannot see it" value={value} onChange={onChange} />;
 
 export function PageForm({ d, onClose }: { d: Doc<PageContent>; onClose: () => void }) {
-  const { files, field, picker } = useFiles(d.draft, "company");
+  const { files, field, alt, picker } = useFiles(d.draft, "company", isSignedIn());
   const site = d.id === "site";
   return (
     <>
@@ -45,7 +47,7 @@ export function PageForm({ d, onClose }: { d: Doc<PageContent>; onClose: () => v
             <TextField label={site ? "Name of the site" : "Title"} value={r.title} onChange={(title) => set({ title })} />
             <Area label={site ? "Text at the bottom of every page" : "Text"} rows={site ? 2 : 6} value={r.text} onChange={(text) => set({ text })} />
             {site ? <div className="record-fields two">{MENU.map((x, i) => <TextField key={x} label={`Menu: ${x}`} value={r.menu[i] ?? ""} onChange={(v) => set({ menu: MENU.map((_, j) => (j === i ? v : r.menu[j] ?? "")) })} />)}</div> : null}
-            {["home", "about"].includes(d.id) ? <>{field("picture", "Picture")}<Alt value={r.alt} onChange={(alt) => set({ alt })} /></> : null}
+            {["home", "about"].includes(d.id) ? <>{field("picture", "Picture")}{alt(r.alt, (alt) => set({ alt }))}</> : null}
             {d.id === "home" ? field("film", "Film behind the title") : null}
           </>
         )}
@@ -56,7 +58,7 @@ export function PageForm({ d, onClose }: { d: Doc<PageContent>; onClose: () => v
 }
 
 export function PostForm({ d, onClose }: { d: Post; onClose: () => void }) {
-  const { files, field, picker } = useFiles(d.draft, d.scope);
+  const { files, field, alt, picker } = useFiles(d.draft, d.scope, isReal(d));
   return (
     <>
       <FormModal title={`Edit ${d.draft.title}`} saveLabel="Save the draft" initial={d.draft} onClose={onClose} onSave={(r) => changeWebsite((s, act) => saveDraft(s, "posts", d.id, { ...r, author: r.author?.trim() || undefined, picture: files.picture }, act))}>
@@ -67,7 +69,7 @@ export function PostForm({ d, onClose }: { d: Post; onClose: () => void }) {
             <TextField label="Written by, as visitors see it" value={r.author ?? ""} onChange={(author) => set({ author })} />
             <TextField label="Summary for the list" value={r.summary} onChange={(summary) => set({ summary })} />
             {field("picture", "Picture")}
-            <Alt value={r.alt} onChange={(alt) => set({ alt })} />
+            {alt(r.alt, (alt) => set({ alt }))}
           </>
         )}
       </FormModal>
@@ -80,7 +82,7 @@ const newRow = <T extends { id: string }>(rows: T[], letter: string, row: Omit<T
 /** Edits an existing event page, or sets up a new one when `onAdd` is given. */
 export function EventForm({ d, initial = d!.draft, scope = d!.scope, onAdd, onClose }: { d?: Doc<EventContent>; initial?: EventContent; scope?: string; onAdd?: (c: EventContent, scope: string) => string; onClose: () => void }) {
   const { seasons } = useWebsite();
-  const { files, field, picker } = useFiles(initial, scope);
+  const { files, field, alt, picker } = useFiles(initial, scope, d ? isReal(d) : isSignedIn());
   return (
     <>
       <FormModal title={d ? `Edit ${d.draft.name}` : initial.name ? `Set up the page of ${initial.name}` : "Add an event"} saveLabel="Save the draft" initial={initial} onClose={onClose}
@@ -104,7 +106,7 @@ export function EventForm({ d, initial = d!.draft, scope = d!.scope, onAdd, onCl
               </div>
               {r.kind === "event" ? <><SelectField label="What visitors have to know first" value={r.news ?? ""} empty="Goes on as planned" options={NEWS} onChange={(news) => set({ news: (news || undefined) as News | undefined })} />{r.news ? <p className="quiet">{r.news === "sold-out" ? "The page says it is sold out and has no ticket button." : "The page and the assistant say so, without tickets, times or a countdown."} Take this away when it is no longer true.</p> : null}<TextField label="Ticket link of this event" type="url" placeholder="https://" value={r.tickets} onChange={(tickets) => set({ tickets })} /><p className="quiet">Without a link, the page says “Explore events”. The countdown shows only before a real date.</p><Area label="Access and entrance" rows={2} value={r.access} onChange={(access) => set({ access })} /></> : null}
               {field("picture", "Picture")}
-              <Alt value={r.alt} onChange={(alt) => set({ alt })} />
+              {alt(r.alt, (alt) => set({ alt }))}
               {field("film", "Film behind the title")}
               <h3>Lineup and times</h3>
               {scope ? <p className="quiet">They come from the released timetable. Use “Take the timetable” on the card.</p> : (

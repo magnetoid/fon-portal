@@ -8,13 +8,18 @@ import { acceptIntake, addNote as addSalesNote, addOpportunity, addProof, addPro
 import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
 import { SAMPLE_CONSENT, signUp, withdraw, type Consent } from "@/data/consent";
 import { decide, emptyCampaign, emptyPlacement, EMPTY_MARKETING, saveCampaign, savePlacement, type Marketing } from "@/data/marketing";
-import { addPitch, EMPTY_PRESS, saveJournalist, saveOutlet, type Press } from "@/data/press";
+import { addPitch, EMPTY_PRESS, saveJournalist, saveOutlet, saveRelease, type Press } from "@/data/press";
 import { isBusinessInput, whyNotSaved } from "@/data/shared-business";
 import { growthEntries, toGrowth, wireOf, type Growth, type GrowthKind } from "@/data/shared-growth";
 import { emptySheet, freezeAnnex, annexRows, addRows, saveParty, setRole, sheetOf } from "@/data/worksheet";
 import { answerOffer, apply, makeOffer, moveTo, newVacancy, saveVacancy, type Hiring } from "@/data/hiring";
 import { acceptBudget, addPaymentLink, addPayout, approveExpense, approveSettlement, assignBalance, calculate, closeEpisode, correctPayment, emptyExpense, EMPTY_FINANCE, importSales, linkTo, openDispute, openPoints, recordPayment, reopenEpisode, SALE_COLUMNS, saveExpense, saveSettlement, setRate, SETTLEMENT_CHECKS, TYPE_COLUMN, type Finance, type Sale } from "@/data/finance";
 import { addHold, approveFix, balance, changeCondition, closeMerchandise, closeShift, emptyProduct, EMPTY_MERCHANDISE, explainShift, financeSales, importTill, openPoints as stockPoints, planTransfer, proposeFix, receiveGoods, receiveTransfer, reopenMerchandise, returnByHand, reverseMovement, reviewShift, saveCount, saveMatch, savePlace as saveStand, saveProduct, sellByHand, sendTransfer, setLevels, setPrice, settleMissing, shiftResult, startCount, TILL_COLUMNS, type Merchandise, type Shift } from "@/data/merchandise";
+import { addEvent, addPost, addRecording, checkRecording, emptyEvent, EMPTY_WEBSITE, PAGES, planPost, publish, restore, saveDraft as saveDraftPage, saveSeason, setOwner, takeOffline, type Around, type EventContent, type Website } from "@/data/website";
+import { SAMPLE_WEBSITE } from "@/data/website-sample";
+import { answerVisitor, toWebsite, type PublicSite } from "@/data/public-site";
+import { WEB_KINDS } from "@/data/shared-website";
+import { EMPTY_MEDIA } from "@/data/media";
 import { obligations, paidOn, type Sources } from "@/data/obligations";
 import { newCost } from "@/data/plan";
 import { EMPTY_SERVICE } from "@/data/service";
@@ -1000,7 +1005,7 @@ describe("production, show day and crew", () => {
     expect(await kinds("ivo")).not.toContain("application");
     await allow("Crew & freelancers", "read", "edit");
     const mine = await see("ivo"), seen = mine.get(`application:${won}`)!.record;
-    expect([JSON.stringify([...mine.values()].filter((x) => ["vacancy", "application"].includes(x.kind))).match(/210|220|30 days/), seen.hidden, mine.get(`vacancy:${v.id}`)!.record.fee]).toEqual([null, "money", null]);
+    expect([JSON.stringify([...mine.values()].filter((x) => ["vacancy", "application"].includes(x.kind))).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "person").match(/210|220|30 days/), seen.hidden, mine.get(`vacancy:${v.id}`)!.record.fee]).toEqual([null, "money", null]);
     expect((await save("ivo", put("application", { ...seen, offers: [{ ...(seen.offers as object[])[0], fee: 900 }] }, 3))).status).toBe(422);
     const done = ok(answerOffer(h, [], won, 1, "accepted", "", act(PARTY))), hired = of(done.hiring, won);
     expect((await save("hana", put("application", hired, 3))).status).toBe(424);
@@ -1314,7 +1319,7 @@ describe("finance and merchandise", () => {
   const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
   const allow = (who: string, fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "wharf", person_id: id[who], preset_id: null, function_name: fn, right, allowed: true })));
   const forget = (who: string) => must(`grants?person_id=eq.${id[who]}`, SERVICE, "DELETE");
-  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE };
+  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE };
   // What everybody has, and its versions.
   let g: Growth = EMPTY;
   const versions = new Map<string, number>(), used = new Set<string>();
@@ -1576,5 +1581,213 @@ describe("finance and merchandise", () => {
     // Without the right, nothing of it is left on the next look.
     await forget("tom"); await forget("sol"); await forget("uma");
     expect([await kinds("tom"), await kinds("sol")].map((all) => all.filter((k) => MONEY_KINDS.includes(k as MoneyKind)))).toEqual([[], []]);
+  });
+});
+
+describe("the website", () => {
+  // Nora runs the pier and the company. Otto may write on the website of the pier. Pia works at the pier, without the website.
+  const TODAY = new Date().toISOString().slice(0, 10), VISITOR = "";
+  let tick = 0;
+  const act = (who: string): Act => ({ by: id[who], at: new Date(Date.now() - 3_600_000 + tick++ * 1000).toISOString() });
+  const ok = <T,>(x: T | string): T => { if (typeof x === "string") throw new Error(x); return x; };
+  type Saved = { id: string; kind: string; version: number; record: Record<string, unknown> };
+  const see = async (who: string) => new Map((await must("rpc/my_business", key[who], "POST") as Saved[]).map((x) => [x.id, x]));
+  const WEB = { season: "seasons", sitepage: "pages", siteevent: "events", sitepost: "posts", recording: "recordings" } as const;
+  const idOf = (kind: string, x: object) => (kind === "season" ? `n-${(x as { n: number }).n}` : (x as { id: string }).id);
+  let w: Website = { ...EMPTY_WEBSITE, pages: SAMPLE_WEBSITE.pages };
+  const versions = new Map<string, number>(), used = new Set<string>();
+  /** What the portal sends for one step. Everything in it also has to pass the portal's own checks. */
+  function sent(who: string, next: Website) {
+    return WEB_KINDS.flatMap((kind) => (next[WEB[kind]] as object[]).filter((x) => !(w[WEB[kind]] as object[]).includes(x)).map((x) => {
+      used.add(kind);
+      const own = idOf(kind, x), e = JSON.parse(JSON.stringify({ kind, version: versions.get(`${kind}:${own}`) ?? 0, record: { ...x, id: own } }));
+      const old = versions.has(`${kind}:${own}`) ? (w[WEB[kind]] as object[]).find((y) => idOf(kind, y) === own)! : null;
+      expect(isBusinessInput(e), JSON.stringify(e)).toBe(true);
+      expect(whyNotSaved(kind, old && { ...old, id: own }, e.record, id[who]), kind).toBe("");
+      return e as { kind: string; version: number; record: Record<string, unknown> };
+    }));
+  }
+  const save = (who: string, entries: object[]) => rest("rpc/save_business", key[who], "POST", { entries });
+  async function done(who: string, next: Website | string) {
+    const r = await save(who, sent(who, ok(next)));
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    for (const [k, v] of Object.entries(r.data as Record<string, number>)) versions.set(k, v);
+    w = ok(next);
+  }
+  const no = async (who: string, next: Website | string) => { const r = await save(who, sent(who, ok(next))); return [r.status, (r.data as { message?: string }).message]; };
+  const site = async () => (await must("rpc/public_site", VISITOR, "POST")) as PublicSite;
+  let press: Press = EMPTY_PRESS;
+  const around = (): Around => ({ media: EMPTY_MEDIA, press, names: { bookings: [], cases: [] }, today: TODAY });
+  const night = (name: string, more: Partial<EventContent> = {}): EventContent => ({ ...emptyEvent(7), name, summary: "One night by the water.", start: "2099-06-01", venue: "Pier", city: "Porto", tickets: "https://tickets.example/pier", ...more });
+  const page = (name: string) => w.events.find((d) => d.draft.name === name)!;
+
+  beforeAll(async () => {
+    await must("scopes", SERVICE, "POST", [{ id: "pier", name: "Pier" }, { id: "dune", name: "Dune" }]);
+    for (const [name, places] of [["nora", { pier: "full", dune: "full", company: "full" }], ["otto", { pier: "creative" }], ["pia", { pier: "creative" }]] as [string, Record<string, string>][]) {
+      id[name] = await addPerson(name);
+      await must("memberships", SERVICE, "POST", Object.entries(places).map(([scope_id, preset_id]) => ({ person_id: id[name], scope_id, preset_id })));
+      await account(`${name}@fon.test`); key[name] = await signIn(`${name}@fon.test`);
+    }
+    await must("grants", SERVICE, "POST", [
+      ...["read", "edit"].map((right) => ({ scope_id: "pier", person_id: id.otto, preset_id: null, function_name: "Website CMS", right, allowed: true })),
+      ...["approve", "share"].map((right) => ({ scope_id: "pier", person_id: id.otto, preset_id: null, function_name: "Website CMS", right, allowed: false })),
+      ...["read", "edit", "approve"].map((right) => ({ scope_id: "pier", person_id: id.pia, preset_id: null, function_name: "Website CMS", right, allowed: false })),
+    ]);
+    signInAs({ id: id.nora, name: "Nora", title: "", isAdmin: false, events: [], colleagues: [] });
+  });
+
+  it("lets one person write and another publish, and shows visitors only what is public", async () => {
+    expect((await site()).events).toEqual([]);
+    expect(await no("otto", saveSeason(w, 7, "Tides", act("otto")))).toEqual([403, "Your role cannot change this here."]);
+    await done("nora", saveSeason(w, 7, "Tides", act("nora")));
+    await done("otto", addEvent(w, "pier", night("Pier Night"), id.otto, act("otto")));
+    expect(JSON.stringify(await site())).not.toContain("Pier Night");
+    expect((await no("otto", publish(w, "events", page("Pier Night").id, "", around(), act("otto"))))[0]).toBe(403);
+    await done("nora", publish(w, "events", page("Pier Night").id, "", around(), act("nora")));
+    const now = await site();
+    expect([now.started, now.seasons, now.events.map((x) => [x.content.name, x.n])]).toEqual([true, [{ n: 7, title: "Tides" }], [["Pier Night", 1]]]);
+    // Nobody of the team is named, and a newer draft stays inside.
+    await done("otto", saveDraftPage(w, "events", page("Pier Night").id, { ...page("Pier Night").draft, summary: "A secret plan." }, act("otto")));
+    const text = JSON.stringify(await site());
+    expect([text.includes("secret plan"), text.includes(id.nora), text.includes(id.otto)]).toEqual([false, false, false]);
+    expect([(await see("otto")).has(`siteevent:${page("Pier Night").id}`), (await see("otto")).has("season:n-7"), [...(await see("pia")).values()].some((x) => (WEB_KINDS as string[]).includes(x.kind))]).toEqual([true, true, false]);
+  });
+
+  it("keeps what was public, its address and its numbers", async () => {
+    const d = page("Pier Night"), send = (record: object) => save("nora", [{ kind: "siteevent", version: versions.get(`siteevent:${d.id}`), record: { ...d, ...record } }]);
+    const [first] = d.releases;
+    for (const bad of [
+      { releases: [{ ...first, content: { ...first.content, name: "Other" } }] }, { releases: [] , live: null }, { log: d.log.slice(1) }, { draft: { ...d.draft, slug: "elsewhere" } }, { scope: "dune" }, { live: 2 },
+      { releases: [first, { ...first, n: 2, by: id.otto }], live: 2 }, { releases: [first, { ...first, n: 5, by: id.nora }], live: 5 }, { releases: [first, { ...first, n: 2, by: id.nora, content: { ...first.content, slug: "elsewhere" } }], live: 2 },
+    ]) expect((await send(bad)).status, JSON.stringify(bad).slice(0, 90)).toBe(422);
+    expect((await save("nora", [{ kind: "siteevent", version: 1, record: d }])).status).toBe(409);
+    await done("nora", publish(w, "events", d.id, "New words", around(), act("nora")));
+    await done("nora", restore(w, "events", d.id, 1, around(), act("nora")));
+    expect((await site()).events.map((x) => [x.n, x.content.summary])).toEqual([[3, "One night by the water."]]);
+    // A second page for the same event, and one with the same address.
+    expect(await no("nora", { ...w, events: [...w.events, { ...page("Pier Night"), id: "eabcdef", releases: [], live: null, log: [] }] })).toEqual([422, "This event already has a page."]);
+    const twin = ok(addEvent(w, "", night("Pier Night Again"), id.nora, act("nora"))), t = twin.events.at(-1)!, c = { ...t.draft, slug: "pier-night" };
+    expect(await no("nora", { ...twin, events: twin.events.map((x) => (x.id === t.id ? { ...t, draft: c, live: 1, releases: [{ n: 1, content: c, note: "First version", restored: null, ...act("nora") }] } : x)) })).toEqual([422, "Another page already has the address pier-night."]);
+  });
+
+  it("withdraws one event without touching another one", async () => {
+    await done("nora", addEvent(w, "dune", night("Dune Night"), id.nora, act("nora")));
+    await done("nora", publish(w, "events", page("Dune Night").id, "", around(), act("nora")));
+    expect((await no("otto", takeOffline(w, "events", page("Pier Night").id, "Moved", act("otto"))))[0]).toBe(403);
+    await done("nora", takeOffline(w, "events", page("Pier Night").id, "Moved", act("nora")));
+    const now = await site();
+    expect([now.events.map((x) => x.content.name), now.events[0].content.tickets]).toEqual([["Dune Night"], "https://tickets.example/pier"]);
+    const asks = (about: string) => answerVisitor(now, [], { key: "k", about, text: "Where can I buy tickets?" }, TODAY);
+    expect([asks(page("Pier Night").id), asks("")]).toEqual(["This page is not public any more. Choose what it is about again.", "Choose the event first, so the answer is the right one."]);
+    expect(asks(page("Dune Night").id)).toMatchObject({ place: "dune", answer: { topic: "", text: expect.stringContaining("https://tickets.example/pier") } });
+    await done("nora", restore(w, "events", page("Pier Night").id, 3, around(), act("nora")));
+  });
+
+  it("never publishes an artist before the contract and the day", async () => {
+    const booking = { ...ok(startBooking({ bookings: [], approvals: [], outputs: [], cues: [] }, { artist: "Velvet Heron", agency: "", scope: "dune", contact: "Agent", email: "agent@heron.test", ownerId: id.nora, slot: { start: "", end: "", zone: "Europe/Lisbon", stage: "" } }, act("nora"))).bookings[0] };
+    expect((await save("nora", [{ kind: "booking", version: 0, record: booking }])).status).toBe(200);
+    const d = page("Dune Night");
+    await done("nora", saveDraftPage(w, "events", d.id, { ...d.draft, summary: "With velvet heron." }, act("nora")));
+    expect(await no("nora", publish(w, "events", d.id, "Lineup", around(), act("nora")))).toEqual([422, "Velvet Heron may not be named yet."]);
+    expect(JSON.stringify(await site())).not.toMatch(/heron/i);
+    await done("nora", saveDraftPage(w, "events", d.id, { ...page("Dune Night").draft, summary: "By the dunes." }, act("nora")));
+  });
+
+  it("puts only approved words in an article", async () => {
+    press = ok(saveRelease(press, { id: "", scope: "dune", kind: "blog", title: "Sand and light", text: "We build with sand.", ownerId: id.nora, embargo: null }));
+    const s = press.releases[0], issued = { ...s, review: "approved" as const, issues: [{ n: 1, title: s.title, text: s.text, facts: [], ...act("nora") }] };
+    press = { ...press, releases: [issued] };
+    const added = ok(addPost(w, press, s.id, act("nora")));
+    expect(await no("nora", added)).toEqual([424, "The text is not saved yet."]);
+    expect((await save("nora", [{ kind: "story", version: 0, record: issued }])).status).toBe(200);
+    await done("nora", added);
+    await done("nora", planPost(w, w.posts[0].id, "2099-01-01"));
+    const p = w.posts[0], changed = { ...p.draft, text: "We build with gold." };
+    expect((await no("nora", { ...w, posts: [{ ...p, draft: changed, live: 1, releases: [{ n: 1, content: changed, note: "First version", restored: null, ...act("nora") }] }] }))[1]).toBe("This is not the text that was approved in the PR workspace.");
+    await done("nora", publish(w, "posts", p.id, "", around(), act("nora")));
+    const now = await site();
+    expect([now.posts.map((x) => x.content.title), JSON.stringify(now).includes("2099-01-01")]).toEqual([["Sand and light"], false]);
+  });
+
+  it("starts the shared pages afresh, and never takes one away", async () => {
+    await done("nora", saveDraftPage(w, "pages", "home", { ...w.pages[0].draft, title: "By the sea" }, act("nora")));
+    const home = () => w.pages.find((d) => d.id === "home")!;
+    expect([home().releases, home().log.length, home().draft.picture]).toEqual([[], 1, null]);
+    expect((await save("otto", [{ kind: "sitepage", version: 1, record: { ...home(), draft: { ...home().draft, title: "Mine" } } }])).status).toBe(403);
+    await done("nora", publish(w, "pages", "home", "", around(), act("nora")));
+    expect((await save("nora", [{ kind: "sitepage", version: 2, record: { ...home(), live: null } }])).status).toBe(422);
+    expect((await save("nora", [{ kind: "sitepage", version: 0, record: { ...home(), id: "extra" } }])).status).toBe(422);
+    expect([(await site()).pages.map((x) => [x.id, x.content.title]), PAGES.length]).toEqual([[["home", "By the sea"]], 4]);
+  });
+
+  it("shows a recording after a check, while its event is public", async () => {
+    await done("nora", addEvent(w, "", night("Old Pier", { kind: "past", start: "2020-06-01", tickets: "" }), id.nora, act("nora")));
+    await done("nora", addRecording(w, { eventId: page("Old Pier").id, artist: "Low Tide", link: "https://video.example/1", ownerId: id.nora }, TODAY));
+    const film = () => w.recordings[0];
+    await done("nora", checkRecording(w, film().id, act("nora")));
+    expect((await site()).recordings).toEqual([]);
+    await done("nora", publish(w, "events", page("Old Pier").id, "", around(), act("nora")));
+    expect((await site()).recordings).toEqual([{ id: film().id, eventId: page("Old Pier").id, artist: "Low Tide", link: "https://video.example/1" }]);
+    expect((await save("nora", [{ kind: "recording", version: 2, record: { ...film(), link: "https://video.example/2" } }])).status).toBe(422);
+    await done("nora", setOwner(w, "events", page("Old Pier").id, id.nora));
+    const gone = await save("nora", [{ kind: "recording", version: 2, record: { ...film(), removed: act("nora") } }]);
+    expect([gone.status, (await site()).recordings, [...(await see("nora")).values()].some((x) => x.kind === "recording")]).toEqual([200, [], false]);
+    expect(WEB_KINDS.filter((k) => !used.has(k))).toEqual([]);
+    expect(toWebsite(await site()).events.length).toBe(3);
+  });
+
+  it("takes an application from a visitor, once, and gives it to the hiring team", async () => {
+    const base = newVacancy({ vacancies: [], candidates: [], applications: [], slots: [], shifts: [], hours: [] }, "dune", id.nora);
+    const v = { ...base, title: "Stage hand", fee: 120, questions: ["Can you lift?"], closes: "2099-01-01", state: "open" as const };
+    const form = { name: "Lee Guest", email: "Lee@guest.test", phone: "", availability: "All week", experience: "", portfolio: "", answers: ["Yes"] };
+    const send = (job: string, more: object = {}) => rest("rpc/apply_for_job", VISITOR, "POST", { job, form: { ...form, ...more } });
+    expect((await save("nora", [{ kind: "vacancy", version: 0, record: { ...v, state: "draft" } }])).status).toBe(200);
+    expect([(await send(v.code)).status, (await site()).jobs.some((j) => j.code === v.code)]).toEqual([422, false]);
+    expect((await save("nora", [{ kind: "vacancy", version: 1, record: v }])).status).toBe(200);
+    const job = (await site()).jobs.find((j) => j.code === v.code)!;
+    expect([job.title, JSON.stringify(job).includes(id.nora), "places" in job, "scope" in job]).toEqual(["Stage hand", false, false, false]);
+    for (const bad of [{ email: "no" }, { name: " " }, { answers: [] }, { answers: [" "] }, { portfolio: "javascript:alert(1)" }, { availability: "" }, { experience: "x".repeat(70_000) }]) expect((await send(v.code, bad)).status, JSON.stringify(bad).slice(0, 60)).toBe(422);
+    const [one, two] = [await send(v.code), await send(v.code, { email: "lee@GUEST.test", name: "Somebody Else" })];
+    expect([one.status, two.status, one.data === two.data]).toEqual([200, 200, true]);
+    const all = [...(await see("nora")).values()], a = all.find((x) => x.kind === "application" && x.record.code === one.data)!, person = all.find((x) => x.kind === "candidate" && x.record.email === "lee@guest.test")!;
+    expect([person.record.name, a.record.candidateId, a.record.stage]).toEqual(["Lee Guest", person.record.id, "received"]);
+    // What the visitor made has to fit the portal's own checks, or nobody could go on with it.
+    const next = moveTo({ vacancies: [v], candidates: [person.record as never], applications: [a.record as never], slots: [], shifts: [], hours: [] }, a.record.id as string, "shortlist", act("nora")), e = { kind: "application", version: a.version, record: (next as Hiring).applications[0] };
+    expect([isBusinessInput(e), whyNotSaved("application", a.record, e.record, id.nora), (await save("nora", [e])).status]).toEqual([true, "", 200]);
+    expect((await see("pia")).has(a.id)).toBe(false);
+  });
+
+  it("keeps the conversation of a visitor for the team, and only for who has its key", async () => {
+    const secret = "A".repeat(43), other = "B".repeat(43), answer = { text: "Doors open at ten.", source: { id: "f1", title: "Doors", version: 1 }, topic: "" };
+    const write = (k: string, said: string, more: object = answer, place = "dune") => rest("rpc/visitor_writes", VISITOR, "POST", { key: k, place, page: "Dune Night, version 1", said, answer: more });
+    const talk = async (k: string) => (await must("rpc/visitor_talk", VISITOR, "POST", { key: k })) as { people: boolean; lines: { from: string; text: string }[] } | null;
+    expect((await write(secret, "When do the doors open?")).status).toBeLessThan(300);
+    expect([(await talk(secret))!.lines.map((l) => l.from), await talk(other)]).toEqual([["guest", "assistant"], null]);
+    expect([(await write("short", "Hi")).status, (await write(secret, " ")).status, (await write(other, "Hi", answer, "nowhere")).status]).toEqual([422, 422, 422]);
+    await write(secret, "I want a refund", { text: "A person answers.", source: null, topic: "Refund" });
+    const c = [...(await see("nora")).values()].find((x) => x.kind === "conversation" && JSON.stringify(x.record).includes("I want a refund"))!;
+    expect(c.record).toMatchObject({ scope: "dune", people: true, topic: "Refund", guest: "Website visitor" });
+    const reply = { ...c.record, ownerId: id.nora, lines: [...c.record.lines as object[], { from: "staff", text: "Write to us with your order.", source: null, ...act("nora") }] };
+    expect([isBusinessInput({ kind: "conversation", version: c.version, record: reply }), whyNotSaved("conversation", c.record, reply, id.nora)]).toEqual([true, ""]);
+    expect((await save("nora", [{ kind: "conversation", version: c.version, record: reply }])).status).toBe(200);
+    const seen = JSON.stringify(await talk(secret));
+    expect([seen.includes("Write to us with your order."), seen.includes(id.nora)]).toEqual([true, false]);
+    // Once a person has it, the assistant stays out of it.
+    await write(secret, "When do the doors open?");
+    expect((await talk(secret))!.lines.map((l) => l.from)).toEqual(["guest", "assistant", "guest", "assistant", "staff", "guest"]);
+  });
+
+  it("answers visitors only from facts that are public, and gives them nothing else", async () => {
+    const fact = (own: string, more: object) => ({ kind: "knowledge", id: own, scope_id: "dune", data: { id: own, scope: "dune", access: "public", rights: "cleared", owner: "Nora", source: "Mail", reviewBy: null, title: own, text: "Draft words", version: 2, released: { title: own, text: "Open words", version: 1 }, ...more } });
+    await must("records", SERVICE, "POST", [fact("wf-open", {}), fact("wf-staff", { access: "staff" }), fact("wf-hold", { rights: "hold" }), fact("wf-new", { released: null })]);
+    const facts = (await must("rpc/public_facts", VISITOR, "POST")) as { id: string }[], mine = facts.filter((f) => f.id.startsWith("wf-"));
+    expect(mine.map((f) => f.id)).not.toEqual(expect.arrayContaining(["wf-staff"]));
+    expect([mine.some((f) => f.id === "wf-new"), mine.some((f) => f.id === "wf-hold"), JSON.stringify(facts).includes("Draft words"), JSON.stringify(facts).includes("Nora")]).toEqual([false, false, false, false]);
+    for (const [path, method] of [["business_records?limit=1", "GET"], ["records?limit=1", "GET"], ["record_changes?limit=1", "GET"], ["visitor_talks", "GET"], ["people?limit=1", "GET"], ["rpc/my_business", "POST"], ["rpc/save_business", "POST"]] as const) {
+      const r = await rest(path, VISITOR, method, method === "POST" ? {} : undefined);
+      expect(r.status >= 400 || (Array.isArray(r.data) && !r.data.length), path).toBe(true);
+    }
+    expect((await rest("visitor_talks", key.nora, "GET")).status).toBeGreaterThanOrEqual(400);
+    for (const who of ["otto", "pia"]) await must(`grants?person_id=eq.${id[who]}`, SERVICE, "DELETE");
   });
 });

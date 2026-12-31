@@ -1,6 +1,6 @@
 /**
- * Sponsors, partners, consent, marketing, the audience, press, visitor service, finance and merchandise between the portal and its database:
- * which records are shared, what is sent, and what may change in it. What visitors do on the public website stays out.
+ * Sponsors, partners, consent, marketing, the audience, press, visitor service, finance, merchandise and the website between the portal and its database:
+ * which records are shared, what is sent, and what may change in it. What visitors see and send goes through public-site.ts.
  */
 import { MONEY } from "./artists";
 import { RESULTS, SEND_CHANNELS, type Audience, type Journey, type Message, type Run } from "./audience";
@@ -16,10 +16,13 @@ import type { Conversation, Service } from "./service";
 import type { Finance } from "./finance";
 import type { Merchandise } from "./merchandise";
 import { isGrouped, isMoneyKind, madeSignedIn, MONEY_CHECKS, MONEY_LISTS, moneyId, moneyNeeds, moneyRules, packMoney, packRows, unpackMoney, unpackRows, type MoneyNeed } from "./shared-money";
+import { isWebKind, WEB_CHECKS, WEB_KINDS, WEB_LISTS, webId, webMade, webNeeds, webRules, type WebNeed } from "./shared-website";
 import { isRecord, isUuid } from "./shared-work";
+import type { Website } from "./website";
+import { SAMPLE_WEBSITE } from "./website-sample";
 import type { Sheet } from "./worksheet";
 
-export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service; finance: Finance; merchandise: Merchandise };
+export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service; finance: Finance; merchandise: Merchandise; website: Website };
 type Part = keyof Growth;
 /** Where each kind is kept, in the order in which they are saved. */
 const LISTS = {
@@ -31,7 +34,7 @@ const LISTS = {
   message: ["audience", "messages"], run: ["audience", "runs"], journey: ["audience", "journeys"],
   outlet: ["press", "outlets"], journalist: ["press", "journalists"], story: ["press", "releases"], pitch: ["press", "pitches"], coverage: ["press", "coverage"], voice: ["press", "voice"],
   conversation: ["service", "conversations"], example: ["service", "examples"], desk: ["service", "hours"],
-  ...MONEY_LISTS,
+  ...MONEY_LISTS, ...WEB_LISTS,
 } as const satisfies Record<string, readonly [Part, string]>;
 export type GrowthKind = keyof typeof LISTS;
 export const GROWTH_KINDS = Object.keys(LISTS) as GrowthKind[];
@@ -53,6 +56,7 @@ export function growthList(s: Growth, kind: GrowthKind): object[] {
 export function growthId(kind: GrowthKind, record: object): string {
   const r = record as Any;
   if (isMoneyKind(kind)) return moneyId(kind, r);
+  if (isWebKind(kind)) return webId(kind, r);
   if (kind === "report") return `r-${r.placementId}`;
   if (kind === "model") return `m-${r.scope}-${r.n}`;
   if (kind === "wording") return `w-${r.channel}-${r.n}`;
@@ -100,7 +104,7 @@ function fromEntry(kind: GrowthKind, wire: GrowthRecord): object[] {
   if (isMoneyKind(kind)) { const row = unpackMoney(kind, wire), here = [row ?? wire]; if (row) pair(wire, here); return here; }
   if (kind === "model") { const { rule, ...model } = rest; const here = [{ ...model, id: rule }]; pair(wire, here); return here; }
   if (kind === "buyer") { const { ended, ...buyer } = rest; const here = [{ ...buyer, id, removed: ended }]; pair(wire, here); return here; }
-  if (kind === "wording" || kind === "desk") { const here = [rest]; pair(wire, here); return here; }
+  if (kind === "wording" || kind === "desk" || kind === "season") { const here = [rest]; pair(wire, here); return here; }
   // Samples without a number keep having none.
   return [id.startsWith("sample-") ? rest : wire];
 }
@@ -111,12 +115,20 @@ export function toGrowth(now: Growth, of: (kind: GrowthKind) => GrowthRecord[]):
     const [part, key] = LISTS[kind], found = of(kind).flatMap((x) => fromEntry(kind, x));
     if (kind === "desk") { next[part][key] = found[0] ?? SAMPLE_SERVICE.hours; } else if (found.length || key in next[part]) next[part][key] = found;
   }
-  return withWordings(next as unknown as Growth);
+  return withPages(withWordings(next as unknown as Growth));
 }
 /** Every channel has a sentence, also after somebody signed out. */
 function withWordings(s: Growth): Growth {
   const missing = SAMPLE_CONSENT.wordings.filter((w) => !s.consent.wordings.some((x) => x.channel === w.channel));
   return missing.length ? { ...s, consent: { ...s.consent, wordings: [...missing, ...s.consent.wordings] } } : s;
+}
+
+/** The website always has its shared pages. */
+function withPages(s: Growth): Growth {
+  const { pages } = s.website, all = SAMPLE_WEBSITE.pages.map((p) => pages.find((x) => x.id === p.id) ?? p);
+  // The newest season comes first, in whatever order they were saved.
+  const seasons = s.website.seasons.toSorted((a, b) => b.n - a.n), same = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  return same(all, pages) && same(seasons, s.website.seasons) ? s : { ...s, website: { ...s.website, pages: all, seasons } };
 }
 
 /* ---------- What belongs together ---------- */
@@ -127,10 +139,11 @@ const OWNER: Partial<Record<GrowthKind, [GrowthKind, string]>> = {
   report: ["placement", "placementId"], choice: ["placement", "placementId"], touch: ["placement", "placementId"], ruling: ["promoter", "promoterId"], run: ["message", "messageId"], journalist: ["outlet", "outletId"], pitch: ["journalist", "journalistId"],
 };
 export const ownerOf = (kind: GrowthKind, record: object): [GrowthKind, string] | null => { const up = OWNER[kind]; return up ? [up[0], String((record as Any)[up[1]])] : null; };
-export type Need = [GrowthKind | "case" | MoneyNeed[0], string];
+export type Need = [GrowthKind | "case" | MoneyNeed[0] | WebNeed[0], string];
 /** Everything that has to be saved before this record. */
 export function growthNeeds(kind: GrowthKind, record: object): Need[] {
   if (isMoneyKind(kind)) return moneyNeeds(kind, record as Any);
+  if (isWebKind(kind)) return webNeeds(kind, record as Any);
   const r = record as Any, up = ownerOf(kind, record), rows = (x: unknown) => (x ?? []) as Any[];
   const more = (): Need[] => {
     if (kind === "opportunity") { const o = record as Opportunity; return [...[...o.proposals.flatMap((p) => p.lines), ...(o.deal?.benefits ?? [])].map((l): Need => ["place", l.placementId]), ...(o.deal ? [["case", o.deal.caseId] as Need] : [])]; }
@@ -172,7 +185,7 @@ export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolea
   if (FOR_ALL.includes(kind)) return true;
   const { find, own } = lookIn(s), known = own.get(record), r = record as Any;
   if (known !== undefined) return known;
-  const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
+  const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : isWebKind(kind) ? webMade(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
   const is = made && growthNeeds(kind, record).every(([k, id]) => {
     if (k === "wording") return true;
     if (!isSharedId(id)) return false;
@@ -194,7 +207,7 @@ export function growthScope(s: Growth, kind: GrowthKind, record: object): string
 /* ---------- What the screens work with ---------- */
 
 /** These can disappear. The others keep what happened, and only end. */
-const MAY_GO: GrowthKind[] = ["company", "stage", "touchpoint", "page", "segment", "pause", "channel", "voice", "example"];
+const MAY_GO: GrowthKind[] = ["company", "stage", "touchpoint", "page", "segment", "pause", "channel", "voice", "example", "recording"];
 const wasRemoved = (x: object) => "removed" in x && isRecord(x.removed);
 /** Samples of these belong to no event. One stays while something on the screen still leads to it. */
 const COMPANY_WIDE: GrowthKind[] = ["journalist", "outlet", "company", "contact", "voice", "example", "channel", "product", "location"];
@@ -208,7 +221,7 @@ export function shownGrowth(all: Growth, signedIn: boolean): Growth {
   const real = new Set<string>(),
     // Finance counts what the stands sold, so their samples step aside together.
     key = (kind: GrowthKind, x: object) => `${isMoneyKind(kind) ? "money" : LISTS[kind][0]} ${growthScope(all, kind, x)}`;
-  const scoped = GROWTH_KINDS.filter((k) => ![...COMPANY_WIDE, ...FOLLOWS, ...FOR_ALL, "agreement", "join"].includes(k));
+  const scoped = GROWTH_KINDS.filter((k) => ![...COMPANY_WIDE, ...FOLLOWS, ...FOR_ALL, ...WEB_KINDS, "agreement", "join"].includes(k));
   if (signedIn) for (const kind of scoped) for (const x of growthList(all, kind)) if (isOwnGrowth(all, kind, x)) real.add(key(kind, x));
   const keep = (kind: GrowthKind, ok: (x: object) => boolean) => {
     const before = growthList(all, kind), left = before.filter((x) => !wasRemoved(x) && ok(x));
@@ -230,7 +243,14 @@ export function shownGrowth(all: Growth, signedIn: boolean): Growth {
     }
     const here = new Set(kept.get("contact")!.map((x) => growthId("contact", x)));
     for (const kind of FOLLOWS) keep(kind, (x) => isOwnGrowth(all, kind, x) || growthNeeds(kind, x).every(([, id]) => here.has(id)));
-  } else [...COMPANY_WIDE, ...FOLLOWS].forEach((kind) => keep(kind, () => true));
+    // The website is one for all events. A shared page takes the place of its sample.
+    const own = (kind: GrowthKind) => growthList(all, kind).some((x) => !wasRemoved(x) && isOwnGrowth(all, kind, x)), events = own("siteevent"), posts = own("sitepost"), seasons = own("season");
+    for (const kind of ["siteevent", "recording"] as const) keep(kind, (x) => !events || isOwnGrowth(all, kind, x));
+    keep("season", (x) => !seasons || isOwnGrowth(all, "season", x));
+    // A sample article goes together with its sample text.
+    const texts = new Set(kept.get("story")!.map((x) => growthId("story", x)));
+    keep("sitepost", (x) => isOwnGrowth(all, "sitepost", x) || (!posts && texts.has(String((x as Any).pressId))));
+  } else [...COMPANY_WIDE, ...FOLLOWS, ...WEB_KINDS].forEach((kind) => keep(kind, () => true));
   for (const kind of ["stage", "touchpoint"] as const) if (kept.get(kind)!.some((x) => (x as Any).order !== undefined)) kept.set(kind, kept.get(kind)!.toSorted(byOrder));
   return withLists(all, kept);
 }
@@ -258,10 +278,16 @@ export function keepGrowth(all: Growth, before: Growth, after: Growth, by: Act):
   }
   return withLists(after, lists);
 }
+/** A shared page and a season have the same id as their sample, and there is only one of each. */
+const withoutOwn = (samples: Growth, all: Growth, kind: GrowthKind) => {
+  if (kind !== "sitepage" && kind !== "season") return growthList(samples, kind);
+  const own = new Set(growthList(all, kind).filter((x) => isOwnGrowth(all, kind, x)).map((x) => growthId(kind, x)));
+  return growthList(samples, kind).filter((x) => !own.has(growthId(kind, x)));
+};
 /** Back to the samples. For somebody signed in, what is shared with others stays. */
 export function resetGrowth(samples: Growth, all: Growth, signedIn: boolean, parts: Part[]): Growth {
   const lists = new Map<GrowthKind, object[]>();
-  if (signedIn) for (const kind of GROWTH_KINDS) lists.set(kind, kind === "wording" ? growthList(all, kind) : [...growthList(samples, kind), ...growthList(all, kind).filter((x) => isOwnGrowth(all, kind, x))]);
+  if (signedIn) for (const kind of GROWTH_KINDS) lists.set(kind, kind === "wording" ? growthList(all, kind) : [...withoutOwn(samples, all, kind), ...growthList(all, kind).filter((x) => isOwnGrowth(all, kind, x))]);
   const fresh = signedIn ? withLists({ ...samples, consent: { ...samples.consent, asks: all.consent.asks }, service: { ...samples.service, hours: all.service.hours } }, lists) : samples;
   return { ...all, ...Object.fromEntries(parts.map((p) => [p, fresh[p]])) };
 }
@@ -281,7 +307,7 @@ const review = oneOf(["", "asked", "approved", "changes"]);
 const label = text(200);
 
 export const GROWTH_CHECKS: Record<GrowthKind, Check> = {
-  ...MONEY_CHECKS,
+  ...MONEY_CHECKS, ...WEB_CHECKS,
   company: shape({ ...company, removed }),
   join: shape({ id, keep: id, other: shape(company), moved: list(id), names: list(text(), 200), filled: list(oneOf(["parent", "domain", "contact", "email"]), 4), why: LONG, ...act, undone: orNull(shape({ why: LONG, ...act })) }),
   place: shape({ id, scope, name, site: text(), total: whole }),
@@ -381,6 +407,7 @@ export function whyGrowthNotSaved(kind: GrowthKind, before: unknown, after: unkn
   mine((after as { removed?: Act }).removed);
 
   if (isMoneyKind(kind)) moneyRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
+  else if (isWebKind(kind)) webRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
   else if (kind === "join" || kind === "merge") { const x = after as Join; only("undone"); made(); stamp((before as Join | null)?.undone, x.undone); }
   else if (kind === "bounce") { const x = after as { lifted: By }; only("lifted"); made(); stamp((before as typeof x | null)?.lifted, x.lifted); }
   else if (["import", "choice", "model", "count"].includes(kind)) { only(); made(); }
