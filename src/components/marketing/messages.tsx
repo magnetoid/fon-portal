@@ -2,16 +2,16 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { askApproval, compose, emptyMessage, makeList, markTested, MESSAGE_STATE, messageProblem, messageState, personLabel, reviewMessage, saveMessage, SEND_CHANNELS, stopMessage, target, targetsOf, type Audience, type Message, type Person, type SendChannel } from "@/data/audience";
+import { askApproval, compose, emptyMessage, makeList, markTested, MESSAGE_STATE, messageProblem, messageState, personLabel, RESULTS, reviewMessage, saveMessage, saveResults, type RunResults, SEND_CHANNELS, stopMessage, target, targetsOf, type Audience, type Message, type Person, type SendChannel } from "@/data/audience";
 import { channelLabel } from "@/data/consent";
 import { downloadCsv, toCsv } from "@/data/csv";
 import { changeAudience } from "@/data/marketing-store";
-import { CURRENT_PERSON_ID } from "@/data/work";
+import { CURRENT_PERSON_ID, personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { dateText, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
-import { DateField, SelectField, TextField } from "../work/fields";
+import { DateField, NumberField, SelectField, TextField } from "../work/fields";
 import { Modal } from "../work/modal";
 import { StaleNote } from "../shared/reach";
 import type { MarketingData } from "./parts";
@@ -93,8 +93,11 @@ function MessageRecord({ d, a, m, onEdit, onClose }: { d: MarketingData; a: A; m
           <section className="record-section" aria-label="Who gets it">
             <h2>Who gets it</h2>
             {run ? (
-              <><p>The list was made <When at={run.at} />: {run.given.length} in it, {run.held.length} left out. The portal does not know what happened after that.{still.length < run.given.length ? ` ${run.given.length - still.length} may not get it any more, so the file leaves them out.` : ""}</p>
-                <ul className="rows">{run.held.map((h) => <li key={h.personId}><div><b>{label(h.personId)}</b><small>{h.reason}</small></div></li>)}</ul></>
+              <><p>The list was made <When at={run.at} />: {run.given.length} in it, {run.held.length} left out. {run.results ? "" : "Nobody wrote down yet what happened after that."}{still.length < run.given.length ? ` ${run.given.length - still.length} may not get it any more, so the file leaves them out.` : ""}</p>
+                <ul className="rows">{run.held.map((h) => <li key={h.personId}><div><b>{label(h.personId)}</b><small>{h.reason}</small></div></li>)}</ul>
+                <h3>What happened after that</h3>
+                {run.results ? <><dl className="counts">{RESULTS.map((x) => <div key={x.id}><dt>{x.label}</dt><dd>{run.results![x.id] ?? <span className="quiet">No data</span>}</dd></div>)}</dl><p className="quiet">From {run.results.source}, written down by {personName(run.results.by)}, <When at={run.results.at} />.</p></> : <p className="quiet">The portal does not send, so the figures come from the program that did.</p>}
+                {d.canEdit ? <button type="button" className="button button-small" onClick={() => setAsking("results")}>{run.results ? "Correct the results" : "Write down the results"}</button> : null}</>
             ) : (
               <><p>If the list were made now: <b>{free.length}</b> of {targets.length}. Permissions are asked again when the list is made.</p>
                 <ul className="rows">{targets.map((t) => <li key={t.person.id}><div><b>{personLabel(t.person)}</b><small>{t.contactId ? "Gets it" : t.reason}</small></div></li>)}</ul></>
@@ -110,7 +113,7 @@ function MessageRecord({ d, a, m, onEdit, onClose }: { d: MarketingData; a: A; m
           </div>
         </article>
       </Modal>
-      {asking ? <FormModal title={asking === "stop" ? `Stop ${m.name}` : `Changes for ${m.name}`} initial={{ text: "" }} onClose={() => setAsking("")} onSave={(r) => changeAudience((s, x) => (asking === "stop" ? stopMessage(s, m.id, r.text) : reviewMessage(s, m.id, m.n, false, r.text, x)))}>{(r, set) => <Area label={asking === "stop" ? "Why" : "What has to change"} value={r.text} onChange={(text) => set({ text })} />}</FormModal> : null}
+      {asking === "results" && run ? <FormModal title={`Results of ${m.name}`} initial={{ source: "", arrived: null, back: null, opened: null, clicked: null, left: null, ...run.results } as RunResults} onClose={() => setAsking("")} onSave={({ source, arrived, back, opened, clicked, left }) => changeAudience((s, x) => saveResults(s, run.id, { source, arrived, back, opened, clicked, left }, x))}>{(r, set) => <><p>Leave a field empty when the report does not say it. Empty is not a zero.</p><TextField label="Where the figures come from" value={r.source} onChange={(source) => set({ source })} /><div className="record-fields">{RESULTS.map((x) => <NumberField key={x.id} label={x.label} min={0} value={r[x.id]} onChange={(n) => set({ [x.id]: n })} />)}</div></>}</FormModal> : asking ? <FormModal title={asking === "stop" ? `Stop ${m.name}` : `Changes for ${m.name}`} initial={{ text: "" }} onClose={() => setAsking("")} onSave={(r) => changeAudience((s, x) => (asking === "stop" ? stopMessage(s, m.id, r.text) : reviewMessage(s, m.id, m.n, false, r.text, x)))}>{(r, set) => <Area label={asking === "stop" ? "Why" : "What has to change"} value={r.text} onChange={(text) => set({ text })} />}</FormModal> : null}
     </>
   );
 }

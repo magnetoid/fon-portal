@@ -31,16 +31,17 @@ export const NEWS: { id: News; label: string }[] = [{ id: "sold-out", label: "So
 export const newsLabel = (c: EventContent) => (c.kind === "event" ? NEWS.find((n) => n.id === c.news)?.label ?? "" : "");
 /** Tickets, dates and times only count while the event goes on as planned. */
 export const isOff = (c: EventContent) => c.kind === "event" && (c.news === "postponed" || c.news === "cancelled");
-export type PostContent = { slug: string; title: string; text: string; summary: string; picture: Ref | null; alt: string; issue: number };
+export type PostContent = { slug: string; title: string; text: string; summary: string; picture: Ref | null; alt: string; issue: number; /** The name visitors see under the title. */ author?: string };
 export type Release<C> = { n: number; content: C; note: string; /** The older release that was put back. */ restored: number | null } & Act;
 export type Doc<C> = { id: string; /** Empty for an event that the portal does not run. */ scope: Scope; ownerId: string; draft: C; releases: Release<C>[]; live: number | null; log: ({ text: string } & Act)[] };
-export type Post = Doc<PostContent> & { pressId: string };
+/** `plannedAt` is a plan for the team. Visitors never see it, and nothing goes out by itself. */
+export type Post = Doc<PostContent> & { pressId: string; plannedAt?: string | null };
 export type Season = { n: number; title: string };
 export type Recording = { id: string; eventId: string; artist: string; link: string; ownerId: string; verified: null | Act };
 export type Website = { pages: Doc<PageContent>[]; events: Doc<EventContent>[]; posts: Post[]; seasons: Season[]; recordings: Recording[] };
 export type List = "pages" | "events" | "posts";
-type Content = PageContent | EventContent | PostContent;
-type AnyDoc = Doc<Content>;
+export type Content = PageContent | EventContent | PostContent;
+export type AnyDoc = Doc<Content>;
 export type R = Website | string;
 /** Everything outside the website that decides what may be shown. */
 export type Around = { media: Media; names: Names; press: Press; today: string };
@@ -88,6 +89,25 @@ export function timetableOf(c: EventContent) {
 }
 export const lineup = (c: EventContent) => [...new Set(c.sets.map((x) => x.artist))];
 
+/**
+ * An answer can hold a fact of the page, like {tickets} or {set:s1}. It is read from the same version, so it cannot be older than the page.
+ * Returns the words for visitors, or the name of the first fact that the page does not have.
+ */
+export function readAnswer(text: string, c: EventContent): { text: string; missing: string } {
+  let missing = "";
+  const off = isOff(c);
+  const out = text.replace(/\{(date|place|doors|tickets|lineup|set:[^{}]+)\}/g, (whole, key: string) => {
+    const set = key.startsWith("set:") ? c.sets.find((x) => x.id === key.slice(4)) : undefined;
+    const value = key === "date" ? (c.start || off ? dateLine(c) : c.when) : key === "place" ? (c.venue || c.city ? placeLine(c) : "") : key === "lineup" ? lineup(c).join(", ")
+      : key === "doors" ? (off ? "not set now" : c.doors)
+      : key === "tickets" ? (off || c.kind !== "event" ? "not on sale now" : c.news === "sold-out" ? "sold out" : c.tickets)
+      : set ? (off || !set.start ? "not announced yet" : `${set.start.slice(11)}${set.stage ? `, ${set.stage}` : ""}`) : "";
+    if (!value) missing ||= key.startsWith("set:") ? "a set that is no longer in the timetable" : key;
+    return value || whole;
+  });
+  return { text: out, missing };
+}
+
 /** What the assistant may tell visitors. It reads the same release as the page, so the two can never say different things. */
 export function factsOf(e: Listed): Knowledge[] {
   const { c, n } = e;
@@ -95,7 +115,7 @@ export function factsOf(e: Listed): Knowledge[] {
   const over = e.stage !== "event";
   if (isOff(c)) {
     const text = c.news === "cancelled" ? `${c.name} is cancelled.` : `${c.name} is postponed. The new date is not announced yet.`;
-    return [fact("date", "Date, time, place, doors, lineup, artists and who is playing", text), fact("tickets", "Buy tickets", `${text} There are no tickets on sale.`), ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, f.a))];
+    return [fact("date", "Date, time, place, doors, lineup, artists and who is playing", text), fact("tickets", "Buy tickets", `${text} There are no tickets on sale.`), ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, readAnswer(f.a, c).text))];
   }
   return [
     ...c.sets.map((x) => fact(`set-${x.id}`, `Set time of ${x.artist}`, x.start ? `${x.artist} plays at ${x.start.slice(11)}${x.stage ? `, ${x.stage}` : ""}, on the night of ${longDate(showDay(x.start))}.` : `${x.artist} plays at ${c.name}. The set time is not public yet.`)),
@@ -103,7 +123,7 @@ export function factsOf(e: Listed): Knowledge[] {
     fact("tickets", "Buy tickets", e.stage === "concept" ? `${c.name} did not open.` : over ? `${c.name} is over.` : c.news === "sold-out" ? `${c.name} is sold out.` : c.tickets ? `Buy tickets for ${c.name} here: ${c.tickets}` : `There are no tickets for ${c.name} on sale yet.`),
     ...(c.sets.length ? [fact("lineup", "Lineup, artists and who is playing", `${lineup(c).join(", ")}.`)] : over ? [] : [fact("lineup", "Lineup, artists and who is playing", `The lineup of ${c.name} is not announced yet.`)]),
     ...(c.access ? [fact("access", "Access and entrance", c.access)] : []),
-    ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, f.a)),
+    ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, readAnswer(f.a, c).text)),
   ];
 }
 /** Facts of every event that the portal runs, for staff who try the assistant. */
@@ -140,6 +160,8 @@ export function problemOf(s: Website, list: List, d: AnyDoc, content: Content, a
     if (c.tickets && !safeLink(c.tickets)) return "Paste a full ticket link that starts with https://";
     if (c.sets.some((x) => !x.artist.trim() || (x.end && x.end <= x.start))) return "Every set needs an artist, and an end after its start.";
     if (c.faq.some((f) => !f.q.trim() || !f.a.trim())) return "Every question needs an answer.";
+    const unknown = c.faq.map((f) => ({ f, missing: readAnswer(f.a, c).missing })).find((x) => x.missing);
+    if (unknown) return `The answer to “${unknown.f.q}” needs a fact that this page does not have: ${unknown.missing}.`;
   }
   if (list === "posts") {
     const release = a.press.releases.find((r) => r.id === (d as Post).pressId);
@@ -167,7 +189,7 @@ const fixed = <C extends Content>(content: C, m: Media): C => {
   return { ...content, picture: fix(content.picture), ...("film" in content ? { film: fix(content.film) } : {}) };
 };
 export const isChanged = (d: AnyDoc, m: Media) => JSON.stringify(fixed(d.draft, m)) !== JSON.stringify(published(d));
-const LABELS: Record<string, string> = { kicker: "Line above the title", title: "Title", text: "Text", picture: "Picture", alt: "Picture description", film: "Film", menu: "Menu", name: "Name", slug: "Address", season: "Season", kind: "Kind", news: "Sold out, postponed or cancelled", summary: "Summary", start: "First day", end: "Last day", when: "Month", doors: "Doors", zone: "Time zone", city: "City", venue: "Venue", tickets: "Ticket link", access: "Access", sets: "Lineup and times", faq: "Questions", issue: "Version of the text" };
+export const LABELS: Record<string, string> = { kicker: "Line above the title", title: "Title", text: "Text", picture: "Picture", alt: "Picture description", film: "Film", menu: "Menu", name: "Name", slug: "Address", season: "Season", kind: "Kind", news: "Sold out, postponed or cancelled", summary: "Summary", start: "First day", end: "Last day", when: "Month", doors: "Doors", zone: "Time zone", city: "City", venue: "Venue", tickets: "Ticket link", access: "Access", sets: "Lineup and times", faq: "Questions", issue: "Version of the text", author: "Author" };
 export function changesOf(d: AnyDoc, m: Media): string[] {
   const now = published(d) as Record<string, unknown> | null;
   const next = fixed(d.draft, m) as unknown as Record<string, unknown>;
@@ -287,21 +309,27 @@ export function saveSeason(s: Website, n: number | null, title: string): R {
   const rest = s.seasons.filter((x) => x.n !== n);
   return { ...s, seasons: [...rest, { n, title: title.trim() }].sort((a, b) => b.n - a.n) };
 }
-export function addRecording(s: Website, input: Pick<Recording, "eventId" | "artist" | "link" | "ownerId">, today: string): R {
+export const planPost = (s: Website, id: string, plannedAt: string | null): Website => ({ ...s, posts: s.posts.map((d) => (d.id === id ? { ...d, plannedAt } : d)) });
+export function addRecording(s: Website, input: Pick<Recording, "eventId" | "artist" | "link" | "ownerId">, today: string): R { return saveRecording(s, "", input, today); }
+/** Another film, artist or event has to be checked again. Another person who checks it changes nothing else. */
+export function saveRecording(s: Website, id: string, input: Pick<Recording, "eventId" | "artist" | "link" | "ownerId">, today: string): R {
   const d = s.events.find((x) => x.id === input.eventId);
   const link = safeLink(input.link);
   if (!d) return "Choose the event.";
   if (stageOf(d.draft, today) !== "past") return "Only a past event has recordings.";
   if (!input.artist.trim()) return "Enter who plays.";
   if (!link) return "Paste a full link that starts with https://";
-  if (s.recordings.some((r) => r.link === link)) return "This recording is already in the list.";
-  return { ...s, recordings: [...s.recordings, { ...input, artist: input.artist.trim(), link, id: nextId("r", s.recordings), verified: null }] };
+  if (s.recordings.some((r) => r.id !== id && r.link === link)) return "This recording is already in the list.";
+  const old = s.recordings.find((r) => r.id === id);
+  const next = { eventId: input.eventId, artist: input.artist.trim(), link, ownerId: input.ownerId };
+  const same2 = !!old && old.eventId === next.eventId && old.artist === next.artist && old.link === next.link;
+  return { ...s, recordings: swap(s.recordings, { ...next, id: id || nextId("r", s.recordings), verified: same2 ? old.verified : null }) };
 }
 export const checkRecording = (s: Website, id: string, act: Act): Website => ({ ...s, recordings: s.recordings.map((r) => (r.id === id ? { ...r, verified: act } : r)) });
 export const removeRecording = (s: Website, id: string): Website => ({ ...s, recordings: s.recordings.filter((r) => r.id !== id) });
 
 /** Public content only, for whoever moves it to another system. */
-export const catalogue = (s: Website, today: string) => JSON.stringify({ seasons: s.seasons, pages: Object.fromEntries(s.pages.map((d) => [d.id, published(d)])), events: listed(s, today).map(({ c, n, stage }) => ({ version: n, stage, ...c })), articles: articles(s).map(({ c, at }) => ({ published: at, ...c })), recordings: playlist(s, today).map(({ artist, link, event }) => ({ artist, link, event })) }, null, 2);
+export const catalogue = (s: Website, today: string) => JSON.stringify({ seasons: s.seasons, pages: Object.fromEntries(s.pages.map((d) => [d.id, published(d)])), events: listed(s, today).map(({ c, n, stage }) => ({ version: n, stage, ...c, faq: c.faq.map((f) => ({ ...f, a: readAnswer(f.a, c).text })) })), articles: articles(s).map(({ c, at }) => ({ published: at, ...c })), recordings: playlist(s, today).map(({ artist, link, event }) => ({ artist, link, event })) }, null, 2);
 
 /* ---------- Next steps ---------- */
 
@@ -319,6 +347,7 @@ export function websiteSteps(s: Website, a: Around, p: Production, episodes: Epi
       if (old.length) return [step(list, d, "A public page is out of date", old[0])];
       return list === "posts" && newerText(d as Post, a.press) ? [step(list, d, "A public page is out of date", "the PR workspace has a newer text")] : [];
     })),
+    ...s.posts.filter((d) => d.plannedAt && d.plannedAt <= a.today && !d.releases.length).map((d): WebsiteStep => ({ ...step("posts", d, "Publish a planned article", `planned for ${formatDate(d.plannedAt!)}`), id: `web plan ${d.id}`, right: "approve" })),
     ...s.recordings.filter((r) => !r.verified).map((r): WebsiteStep => ({ id: `web recording ${r.id}`, text: "Check a recording", title: r.artist, scope: "company", ownerId: r.ownerId, href: "/website-cms?view=archive", right: "approve" })),
   ];
 }

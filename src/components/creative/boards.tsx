@@ -14,10 +14,12 @@ import { recordHref } from "../work/work-record";
 import { CreativePage, useCreativeData } from "./parts";
 
 function Pictures({ m, items, today, canEdit, move = false }: { m: Media; items: ShelfItem[]; today: string; canEdit: boolean; move?: boolean }) {
-  return <ul className="gallery">{items.map((x) => { const a = assetById(m, x.assetId)!; return (
-    <li key={x.id} className="tile-file"><Thumb v={versionOf(m, x) ?? a.versions.at(-1)} kind={a.kind} /><Link href={assetHref(a.id)}><b>{a.name}</b></Link><small>{kindLabel(a.kind)}{a.credit ? ` · ${a.credit}` : ""}{x.note ? ` · ${x.note}` : ""}</small><RefLine m={m} r={x} channel="" today={today} />
-      {canEdit ? <span className="inline-actions">{move ? <><button type="button" className="text-button" aria-label={`Move ${a.name} earlier`} onClick={() => changeMedia((s) => moveOnShelf(s, x.id, -1))}>←</button><button type="button" className="text-button" aria-label={`Move ${a.name} later`} onClick={() => changeMedia((s) => moveOnShelf(s, x.id, 1))}>→</button></> : null}<button type="button" className="text-button" onClick={() => changeMedia((s) => takeOffShelf(s, x.id))}>Take away</button></span> : null}
-    </li>); })}</ul>;
+  const [noting, setNoting] = useState<ShelfItem | null>(null);
+  return <><ul className="gallery">{items.map((x) => { const a = assetById(m, x.assetId)!; return (
+    <li key={x.id} className="tile-file"><Thumb v={versionOf(m, x) ?? a.versions.at(-1)} kind={a.kind} /><Link href={assetHref(a.id)}><b>{a.name}</b></Link><small>{kindLabel(a.kind)}{a.credit ? ` · ${a.credit}` : ""}</small>{x.note ? <p>{x.note}</p> : null}<RefLine m={m} r={x} channel="" today={today} />
+      {canEdit ? <span className="inline-actions">{move ? <><button type="button" className="text-button" aria-label={`Move ${a.name} earlier`} onClick={() => changeMedia((s) => moveOnShelf(s, x.id, -1))}>←</button><button type="button" className="text-button" aria-label={`Move ${a.name} later`} onClick={() => changeMedia((s) => moveOnShelf(s, x.id, 1))}>→</button></> : null}<button type="button" className="text-button" aria-label={`${x.note ? "Edit the note" : "Add a note"} for ${a.name}`} onClick={() => setNoting(x)}>{x.note ? "Edit the note" : "Add a note"}</button><button type="button" className="text-button" onClick={() => changeMedia((s) => takeOffShelf(s, x.id))}>Take away</button></span> : null}
+    </li>); })}</ul>
+    {noting ? <FormModal title={`Note for ${assetById(m, noting.assetId)!.name}`} initial={{ note: noting.note }} onClose={() => setNoting(null)} onSave={(r) => changeMedia((s) => putOnShelf(s, { ...noting, note: r.note }))}>{(r, set) => <Area label="What to take from this picture, and what not" value={r.note} onChange={(note) => set({ note })} />}</FormModal> : null}</>;
 }
 
 export function ReferencesScreen() {

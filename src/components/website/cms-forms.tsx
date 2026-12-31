@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { assetById, versionOf, type Ref } from "@/data/media";
 import { useMedia } from "@/data/media-store";
-import { MENU, NEWS, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
+import { MENU, NEWS, readAnswer, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
+import { factChoices } from "@/data/website-more";
 import { changeWebsite, useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
 import { Area } from "../artists/parts";
@@ -58,11 +59,12 @@ export function PostForm({ d, onClose }: { d: Post; onClose: () => void }) {
   const { files, field, picker } = useFiles(d.draft, d.scope);
   return (
     <>
-      <FormModal title={`Edit ${d.draft.title}`} saveLabel="Save the draft" initial={d.draft} onClose={onClose} onSave={(r) => changeWebsite((s, act) => saveDraft(s, "posts", d.id, { ...r, picture: files.picture }, act))}>
+      <FormModal title={`Edit ${d.draft.title}`} saveLabel="Save the draft" initial={d.draft} onClose={onClose} onSave={(r) => changeWebsite((s, act) => saveDraft(s, "posts", d.id, { ...r, author: r.author?.trim() || undefined, picture: files.picture }, act))}>
         {(r, set) => (
           <>
             <p className="quiet">The title and the text come from the PR workspace.</p>
             {d.releases.length ? null : <TextField label="Address, after /website/blog/" value={r.slug} onChange={(slug) => set({ slug })} />}
+            <TextField label="Written by, as visitors see it" value={r.author ?? ""} onChange={(author) => set({ author })} />
             <TextField label="Summary for the list" value={r.summary} onChange={(summary) => set({ summary })} />
             {field("picture", "Picture")}
             <Alt value={r.alt} onChange={(alt) => set({ alt })} />
@@ -112,7 +114,8 @@ export function EventForm({ d, initial = d!.draft, scope = d!.scope, onAdd, onCl
                 </>
               )}
               <h3>Questions</h3>
-              {r.faq.map((x, i) => <fieldset key={x.id} className="plain stacked"><legend className="sr-only">Question {i + 1}</legend><TextField label={`Question ${i + 1}`} value={x.q} onChange={(q) => setFaq(x.id, { q })} /><Area label={`Answer ${i + 1}`} rows={2} value={x.a} onChange={(a) => setFaq(x.id, { a })} /><button type="button" className="text-button" onClick={() => set({ faq: r.faq.filter((y) => y.id !== x.id) })}>Remove question {i + 1}</button></fieldset>)}
+              <p className="quiet">A fact in an answer follows the page. When the time or the ticket link changes, the answer changes with the next version.</p>
+              {r.faq.map((x, i) => <fieldset key={x.id} className="plain stacked"><legend className="sr-only">Question {i + 1}</legend><TextField label={`Question ${i + 1}`} value={x.q} onChange={(q) => setFaq(x.id, { q })} /><Area label={`Answer ${i + 1}`} rows={2} value={x.a} onChange={(a) => setFaq(x.id, { a })} /><SelectField label={`Add a fact of this page to answer ${i + 1}`} value="" empty="Choose a fact" options={factChoices(r)} onChange={(id) => id && setFaq(x.id, { a: `${x.a}${x.a && !/\s$/.test(x.a) ? " " : ""}{${id}}` })} />{/\{[a-z]+(:[^{}]+)?\}/.test(x.a) ? <p className="quiet">{readAnswer(x.a, r).missing ? `This page does not have this fact yet: ${readAnswer(x.a, r).missing}.` : `Visitors read: ${readAnswer(x.a, r).text}`}</p> : null}<button type="button" className="text-button" onClick={() => set({ faq: r.faq.filter((y) => y.id !== x.id) })}>Remove question {i + 1}</button></fieldset>)}
               <button type="button" className="button button-small stacked" onClick={() => set({ faq: newRow<Faq>(r.faq, "q", { q: "", a: "" }) })}>Add a question</button>
             </>
           );

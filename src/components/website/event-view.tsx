@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useNow } from "@/data/production-store";
-import { countdown, dateLine, isOff, lineup, longDate, newsLabel, placeLine, stageOf, timetableOf, type EventContent } from "@/data/website";
+import { readAnswer, countdown, dateLine, isOff, lineup, longDate, newsLabel, placeLine, stageOf, timetableOf, type EventContent } from "@/data/website";
 import { useToday } from "@/data/work-store";
 import { Backdrop, Digits } from "./parts";
 
@@ -40,7 +40,7 @@ export function EventView({ c, children }: { c: EventContent; children?: ReactNo
           </section>
         ) : null}
         {stage === "event" && !off ? <section aria-label="Getting there"><h2>Getting there</h2><p>{placeLine(c)}.{c.doors ? ` Doors open at ${c.doors}.` : ""}</p>{c.access ? <p>{c.access}</p> : null}</section> : null}
-        {c.faq.length ? <section aria-label="Questions"><h2>Questions</h2>{c.faq.map((f) => <details key={f.id}><summary>{f.q}</summary><p>{f.a}</p></details>)}</section> : null}
+        {c.faq.length ? <section aria-label="Questions"><h2>Questions</h2>{c.faq.map((f) => <details key={f.id}><summary>{f.q}</summary><p>{readAnswer(f.a, c).text}</p></details>)}</section> : null}
         {children}
       </div>
     </>

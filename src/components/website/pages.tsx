@@ -110,7 +110,7 @@ export function Blog() {
   );
 }
 export function PostView({ c, at }: { c: PostContent; at: string }) {
-  return <article className="site-body site-article"><Heading kicker={at ? longDate(at.slice(0, 10)) : "Not published yet"} title={c.title} />{c.picture ? <SitePicture r={c.picture} alt={c.alt} /> : null}<div className="site-text"><Paragraphs text={c.text} /></div><p><Link href="/website/blog">All articles</Link></p></article>;
+  return <article className="site-body site-article"><Heading kicker={[at ? longDate(at.slice(0, 10)) : "Not published yet", c.author && `by ${c.author}`].filter(Boolean).join(", ")} title={c.title} />{c.picture ? <SitePicture r={c.picture} alt={c.alt} /> : null}<div className="site-text"><Paragraphs text={c.text} /></div><p><Link href="/website/blog">All articles</Link></p></article>;
 }
 export function PostPage({ slug }: { slug: string }) {
   const { s } = useSite();

@@ -11,9 +11,10 @@ export type Journalist = { id: string; outletId: string; name: string; beat: str
 export type Fact = { id: string; text: string; source: string; confirmed: null | Act };
 export type Issue = { n: number; title: string; text: string; facts: string[] } & Act;
 export type Release = { id: string; scope: Scope; kind: "press" | "blog"; title: string; text: string; ownerId: string; embargo: string | null; facts: Fact[]; review: "" | "asked" | "approved" | "changes"; note: string; issues: Issue[]; /** Something in the last issue is no longer true. */ correction: string };
-export type Pitch = { id: string; journalistId: string; releaseId: string; n: number; scope: Scope; state: "sent" | "answered" | "coming" | "declined"; notes: ({ text: string } & Act)[] } & Act;
-export type Coverage = { id: string; scope: Scope; outlet: string; url: string; title: string; date: string; summary: string; state: "check" | "ours" | "wrong"; originId: string; gone: string; inReport: boolean } & Act;
-export type Press = { outlets: Outlet[]; journalists: Journalist[]; releases: Release[]; pitches: Pitch[]; coverage: Coverage[] };
+export type Pitch = { id: string; journalistId: string; releaseId: string; n: number; scope: Scope; state: "sent" | "answered" | "coming" | "declined"; notes: ({ text: string } & Act)[]; /** The day to write again, when there is one. */ nextAt?: string | null } & Act;
+export type Coverage = { id: string; scope: Scope; outlet: string; url: string; title: string; date: string; summary: string; state: "check" | "ours" | "wrong"; originId: string; gone: string; inReport: boolean; /** Who confirmed that it is about us. */ checked?: Act } & Act;
+export type Voice = { id: string; title: string; text: string; why: string; approved: null | Act } & Act;
+export type Press = { outlets: Outlet[]; journalists: Journalist[]; releases: Release[]; pitches: Pitch[]; coverage: Coverage[]; /** Newer than the first saved press, so it may be missing. */ voice?: Voice[] };
 export const EMPTY_PRESS: Press = { outlets: [], journalists: [], releases: [], pitches: [], coverage: [] };
 export type R = Press | string;
 const FULL_LINK = "Paste a full link that starts with https://";
@@ -96,7 +97,7 @@ export function issue(s: Press, id: string, names: Names, today: string, act: Ac
 
 export const PITCH: Record<Pitch["state"], [string, string]> = { sent: ["No answer yet", "review"], answered: ["Answered", "in-progress"], coming: ["Will write about it", "done"], declined: ["Not interested", ""] };
 /** `again` is needed when somebody already wrote to this person about the same story. */
-export function addPitch(s: Press, journalistId: string, releaseId: string, again: boolean, today: string, act: Act): R {
+export function addPitch(s: Press, journalistId: string, releaseId: string, again: boolean, today: string, act: Act, nextAt: string | null = null): R {
   const j = s.journalists.find((x) => x.id === journalistId);
   const r = s.releases.find((x) => x.id === releaseId);
   if (!j || !r) return "Choose the person and the story.";
@@ -107,11 +108,14 @@ export function addPitch(s: Press, journalistId: string, releaseId: string, agai
   if (j.declined && ["company", r.scope].includes(j.declined.scope)) return `${j.name} asked not to be contacted: ${j.declined.reason}`;
   const before = s.pitches.findLast((p) => p.journalistId === j.id && p.releaseId === r.id);
   if (before?.n === n && !again) return "Somebody already wrote to this person about this story.";
-  return { ...s, pitches: [...s.pitches, { id: nextId("p", s.pitches), journalistId, releaseId, n, scope: r.scope, state: "sent", notes: [], ...act }] };
+  if (nextAt && nextAt < today) return "Pick a day that has not passed.";
+  // The new contact is the follow-up, so the day on the earlier one is done.
+  return { ...s, pitches: [...s.pitches.map((p) => (p.journalistId === j.id && p.releaseId === r.id ? { ...p, nextAt: null } : p)), { id: nextId("p", s.pitches), journalistId, releaseId, n, scope: r.scope, state: "sent", notes: [], nextAt, ...act }] };
 }
-export function answerPitch(s: Press, id: string, state: Pitch["state"], note: string, act: Act): R {
+export function answerPitch(s: Press, id: string, state: Pitch["state"], note: string, act: Act, nextAt: string | null = null): R {
   if (!note.trim()) return "Write what was said.";
-  return { ...s, pitches: s.pitches.map((p) => (p.id === id ? { ...p, state, notes: [...p.notes, { text: note.trim(), ...act }] } : p)) };
+  if (nextAt && nextAt < act.at.slice(0, 10)) return "Pick a day that has not passed.";
+  return { ...s, pitches: s.pitches.map((p) => (p.id === id ? { ...p, state, nextAt: state === "declined" ? null : nextAt, notes: [...p.notes, { text: note.trim(), ...act }] } : p)) };
 }
 /** People who have an older version than the one that is right now. */
 export const toCorrect = (s: Press, r: Release) => { const n = r.issues.at(-1)?.n ?? 0; const latest = new Map(s.pitches.filter((p) => p.releaseId === r.id).map((p) => [p.journalistId, p])); return n > 1 || r.correction ? [...latest.values()].filter((p) => (r.correction ? true : p.n < n)) : []; };
@@ -135,8 +139,9 @@ export function addCoverage(s: Press, input: Pick<Coverage, "scope" | "outlet" |
   return { ...s, coverage: [...s.coverage, { ...input, url, outlet: input.outlet.trim(), title: input.title.trim(), summary: input.summary.trim(), originId: input.originId && originOf(s, input.originId), id: nextId("c", s.coverage), state: "check", gone: "", inReport: false, ...act }] };
 }
 const originOf = (s: Press, id: string): string => { const c = s.coverage.find((x) => x.id === id); return c?.originId ? originOf(s, c.originId) : id; };
-export function editCoverage(s: Press, id: string, change: Partial<Pick<Coverage, "state" | "scope" | "originId" | "gone" | "inReport">>): R {
+export function editCoverage(s: Press, id: string, change: Partial<Pick<Coverage, "state" | "scope" | "originId" | "gone" | "inReport">>, act?: Act): R {
   const c = { ...s.coverage.find((x) => x.id === id)!, ...change };
+  if (act && change.state) c.checked = change.state === "ours" ? { by: act.by, at: act.at } : undefined;
   if (c.originId && originOf(s, c.originId) === id) return "An article cannot be a copy of itself.";
   if (change.inReport && c.state !== "ours") return "Confirm first that it is about us.";
   return { ...s, coverage: s.coverage.map((x) => (x.id === id ? { ...c, originId: c.originId && originOf(s, c.originId), inReport: c.state === "ours" && c.inReport } : x)) };
@@ -144,8 +149,35 @@ export function editCoverage(s: Press, id: string, change: Partial<Pick<Coverage
 /** One story with all its copies. Every publication stays visible. */
 export const families = (list: Coverage[]) => list.filter((c) => !c.originId || !list.some((x) => x.id === c.originId)).map((c) => ({ first: c, copies: list.filter((x) => x.originId === c.id) }));
 
-export function pressSteps(s: Press) {
+/** The report of one event. Only checked articles that somebody chose. */
+export function reportOf(s: Press, scope: Scope) {
+  const all = s.coverage.filter((c) => c.scope === scope);
+  const rows = all.filter((c) => c.inReport && c.state === "ours").toSorted((a, b) => a.date.localeCompare(b.date) || a.outlet.localeCompare(b.outlet));
+  return {
+    rows, from: rows[0]?.date ?? "", to: rows.at(-1)?.date ?? "", waiting: all.filter((c) => c.state === "check").length,
+    stories: new Set(rows.map((c) => c.originId || c.id)).size, outlets: new Set(rows.map((c) => c.outlet.trim().toLowerCase())).size,
+    origin: (id: string) => { const c = s.coverage.find((x) => x.id === id); return c ? `${c.outlet}: ${c.title}` : "an article that was removed"; },
+  };
+}
+
+/* ---------- House voice ---------- */
+
+export const voiceOf = (s: Press): Voice[] => s.voice ?? [];
+/** A changed text has to be approved again. */
+export function saveVoice(s: Press, input: Pick<Voice, "id" | "title" | "text" | "why">, act: Act): R {
+  const text = input.text.trim(), title = input.title.trim();
+  if (!title || !text) return "Enter a name and the text.";
+  const old = voiceOf(s).find((x) => x.id === input.id);
+  return { ...s, voice: swap(voiceOf(s), { by: act.by, at: act.at, ...old, id: input.id || nextId("v", voiceOf(s)), title, text, why: input.why.trim(), approved: old?.text === text ? old.approved : null }) };
+}
+export const approveVoice = (s: Press, id: string, act: Act): Press => ({ ...s, voice: voiceOf(s).map((x) => (x.id === id ? { ...x, approved: { by: act.by, at: act.at } } : x)) });
+export const removeVoice = (s: Press, id: string): Press => ({ ...s, voice: voiceOf(s).filter((x) => x.id !== id) });
+
+/** Contacts whose day to write again has come. Somebody who asked us to stop is never one of them. */
+export const followUps = (s: Press, today: string) => (today ? s.pitches.filter((p) => { const j = s.journalists.find((x) => x.id === p.journalistId); return !!p.nextAt && p.nextAt <= today && !!j && !(j.declined && ["company", p.scope].includes(j.declined.scope)); }) : []);
+export function pressSteps(s: Press, today = "") {
   return [
+    ...followUps(s, today).map((p) => ({ id: `follow ${p.id}`, text: "Write to a journalist again", title: `${s.journalists.find((j) => j.id === p.journalistId)!.name}: ${s.releases.find((r) => r.id === p.releaseId)?.title ?? ""}`, scope: p.scope, ownerId: p.by, right: "edit" as const })),
     ...s.releases.filter((r) => r.correction).map((r) => ({ id: `correct ${r.id}`, text: "Correct a release", title: `${r.title}: ${r.correction}`, scope: r.scope, ownerId: r.ownerId, right: "edit" as const })),
     ...s.releases.filter((r) => r.review === "asked").map((r) => ({ id: `release ${r.id}`, text: "Review a release", title: r.title, scope: r.scope, ownerId: "marketing-lead", right: "approve" as const })),
     ...s.coverage.filter((c) => c.state === "check").map((c) => ({ id: `coverage ${c.id}`, text: "Check if an article is about us", title: `${c.outlet}: ${c.title}`, scope: c.scope, ownerId: "marketing-lead", right: "edit" as const })),

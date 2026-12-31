@@ -16,7 +16,7 @@ export type Note = { id: string; text: string; time: number | null; resolved: bo
 /** The review and the notes belong to one version, so a new file starts without them. */
 export type Version = { n: number; link: string; filename: string; preview: string; change: string; use: Use; reviewerId: string; review: null | ({ answer: "approved" | "changes"; note: string } & Act); notes: Note[] } & Act;
 export type Asset = {
-  id: string; name: string; kind: Kind; folderId: string; scope: Scope; ownerId: string; credit: string; description: string; tags: string[]; versions: Version[];
+  id: string; name: string; kind: Kind; folderId: string; scope: Scope; ownerId: string; credit: string; description: string; tags: string[]; versions: Version[]; /** Approvals of an artist that somebody linked by hand. */ approvalIds?: string[];
   /** The original is gone, or nobody may use it any more. The record and its history stay. */
   blocked: null | ({ kind: "missing" | "withdrawn"; reason: string } & Act); log: ({ text: string } & Act)[];
 };
@@ -28,7 +28,7 @@ export type Share = { id: string; code: string; scope: Scope; title: string; aud
 export type SentFile = { id: string; name: string; kind: Kind; link: string; replaces: string; state: "waiting" | "accepted" | "declined"; note: string; assetId: string };
 export type Receipt = { code: string; credit: string; at: string; files: SentFile[] };
 export type Intake = { id: string; code: string; scope: Scope; title: string; wanted: string; party: string; kinds: Kind[]; channels: string[]; until: string | null; due: string | null; ownerId: string; closed: boolean; receipts: Receipt[] } & Act;
-export type Filter = { query: string; kind: string; folderId: string; state: string; scope: string };
+export type Filter = { query: string; kind: string; folderId: string; state: string; scope: string; /** Newer than the first saved searches, so they may be missing. */ ownerId?: string; channel?: string; credit?: string; sort?: string };
 export type SavedSearch = { id: string; personId: string; name: string; filter: Filter };
 export type Media = { folders: Folder[]; assets: Asset[]; shelf: ShelfItem[]; taskFiles: TaskFile[]; shares: Share[]; intakes: Intake[]; favourites: { personId: string; assetId: string }[]; searches: SavedSearch[] };
 export const EMPTY_MEDIA: Media = { folders: [], assets: [], shelf: [], taskFiles: [], shares: [], intakes: [], favourites: [], searches: [] };
@@ -198,6 +198,7 @@ export function findAssets(m: Media, assets: Asset[], f: Filter, today: string):
     const text = [a.name, a.credit, a.description, ...a.tags, ...a.versions.map((v) => v.filename), folderPath(m, a.folderId)].join(" ").toLowerCase();
     const until = latest(a).use.until;
     return words.every((w) => text.includes(w)) && (!f.kind || a.kind === f.kind) && (!f.folderId || folders.includes(a.folderId)) && (!f.scope || a.scope === f.scope)
+      && (!f.ownerId || a.ownerId === f.ownerId) && (!f.credit || a.credit === f.credit) && (!f.channel || !problemWith(m, { assetId: a.id, pin: null }, f.channel, today))
       && (!f.state || (f.state === "ending" ? stateOf(a, today) === "approved" && !!until && until <= addDays(today, 30) : stateOf(a, today) === f.state));
   }).sort((a, b) => a.name.localeCompare(b.name));
 }

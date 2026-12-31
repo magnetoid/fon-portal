@@ -47,7 +47,7 @@ export type Remark = { id: string; scope: Scope; stepId: PartId; text: string } 
 export type Question = { id: string; scope: Scope; text: string; ownerId: string; due: string | null; answer: null | ({ text: string } & Act) } & Act;
 export type Output = { id: string; scope: Scope; title: string; templateId: string; quantity: number; channel: string; size: string; format: string; follows: StepId[] };
 /** Shares its id with the task. `basis` says which decisions the work was made for. */
-export type Piece = { id: string; scope: Scope; outputId: string; objective: string; audience: string; copy: string; design: string; basis: Partial<Record<StepId, number>>; result: Ref | null };
+export type Piece = { id: string; scope: Scope; outputId: string; objective: string; audience: string; copy: string; design: string; basis: Partial<Record<StepId, number>>; result: Ref | null; /** What the brief builds on: exact files, and lessons that were confirmed. */ refs?: Ref[]; lessons?: string[] };
 export type GuideFile = { assetId: string; name: string; n: number; filename: string; link: string; preview: string };
 export type Guide = { id: string; pageId: string; scope: Scope; n: number; title: string; blocks: Block[]; files: GuideFile[]; print: string; note: string } & Act;
 export type Lesson = { id: string; scope: Scope; title: string; assetId: string; pin: number; channel: string; market: string; audience: string; objective: string; from: string | null; to: string | null; seen: number | null; results: number | null; hypothesis: string; lesson: string; verified: null | ({ againstId: string } & Act) } & Act;
@@ -135,11 +135,14 @@ export const outputOf = (s: Creative, p: Piece) => s.outputs.find((o) => o.id ==
 /** Choices that changed after the work was made or last checked. */
 export const outdated = (s: Creative, p: Piece): StepId[] => (Object.keys(p.basis) as StepId[]).filter((id) => (decisionFor(s, p.scope, id)?.n ?? 0) > (p.basis[id] ?? 0));
 export const stillFine = (s: Creative, id: string): Creative => ({ ...s, pieces: s.pieces.map((p) => (p.id === id ? { ...p, basis: basisNow(s, p.scope, Object.keys(p.basis) as StepId[]) } : p)) });
-export function savePiece(s: Creative, input: Pick<Piece, "id" | "objective" | "audience" | "copy" | "design">): R {
+export function savePiece(s: Creative, input: Pick<Piece, "id" | "objective" | "audience" | "copy" | "design" | "refs" | "lessons">): R {
   const design = input.design.trim() ? safeLink(input.design) : "";
   if (design === null) return FULL_LINK;
+  if (input.lessons?.some((id) => !lessonsFor(s).some((x) => x.id === id))) return "One of the lessons is not confirmed any more.";
   return { ...s, pieces: s.pieces.map((p) => (p.id === input.id ? { ...p, ...input, design } : p)) };
 }
+/** Only a lesson that somebody confirmed may guide new work. */
+export const lessonsFor = (s: Creative) => s.lessons.filter((x) => x.verified);
 /** The result is one exact version. A newer file has to be handed in again. */
 export function handIn(s: Creative, m: Media, id: string, assetId: string): R {
   const a = assetById(m, assetId);
@@ -204,6 +207,7 @@ export function usesOf(assetId: string, m: Media, s: Creative, pages: Page[], wo
     ...m.shelf.filter(mine).map((x) => ({ title: x.collection, note: "Asset Library", href: "/asset-library", ref: x, out: false, scope: x.scope })),
     ...m.taskFiles.filter(mine).map((x) => ({ title: work.find((w) => w.id === x.workId)?.title ?? "Task", note: "Task", href: `/projects-tasks?record=${encodeURIComponent(x.workId)}`, ref: x, out: false, scope: x.scope })),
     ...s.pieces.filter((p) => p.result && mine(p.result)).map((p) => ({ title: work.find((w) => w.id === p.id)?.title ?? "Creative work", note: "Result of creative work", href: `/creative-production?piece=${p.id}`, ref: p.result!, out: false, scope: p.scope })),
+    ...s.pieces.flatMap((p) => (p.refs ?? []).filter(mine).map((r) => ({ title: work.find((w) => w.id === p.id)?.title ?? "Creative work", note: "Reference in a brief", href: `/creative-production?piece=${p.id}`, ref: r, out: false, scope: p.scope }))),
     ...pages.flatMap((p) => p.blocks.filter((b) => b.assetId === assetId).map((b) => ({ title: p.title, note: "Page", href: `/pages?page=${encodeURIComponent(p.id)}`, ref: refOf(b), out: false, scope: p.scope }))),
     ...s.guides.flatMap((g) => g.files.filter((f) => f.assetId === assetId).map((f) => ({ title: `${g.title}, version ${g.n}`, note: "Issued guide", href: "/guides", ref: { assetId, pin: f.n }, out: true, scope: g.scope }))),
     ...m.shares.flatMap((x) => x.refs.filter(mine).map((r) => ({ title: x.title, note: `Shared link ${x.code}`, href: "/shared-files", ref: r, out: !!x.revoked, scope: x.scope }))),

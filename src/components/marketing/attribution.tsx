@@ -7,6 +7,7 @@ import { creditTable, credits, MODELS, modelOf, ordersOf } from "@/data/credit";
 import { downloadCsv, toCsv } from "@/data/csv";
 import { useFinance } from "@/data/finance-store";
 import { fixTouch, importTouches, placementOf, setModel, TOUCH_COLUMNS, type ModelId, type Touch } from "@/data/marketing";
+import { compareModels } from "@/data/marketing-more";
 import { changeMarketing } from "@/data/marketing-store";
 import { personName } from "@/data/work";
 import { When } from "../cases/parts";
@@ -29,6 +30,7 @@ export function AttributionScreen() {
   const name = (p: string) => (p ? placementOf(d.s, p)?.title ?? p : "Nobody knows");
   const orders = ordersOf(sales, d.scope);
   const totals = [...new Set(orders.map((o) => o.currency))].map((c) => ({ c, value: Math.round(orders.filter((o) => o.currency === c).reduce((n, o) => n + o.value * 100, 0)) / 100 }));
+  const compared = compareModels(d.s, sales, d.scope, rule.days);
   const known = list.filter((c) => c.shares.length).length;
   const versions = d.s.models.filter((m) => m.scope === d.scope);
   const issued = d.s.placements.filter((p) => p.scope === d.scope && p.tags);
@@ -41,6 +43,15 @@ export function AttributionScreen() {
             {rows.length ? <MoneyTable label="Sources" head={["Source", "Orders", "Sales without tax"]}>{rows.map((r) => <tr key={r.placementId + r.currency}><th scope="row">{name(r.placementId)}<small>{r.placementId || "No known step before the order"}</small></th><td>{r.orders}</td><td><Amount n={r.value} currency={r.currency} /></td></tr>)}</MoneyTable> : <p className="empty">No ticket orders yet.</p>}
             <p><b>All ticket sales: {totals.map((t) => money(t.value, t.c)).join(", ") || "none"}</b>, the same as in Finance under every rule. We know a source for {known} of {orders.length} orders. {id !== rule.id ? `Our reports use “${MODELS.find((m) => m.id === rule.id)!.label}”.` : ""}</p>
           </section>
+          {compared.rows.length ? (
+            <section className="panel stacked" aria-label="The rules side by side">
+              <h2>The rules side by side</h2><p>The same orders, shared in three ways. The bigger the difference between the columns, the more the result of a source depends on the rule.</p>
+              <MoneyTable label="Rules compared" head={["Source", ...MODELS.map((m) => `${m.label}${m.id === rule.id ? ", in our reports" : ""}`)]}>
+                {compared.rows.map((r) => <tr key={r.placementId + r.currency}><th scope="row">{name(r.placementId)}</th>{MODELS.map((m) => <td key={m.id}><Amount n={r.values[m.id]} currency={r.currency} /></td>)}</tr>)}
+                {compared.totals.map((t) => <tr key={t.currency}><th scope="row">All ticket sales, {t.currency}</th>{MODELS.map((m) => <td key={m.id}><b><Amount n={t.values[m.id]} currency={t.currency} /></b></td>)}</tr>)}
+              </MoneyTable>
+            </section>
+          ) : null}
           <section className="panel stacked" aria-label="Orders">
             <h2>Orders</h2>
             {list.length ? <ul className="rows">{list.toReversed().map((c) => <li key={c.order.provider + c.order.ref}><div><b>{c.order.ref}, {money(c.order.value, c.order.currency)}</b><small>{c.order.provider} · {dateText(c.order.date)} · {c.order.tickets} tickets{c.order.refunded ? ` · ${money(c.order.refunded, c.order.currency)} refunded` : ""}</small>

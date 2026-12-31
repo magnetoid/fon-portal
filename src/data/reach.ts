@@ -9,7 +9,7 @@ import type { Marketing } from "./marketing";
 import type { Press } from "./press";
 import { lastRelease, releasesOf, same, showDay, timetable, timeText, unreleased, waitingAcks, type Item, type Production } from "./production";
 import { dueChanges, type Episode } from "./setup";
-import { drift, published, type Around, type Website } from "./website";
+import { readAnswer, drift, published, type Around, type Website } from "./website";
 import { addDays, formatDate, personName, type Scope, type WorkItem } from "./work";
 
 /** A time or a date that was true once. `names` says what it was about. */
@@ -95,7 +95,7 @@ export function reach(d: ReachData, episode: Episode): Reach[] {
   const site = d.website.events.filter((x) => x.scope === scope).flatMap((x) => {
     const c = published(x);
     if (!c) return [];
-    const texts = wrong([c.summary, c.access, ...c.faq.flatMap((f) => [f.q, f.a])]);
+    const texts = wrong([c.summary, c.access, ...c.faq.flatMap((f) => [f.q, readAnswer(f.a, c).text])]);
     return [...drift(x, episode, p, d.around), ...(texts ? [texts] : [])].map((text, i) => row(`${x.id} ${i}`, "Website", c.name, text, `/website-cms?view=events&open=${x.id}`, x.ownerId, "Website CMS", true));
   });
   const posts = d.marketing.placements.filter((x) => x.scope === scope && x.state !== "failed").flatMap((x) => {

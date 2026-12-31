@@ -11,6 +11,7 @@ import { useShared } from "@/data/shared-store";
 import { useScopes } from "@/data/setup-store";
 import { personName, scopeLabel } from "@/data/work";
 import { useWork } from "@/data/work-store";
+import { ArtistUseList } from "../artists/artist-use";
 import { Area, usageText } from "../artists/parts";
 import { When } from "../cases/parts";
 import { FileLink, Problem } from "../purchases/parts";
@@ -35,7 +36,7 @@ export function AssetRecord({ a, d }: { a: Asset; d: Data }) {
   const good = approved(a);
   const close = () => setDoing("");
   const uses = usesOf(a.id, m, useCreative(), useShared().pages, useWork(), useMarketing().placements).filter((x) => d.may(x.scope, "read"));
-  const { id: _id, versions: _versions, blocked, log, ...input } = a;
+  const { id: _id, versions: _versions, blocked, log, approvalIds: _approvals, ...input } = a;
   return (
     <>
       <section className="panel" aria-label="File">
@@ -45,6 +46,7 @@ export function AssetRecord({ a, d }: { a: Asset; d: Data }) {
         <Viewer key={v.n} a={a} n={v.n} canEdit={canEdit} />
         {v.review ? <p>{v.review.answer === "approved" ? "Approved" : "Changes asked"} by {personName(v.review.by)}, <When at={v.review.at} />{v.review.note ? `: ${v.review.note}` : ""}</p> : v.reviewerId ? <p>{personName(v.reviewerId)} reviews this version.</p> : null}
         <p>{v.use.channels.length ? usageText(v.use) : "Nobody wrote yet where it may be used."}</p>
+        <ArtistUseList asset={a} version={v} today={today} canEdit={canEdit} />
         <div className="inline-actions wrap">
           {last && !blocked && !v.review && canApprove ? <><button type="button" className="button button-small button-primary" onClick={() => setDoing("approve")}>Approve</button><button type="button" className="button button-small" onClick={() => setDoing("changes")}>Ask for changes</button></> : null}
           {last && canEdit ? <>

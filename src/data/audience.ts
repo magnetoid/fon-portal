@@ -26,7 +26,7 @@ export type Message = {
   n: number; tested: null | Act; review: "" | "asked" | "approved" | "changes"; note: string; reviewed: null | Act; stopped: string;
 };
 /** One line for each person, so the same message can never go to one person twice. */
-export type Run = { id: string; messageId: string; n: number; scope: Scope; purpose: Message["purpose"]; channel: SendChannel; given: { personId: string; contactId: string }[]; held: { personId: string; reason: string }[] } & Act;
+export type Run = { id: string; messageId: string; n: number; scope: Scope; purpose: Message["purpose"]; channel: SendChannel; given: { personId: string; contactId: string }[]; held: { personId: string; reason: string }[]; /** What the sender reported later. Nothing means that the report did not say. */ results?: RunResults & Act } & Act;
 export type Step = { id: string; wait: number; channel: SendChannel; only: "all" | "others" | "buyers"; text: string; template: boolean; fallback: "" | SendChannel };
 export type JourneyVersion = { n: number; entry: string; segmentId: string; goal: string; steps: Step[]; exitOnPurchase: boolean; again: boolean; limit: number; quietFrom: number; quietTo: number; approved: null | Act } & Act;
 export type Journey = { id: string; scope: Scope; name: string; ownerId: string; versions: JourneyVersion[]; off: boolean };
@@ -192,6 +192,20 @@ export function messageProblem(s: Audience, m: Message): string {
 }
 const change = (s: Audience, id: string, c: Partial<Message>): Audience => ({ ...s, messages: s.messages.map((m) => (m.id === id ? { ...m, ...c } : m)) });
 const openMessage = (s: Audience, id: string) => { const m = s.messages.find((x) => x.id === id)!; return ["given", "stopped"].includes(messageState(s, m)) ? "This message is finished." : m; };
+export type RunResults = { source: string; arrived: number | null; back: number | null; opened: number | null; clicked: number | null; left: number | null };
+export const RESULTS: { id: Exclude<keyof RunResults, "source">; label: string }[] = [{ id: "arrived", label: "Arrived" }, { id: "back", label: "Came back" }, { id: "opened", label: "Opened" }, { id: "clicked", label: "Clicked" }, { id: "left", label: "Asked to stop" }];
+/** Figures from the program that sent the list. They can never cover more people than the list. */
+export function saveResults(s: Audience, runId: string, r: RunResults, act: Act): R {
+  const run = s.runs.find((x) => x.id === runId)!;
+  const known = RESULTS.filter((x) => r[x.id] !== null);
+  if (!r.source.trim()) return "Write where the figures come from.";
+  if (!known.length) return "Enter at least one figure.";
+  if (known.some((x) => !Number.isInteger(r[x.id]) || r[x.id]! < 0)) return "Enter whole numbers.";
+  if (known.some((x) => r[x.id]! > run.given.length) || (r.arrived ?? 0) + (r.back ?? 0) > run.given.length) return `The list had only ${run.given.length} people.`;
+  const most = r.arrived ?? run.given.length;
+  if ((r.opened ?? 0) > most || (r.clicked ?? 0) > most) return "More people opened or clicked than got it.";
+  return { ...s, runs: s.runs.map((x) => (x.id === runId ? { ...x, results: { ...r, source: r.source.trim(), ...act } } : x)) };
+}
 export function markTested(s: Audience, id: string, act: Act): R { const m = openMessage(s, id); return typeof m === "string" ? m : messageProblem(s, m) || change(s, id, { tested: act }); }
 export function askApproval(s: Audience, id: string): R { const m = openMessage(s, id); return typeof m === "string" ? m : messageProblem(s, m) || (m.tested ? change(s, id, { review: "asked" }) : "Check the test first."); }
 export function reviewMessage(s: Audience, id: string, seen: number, ok: boolean, note: string, act: Act): R {

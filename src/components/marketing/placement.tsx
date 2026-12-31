@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { campaignOf, CHANNELS, clashes, issueLink, kindLabel, newVariant, pause, placementProblem, recordOutcome, savePlacement, schedule, STATE, useFor, type Outcome, type Placement } from "@/data/marketing";
+import { accountsOf } from "@/data/marketing-more";
 import { changeMarketing } from "@/data/marketing-store";
 import { assetById, versionOf } from "@/data/media";
 import { useAccess } from "@/data/settings-store";
@@ -43,7 +44,7 @@ export function PlacementForm({ d, initial, onClose, onSaved }: { d: Data; initi
                 <div className="record-fields two">
                   <SelectField label="Campaign" value={r.campaignId} empty="Choose" options={campaigns.map((c) => ({ id: c.id, label: c.name }))} onChange={(campaignId) => set({ campaignId })} />
                   <SelectField label="Channel" value={r.channel} options={CHANNELS.map((c) => ({ id: c, label: c }))} onChange={(channel) => set({ channel })} />
-                  {["post", "ad"].includes(r.kind) ? <TextField label="Account" value={r.account} onChange={(account) => set({ account })} /> : null}
+                  {["post", "ad"].includes(r.kind) ? <><TextField label="Account" list="accounts" value={r.account} onChange={(account) => set({ account })} /><datalist id="accounts">{accountsOf(d.s).filter((x) => x.channel === r.channel).map((x) => <option key={x.id} value={x.name} />)}</datalist></> : null}
                   {r.kind === "partner" ? <SelectField label="Promoter" value={r.promoterId} empty="Choose" options={d.s.promoters.filter((p) => p.scope === r.scope).map((p) => ({ id: p.id, label: p.name }))} onChange={(promoterId) => set({ promoterId })} /> : null}
                   {r.kind === "partner" ? <TextField label="Code for the checkout, if any" value={r.code} onChange={(code) => set({ code })} /> : null}
                 </div>

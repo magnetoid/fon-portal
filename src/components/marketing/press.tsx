@@ -13,6 +13,8 @@ import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { StaleNote } from "../shared/reach";
+import { CoverageReport } from "./coverage-report";
+import { HouseVoice, VoiceHelp } from "./house-voice";
 import { MarketingPage, useMarketingData } from "./parts";
 
 type Data = ReturnType<typeof useMarketingData>;
@@ -38,9 +40,10 @@ function Newsroom({ d }: { d: Data }) {
     <>
       {d.canEdit ? <div className="inline-actions wrap stacked">{(["press", "blog"] as const).map((k) => <button key={k} type="button" className="button" onClick={() => setEditing(emptyRelease(d.scope, k, CURRENT_PERSON_ID))}>New {KIND[k].toLowerCase()}</button>)}</div> : null}
       {list.length ? list.map((r) => <ReleaseCard key={r.id} d={d} r={r} onEdit={() => setEditing(r)} />) : <p className="empty">Nothing written for this event yet.</p>}
+      <HouseVoice d={d} />
       {editing ? (
         <FormModal title={editing.id ? `Edit ${editing.title}` : `New ${KIND[editing.kind].toLowerCase()}`} initial={{ id: editing.id, scope: editing.scope, kind: editing.kind, title: editing.title, text: editing.text, ownerId: editing.ownerId, embargo: editing.embargo }} onClose={() => setEditing(null)} onSave={(r) => changePress((x) => saveRelease(x, r))}>
-          {(r, set) => <><TextField label="Title" value={r.title} onChange={(title) => set({ title })} /><Area label="Text" rows={10} value={r.text} onChange={(text) => set({ text })} /><div className="record-fields two"><SelectField label="Owner" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><DateField label="Nobody may get it before" value={r.embargo} onSave={(embargo) => set({ embargo })} /></div></>}
+          {(r, set) => <><TextField label="Title" value={r.title} onChange={(title) => set({ title })} /><Area label="Text" rows={10} value={r.text} onChange={(text) => set({ text })} /><VoiceHelp /><div className="record-fields two"><SelectField label="Owner" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><DateField label="Nobody may get it before" value={r.embargo} onSave={(embargo) => set({ embargo })} /></div></>}
         </FormModal>
       ) : null}
     </>
@@ -69,7 +72,7 @@ function ReleaseCard({ d, r, onEdit }: { d: Data; r: Release; onEdit: () => void
       <StaleNote scope={r.scope} texts={[r.title, r.text]} />
       <h3>Facts in the text</h3>
       {r.facts.length ? <ul className="rows">{r.facts.map((f) => <li key={f.id}><div><b>{f.text}</b><small>{f.source}{f.confirmed ? <> · confirmed by {personName(f.confirmed.by)}, <When at={f.confirmed.at} /></> : ""}</small></div>{f.confirmed ? null : <span className="badge badge-review">Not confirmed</span>}{d.canEdit ? <span className="inline-actions wrap">{f.confirmed ? null : <button type="button" className="button button-small" onClick={() => changePress((x, a) => confirmFact(x, r.id, f.id, a))}>Confirm<span className="sr-only">: {f.text}</span></button>}<button type="button" className="text-button" onClick={() => setFact(f)}>Change<span className="sr-only">: {f.text}</span></button><button type="button" className="text-button" onClick={() => changePress((x) => removeFact(x, r.id, f.id))}>Remove<span className="sr-only">: {f.text}</span></button></span> : null}</li>)}</ul> : <p className="quiet">None yet. A text cannot go out without them.</p>}
-      {pitches.length ? <><h3>Who knows about it</h3><ul className="rows">{pitches.toReversed().map((p) => <li key={p.id}><div><b>{who(p.journalistId)}</b><small>Version {p.n} · {personName(p.by)}, <When at={p.at} /></small>{p.notes.map((n, i) => <small key={i}>{n.text}</small>)}{old.includes(p) ? <small className="loss">Has a version that is no longer right</small> : null}</div><span className={`badge badge-${PITCH[p.state][1]}`}>{PITCH[p.state][0]}</span>{d.canEdit ? <button type="button" className="text-button" onClick={() => setAnswering(p)}>Add the answer<span className="sr-only"> of {who(p.journalistId)}</span></button> : null}</li>)}</ul></> : null}
+      {pitches.length ? <><h3>Who knows about it</h3><ul className="rows">{pitches.toReversed().map((p) => <li key={p.id}><div><b>{who(p.journalistId)}</b><small>Version {p.n} · {personName(p.by)}, <When at={p.at} /></small>{p.notes.map((n, i) => <small key={i}>{n.text}</small>)}{p.nextAt ? <small className={d.today && p.nextAt < d.today ? "loss" : undefined}>Write again on {dateText(p.nextAt)}</small> : null}{old.includes(p) ? <small className="loss">Has a version that is no longer right</small> : null}</div><span className={`badge badge-${PITCH[p.state][1]}`}>{PITCH[p.state][0]}</span>{d.canEdit ? <button type="button" className="text-button" onClick={() => setAnswering(p)}>Add the answer<span className="sr-only"> of {who(p.journalistId)}</span></button> : null}</li>)}</ul></> : null}
       <Problem text={problem} />
       <div className="inline-actions wrap stacked">
         {d.canEdit && !same && !["asked", "approved"].includes(r.review) ? <button type="button" className="button button-primary" onClick={() => act((x) => askReview(x, r.id, d.names, d.today))}>Ask for a review</button> : null}
@@ -82,8 +85,8 @@ function ReleaseCard({ d, r, onEdit }: { d: Data; r: Release; onEdit: () => void
       {bad && !same ? <p className="quiet">Before a review: {bad}</p> : null}
       {fact ? <FormModal title={fact.id ? "Change a fact" : "Add a fact"} initial={{ text: fact.text, source: fact.source }} onClose={() => setFact(null)} onSave={(x) => changePress((y) => (fact.id ? changeFact(y, r.id, fact.id, x.text, x.source) : addFact(y, r.id, x.text, x.source)))}>{(x, set) => <><TextField label="Fact, as it is in the text" value={x.text} onChange={(text) => set({ text })} /><TextField label="Where it comes from" value={x.source} onChange={(source) => set({ source })} /></>}</FormModal> : null}
       {changes ? <FormModal title={`Changes for ${r.title}`} initial={{ text: "" }} onClose={() => setChanges(false)} onSave={(x) => changePress((y) => reviewRelease(y, r.id, false, x.text))}>{(x, set) => <Area label="What has to change" value={x.text} onChange={(text) => set({ text })} />}</FormModal> : null}
-      {pitching ? <FormModal title="Who got it?" initial={{ id: "", again: false }} onClose={() => setPitching(false)} onSave={(x) => changePress((y, a) => addPitch(y, x.id, r.id, x.again, d.today, a))}>{(x, set) => { const before = pitches.filter((p) => p.journalistId === x.id); return <><p>Write to them from your own mail first. This keeps two people from writing to the same journalist.</p><SelectField label="Journalist" value={x.id} empty="Choose" options={s.journalists.map((j) => ({ id: j.id, label: who(j.id) }))} onChange={(id) => set({ id, again: false })} />{before.length ? <><p className="returned" role="status">{personName(before.at(-1)!.by)} already wrote to this person about this story.</p><label className="check"><input type="checkbox" checked={x.again} onChange={(e) => set({ again: e.target.checked })} /> I know, this is a follow-up</label></> : null}</>; }}</FormModal> : null}
-      {answering ? <FormModal title={`Answer of ${who(answering.journalistId)}`} initial={{ state: "answered" as Pitch["state"], note: "" }} onClose={() => setAnswering(null)} onSave={(x) => changePress((y, a) => answerPitch(y, answering.id, x.state, x.note, a))}>{(x, set) => <><SelectField label="Result" value={x.state} options={Object.entries(PITCH).map(([id, [label]]) => ({ id, label }))} onChange={(v) => set({ state: v as Pitch["state"] })} /><Area label="What was said" value={x.note} onChange={(note) => set({ note })} /></>}</FormModal> : null}
+      {pitching ? <FormModal title="Who got it?" initial={{ id: "", again: false, nextAt: null as string | null }} onClose={() => setPitching(false)} onSave={(x) => changePress((y, a) => addPitch(y, x.id, r.id, x.again, d.today, a, x.nextAt))}>{(x, set) => { const before = pitches.filter((p) => p.journalistId === x.id); return <><p>Write to them from your own mail first. This keeps two people from writing to the same journalist.</p><SelectField label="Journalist" value={x.id} empty="Choose" options={s.journalists.map((j) => ({ id: j.id, label: who(j.id) }))} onChange={(id) => set({ id, again: false })} />{before.length ? <><p className="returned" role="status">{personName(before.at(-1)!.by)} already wrote to this person about this story.</p><label className="check"><input type="checkbox" checked={x.again} onChange={(e) => set({ again: e.target.checked })} /> I know, this is a follow-up</label></> : null}<DateField label="Write again on, if they do not answer" value={x.nextAt} onSave={(nextAt) => set({ nextAt })} /></>; }}</FormModal> : null}
+      {answering ? <FormModal title={`Answer of ${who(answering.journalistId)}`} initial={{ state: "answered" as Pitch["state"], note: "", nextAt: null as string | null }} onClose={() => setAnswering(null)} onSave={(x) => changePress((y, a) => answerPitch(y, answering.id, x.state, x.note, a, x.nextAt))}>{(x, set) => <><SelectField label="Result" value={x.state} options={Object.entries(PITCH).map(([id, [label]]) => ({ id, label }))} onChange={(v) => set({ state: v as Pitch["state"] })} /><Area label="What was said" value={x.note} onChange={(note) => set({ note })} />{x.state === "declined" ? null : <DateField label="Write again on" value={x.nextAt} onSave={(nextAt) => set({ nextAt })} />}</>}</FormModal> : null}
     </section>
   );
 }
@@ -121,7 +124,7 @@ function CoverageList({ d }: { d: Data }) {
   const right = all.filter((c) => c.state !== "wrong");
   const stories = families(right);
   const report = right.filter((c) => c.inReport);
-  const edit = (id: string, change: Parameters<typeof editCoverage>[2]) => setProblem(changePress((x) => editCoverage(x, id, change)));
+  const edit = (id: string, change: Parameters<typeof editCoverage>[2]) => setProblem(changePress((x, a) => editCoverage(x, id, change, a)));
   const line = (c: Coverage) => (
     <li key={c.id}><div><b>{c.gone ? c.title : <FileLink link={c.url}>{c.title}</FileLink>}</b><small>{c.outlet} · {dateText(c.date)}{c.originId ? " · copy" : ""}</small>{c.summary ? <small>{c.summary}</small> : null}{c.gone ? <small className="loss">No longer online: {c.gone}</small> : null}</div>
       {c.state === "check" ? <span className="badge badge-review">Is it about us?</span> : c.inReport ? <span className="badge badge-done">In the report</span> : null}
@@ -129,6 +132,8 @@ function CoverageList({ d }: { d: Data }) {
   );
   const wrong = all.filter((c) => c.state === "wrong");
   return (
+    <>
+    <CoverageReport d={d} />
     <section className="panel stacked" aria-label="Coverage">
       <header><div><h2>Coverage</h2><p>{stories.length} {stories.length === 1 ? "story" : "stories"} in {right.length} {right.length === 1 ? "publication" : "publications"}. {report.length} in the report of the event.</p></div>{d.canEdit ? <button type="button" className="button button-small" onClick={() => setAdding(true)}>Add an article</button> : null}</header>
       <Problem text={problem} />
@@ -138,5 +143,6 @@ function CoverageList({ d }: { d: Data }) {
       {copy ? <FormModal title={`${copy.outlet} is a copy of`} initial={{ originId: copy.originId }} onClose={() => setCopy(null)} onSave={(r) => changePress((x) => editCoverage(x, copy.id, r))}>{(r, set) => <SelectField label="First publication" value={r.originId} empty="Not a copy" options={stories.filter(({ first }) => first.id !== copy.id).map(({ first }) => ({ id: first.id, label: `${first.outlet}: ${first.title}` }))} onChange={(originId) => set({ originId })} />}</FormModal> : null}
       {gone ? <FormModal title={`${gone.title} is gone`} initial={{ gone: "" }} onClose={() => setGone(null)} onSave={(r) => (r.gone.trim() ? changePress((x) => editCoverage(x, gone.id, r)) : "Write what you saw.")}>{(r, set) => <TextField label="What you saw" value={r.gone} onChange={(text) => set({ gone: text })} />}</FormModal> : null}
     </section>
+    </>
   );
 }

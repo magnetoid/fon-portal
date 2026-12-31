@@ -74,7 +74,9 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 .assistant { position: fixed; right: 22px; bottom: 18px; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 10px 16px; border: 0; border-radius: 100px; background: #2b2a28; color: #fff; font-size: 13px; font-weight: 600; }
 
 /* Page */
-.page { max-width: 1140px; padding: 30px 40px 76px; }
+/* The page uses the whole window beside the menu. Only running text keeps a length that is easy to read. */
+.page { padding: 30px clamp(20px, 2.4vw, 48px) 76px; }
+.page-heading p, .block > p, .notice p { max-width: 110ch; }
 .page h1 { font-size: 38px; font-weight: 800; line-height: 1.1; letter-spacing: -.035em; }
 .page h2 { color: #191f1a; font-size: 19.7px; font-weight: 700; letter-spacing: -.013em; }
 .page h3 { margin: 8px 0 4px; font-size: 16px; font-weight: 700; }
@@ -86,11 +88,11 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 .season { display: grid; grid-template-columns: 106px 1fr auto; align-items: center; gap: 19px; padding: 17px 22px; background: #f5f7f3; border-radius: 12px; }
 .season > div { padding-left: 18px; border-left: 1px solid var(--line); }
 .season h2 { margin-bottom: 6px; font-size: 29.3px; }
-.season p { max-width: 440px; color: var(--ink-soft); }
+.season p { max-width: 90ch; color: var(--ink-soft); }
 .block { margin-top: 8px; padding: 12px 0 6px; border-top: 1px solid var(--line); }
 .block > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .block > p { margin: 5px 0 10px; color: var(--ink-soft); font-size: 13.6px; line-height: 1.48; }
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 .tile { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
 .tile:hover { border-color: #9aa394; background: #fafbf9; }
 .tile small, .episode small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 12.2px; line-height: 1.36; }
@@ -103,7 +105,6 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 .notice p { color: var(--ink-soft); line-height: 1.5; }
 
 @media (max-width: 900px) {
-  .tiles { grid-template-columns: 1fr; }
   .page-heading { flex-wrap: wrap; }
   .search-button kbd { display: none; }
 }

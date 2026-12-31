@@ -7,10 +7,11 @@ import { announcement, type Booking } from "./artists";
 import type { Act, Case } from "./cases";
 import { momentOf } from "./hiring";
 import { assetById, problemWith, versionOf, type Media, type Ref } from "./media";
+import type { Account } from "./marketing-more";
 import { formatDate, safeLink, type Scope } from "./work";
 
 export type Stage = { id: string; scope: Scope; name: string; goal: string; friction: string; proof: "guess" | "checked"; feeling: number | null; ownerId: string };
-export type Touchpoint = { id: string; stageId: string; title: string; channel: string; ownerId: string; link: string };
+export type Touchpoint = { id: string; stageId: string; title: string; channel: string; ownerId: string; link: string; /** What visitors told us or data showed here, and the tasks that should make it better. */ friction?: string; proof?: "guess" | "checked"; evidence?: string; workIds?: string[]; journeyId?: string };
 /** `tag` is made once from the name and never changes, so old links keep their meaning. */
 export type Campaign = { id: string; scope: Scope; name: string; tag: string; market: string; objective: string; hypothesis: string; audience: string; ownerId: string; from: string | null; to: string | null; ceiling: number | null; fee: number | null; currency: string };
 /** Addresses that belong to one event. A link may only lead to a page of its own event. */
@@ -47,7 +48,7 @@ export type Ruling = { scope: Scope; order: string; promoterId: string; reason: 
 export type Tier = { id: string; scope: Scope; name: string; type: string; allocation: number; from: string | null; to: string | null };
 export type Count = { tierId: string; paid: number; free: number; held: number; voided: number; refunded: number };
 export type Snapshot = { scope: Scope; source: string; counts: Count[] } & Act;
-export type Marketing = { stages: Stage[]; touchpoints: Touchpoint[]; campaigns: Campaign[]; pages: EventPage[]; placements: Placement[]; ads: AdDay[]; imports: Import[]; decisions: Decision[]; touches: Touch[]; models: Model[]; promoters: Promoter[]; rulings: Ruling[]; tiers: Tier[]; snapshots: Snapshot[] };
+export type Marketing = { stages: Stage[]; touchpoints: Touchpoint[]; campaigns: Campaign[]; pages: EventPage[]; placements: Placement[]; ads: AdDay[]; imports: Import[]; decisions: Decision[]; touches: Touch[]; models: Model[]; promoters: Promoter[]; rulings: Ruling[]; tiers: Tier[]; snapshots: Snapshot[]; /** Newer than the first saved marketing, so it may be missing. */ accounts?: Account[] };
 export const EMPTY_MARKETING: Marketing = { stages: [], touchpoints: [], campaigns: [], pages: [], placements: [], ads: [], imports: [], decisions: [], touches: [], models: [], promoters: [], rulings: [], tiers: [], snapshots: [] };
 export type R = Marketing | string;
 
@@ -86,8 +87,10 @@ export function saveTouchpoint(s: Marketing, input: Touchpoint): R {
   if (!input.title.trim()) return "Enter what the visitor does here.";
   const link = input.link.trim() ? safeLink(input.link) : "";
   if (link === null) return FULL_LINK;
+  if (input.friction?.trim() && input.proof === "checked" && !input.evidence?.trim()) return "Write what shows it, or call it our guess.";
   return { ...s, touchpoints: swap(s.touchpoints, { ...input, title: input.title.trim(), link, id: input.id || nextId("t", s.touchpoints) }) };
 }
+export const linkWork = (s: Marketing, id: string, workId: string): Marketing => ({ ...s, touchpoints: s.touchpoints.map((x) => (x.id === id ? { ...x, workIds: [...(x.workIds ?? []), workId] } : x)) });
 export const removeTouchpoint = (s: Marketing, id: string): Marketing => ({ ...s, touchpoints: s.touchpoints.filter((x) => x.id !== id) });
 
 /* ---------- Campaigns and event pages ---------- */

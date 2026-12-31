@@ -23,8 +23,8 @@ const AddButton = ({ type, onClick }: { type: WorkType; onClick: () => void }) =
   <button type="button" className="add-button" onClick={onClick}><Icon name="plus" size={13} /> Add {type}</button>
 );
 
-const RecordLink = ({ item }: { item: WorkItem }) => (
-  <Link href={recordHref(item.id)} scroll={false} className="record-link"><Icon name="page" size={14} /> {item.title}</Link>
+const RecordLink = ({ item, href }: { item: WorkItem; href?: string }) => (
+  <Link href={href ?? recordHref(item.id)} scroll={!!href} className="record-link"><Icon name="page" size={14} /> {item.title}</Link>
 );
 
 /** Cards can be dragged between columns. From the keyboard, change the status in the record. */
@@ -130,7 +130,8 @@ export function TableView({ items, all, type, today }: ViewProps) {
   );
 }
 
-export function TimelineView({ items, today }: ViewProps) {
+/** `href` leads somewhere else than the task window, for a page that has its own record. */
+export function TimelineView({ items, today, href }: Pick<ViewProps, "items" | "today"> & { href?: (id: string) => string }) {
   const [offset, setOffset] = useState(0);
   if (!today) return null;
   const week = weekOf(addDays(today, offset * 7));
@@ -150,7 +151,7 @@ export function TimelineView({ items, today }: ViewProps) {
           <tbody>
             {rows.map((item) => (
               <tr key={item.id}>
-                <th scope="row"><RecordLink item={item} /></th>
+                <th scope="row"><RecordLink item={item} href={href?.(item.id)} /></th>
                 {week.map((d) => <td key={d}>{d === item.due ? <StatusBadge status={item.status} /> : null}</td>)}
               </tr>
             ))}
@@ -161,7 +162,7 @@ export function TimelineView({ items, today }: ViewProps) {
       {undated.length ? (
         <section className="list-group" aria-label="No date">
           <header><b>No date</b> <span>{undated.length}</span></header>
-          <ul>{undated.map((item) => <li key={item.id}><RecordLink item={item} /><span className="quiet">{personName(item.ownerId)}</span></li>)}</ul>
+          <ul>{undated.map((item) => <li key={item.id}><RecordLink item={item} href={href?.(item.id)} /><span className="quiet">{personName(item.ownerId)}</span></li>)}</ul>
         </section>
       ) : null}
     </>

@@ -21,6 +21,7 @@ import { useAccess } from "@/data/settings-store";
 import { useSetup } from "@/data/setup-store";
 import { inEpisode, type WorkItem } from "@/data/work";
 import { useToday } from "@/data/work-store";
+import { useWebsite } from "@/data/website-store";
 import { bookingHref, useArtistData } from "../artists/parts";
 import { purchaseHref } from "../purchases/parts";
 import { useWorkspace } from "../workspace";
@@ -37,7 +38,7 @@ export function useCalendarEntries(items: WorkItem[], shown: Shown): Entry[] {
   const { episodeId, roleId } = useWorkspace();
   const { episodes } = useSetup();
   const { dates } = useShared();
-  const cases = useCases(roleId), artists = useArtistData(), production = useProduction(), hiring = useHiring(), marketing = useMarketing(), purchasing = usePurchasing(), finance = useFinance(), sources = useSources();
+  const cases = useCases(roleId), artists = useArtistData(), production = useProduction(), hiring = useHiring(), marketing = useMarketing(), website = useWebsite(), purchasing = usePurchasing(), finance = useFinance(), sources = useSources();
   const may = useAccess(roleId), mayPeople = usePeopleAccess(roleId);
   const today = useToday();
   const show = (kind: Shown) => shown === "all" || shown === kind;
@@ -60,6 +61,7 @@ export function useCalendarEntries(items: WorkItem[], shown: Shown): Entry[] {
     ...(show("shift") ? hiring.shifts : []).filter((x) => inEpisode(x, episodeId) && mayPeople("Crew & freelancers", x.scope, "read")).map((x): Entry => { const who = workerOn(x, cases); return { id: x.id, ...timed(x), title: `${x.role}: ${who?.party ?? "nobody yet"}`, kind: "shift", scope: x.scope, href: "/crew?view=roster", note: x.worksite, badge: "Shift" }; }),
     ...(show("post") ? marketing.placements : []).filter((x) => (x.kind === "post" || x.kind === "ad") && x.when && inEpisode(x, episodeId) && may(x.kind === "ad" ? "Ads & decisions" : "Posts & calendar", x.scope, "read"))
       .map((x): Entry => ({ id: x.id, ...timed({ start: x.when!, end: x.when!, zone: x.zone }), title: x.title, kind: "post", scope: x.scope, href: x.kind === "ad" ? `/ads?ad=${x.id}` : `/posts?post=${x.id}`, note: x.channel, badge: STATE[x.state][0] })),
+    ...(show("post") ? website.posts : []).filter((x) => x.plannedAt && !x.releases.length && inEpisode(x, episodeId) && may("Website CMS", x.scope, "read")).map((x): Entry => ({ id: `article ${x.id}`, date: x.plannedAt!, title: x.draft.title, kind: "post", scope: x.scope, href: `/website-cms?view=posts&open=${x.id}`, note: "Article on the website", badge: "Planned" })),
     // What arrived is no longer expected.
     ...(show("delivery") ? purchasing.orders : []).filter((o) => current(o).delivery && !["received", "complete", "cancelled"].includes(orderStatus(o)) && inEpisode(o, episodeId) && may("Purchases", o.scope, "read"))
       .map((o): Entry => ({ id: o.id, date: current(o).delivery!, title: `Delivery ${o.code}: ${vendorById(purchasing, o.vendorId).name}`, kind: "delivery", scope: o.scope, href: purchaseHref(o.purchaseId, "orders"), note: current(o).site, badge: ORDER_STATUS[orderStatus(o)] })),

@@ -18,7 +18,12 @@ import { assetHref, CHANNEL_OPTIONS, Checks, PickFile, Thumb } from "../media/pa
 import { FileLink } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { Embed } from "../shared/embed";
+import { TimelineView } from "../work/views";
 import { DateField, InlineText, OPTIONS, Person, SelectField, StatusBadge, NumberField, TextField } from "../work/fields";
+import { artistProblem } from "@/data/artist-use";
+import { useArtists } from "@/data/artists-store";
+import { ArtistUseList } from "../artists/artist-use";
+import { BriefChoices, BriefExtras } from "./brief-extras";
 import { CreativePage, useCreativeData, type CreativeData } from "./parts";
 
 const pieceHref = (p: Piece) => `/creative-production?piece=${p.id}&episode=${p.scope}`;
@@ -31,6 +36,8 @@ export function CreativeProductionScreen() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [only, setOnly] = useState("");
   const [ownerId, setOwnerId] = useState("");
+  const [layout, setLayout] = useState<"list" | "timeline">("list");
+  const artists = useArtists();
   const piece = s.pieces.find((p) => p.id === asked && p.scope === scope);
   const task = piece && work.find((w) => w.id === piece.id);
   if (asked) return (
@@ -39,7 +46,9 @@ export function CreativeProductionScreen() {
     </CreativePage>
   );
   const outputs = s.outputs.filter((o) => o.scope === scope);
-  const rows = s.pieces.filter((p) => p.scope === scope).flatMap((p) => { const w = work.find((x) => x.id === p.id); return w ? [{ p, w }] : []; }).filter(({ w }) => (!only || w.status === only) && (!ownerId || w.ownerId === ownerId));
+  const all = s.pieces.filter((p) => p.scope === scope).flatMap((p) => { const w = work.find((x) => x.id === p.id); return w ? [{ p, w }] : []; });
+  const waiting = all.filter(({ w }) => w.status === "review").length;
+  const rows = all.filter(({ w }) => (!only || w.status === only) && (!ownerId || w.ownerId === ownerId));
   return (
     <CreativePage d={d} title="Creative production" note="What this episode needs, and the work for it. Titles, owners and dates are the same as in Projects & Tasks."
       action={d.canEdit ? <button type="button" className="button button-primary" onClick={() => setEditing({ id: "", scope, title: "", templateId: "", quantity: 1, channel: "", size: "", format: "", follows: ["name", "look"] })}>Add what we need</button> : undefined}>
@@ -51,8 +60,8 @@ export function CreativeProductionScreen() {
       </section>
       <section className="panel" aria-label="Creative work">
         <header><h2>Work</h2><Link href="/projects-tasks">Open the board</Link></header>
-        <div className="view-options"><SelectField label="Status" value={only} empty="All" options={STATUSES} onChange={setOnly} /><SelectField label="Owner" value={ownerId} empty="All" options={OPTIONS.people} onChange={setOwnerId} /></div>
-        {rows.length ? <ul className="rows">{rows.map(({ p, w }) => { const a = p.result ? assetById(m, p.result.assetId) : undefined; const bad = p.result || outdated(s, p).length ? notReady(s, m, p, today) : ""; return (
+        <div className="view-options"><SelectField label="Status" value={only} empty="All" options={STATUSES} onChange={setOnly} /><SelectField label="Owner" value={ownerId} empty="All" options={OPTIONS.people} onChange={setOwnerId} /><button type="button" className="toggle" aria-pressed={only === "review"} onClick={() => setOnly(only === "review" ? "" : "review")}>Waiting for review ({waiting})</button><div className="view-tabs push" role="group" aria-label="Layout"><button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</button><button type="button" aria-pressed={layout === "timeline"} onClick={() => setLayout("timeline")}>Timeline</button></div></div>
+        {rows.length && layout === "timeline" ? <TimelineView items={rows.map((x) => x.w)} today={today} href={(id) => pieceHref(rows.find((x) => x.p.id === id)!.p)} /> : rows.length ? <ul className="rows">{rows.map(({ p, w }) => { const a = p.result ? assetById(m, p.result.assetId) : undefined; const made = a?.versions.find((v) => v.n === p.result!.pin); const bad = (p.result || outdated(s, p).length ? notReady(s, m, p, today) : "") || (a && made ? artistProblem(artists, a, made, outputOf(s, p).channel, today) : ""); return (
           <li key={p.id} className="idea">{a ? <Thumb v={a.versions.find((v) => v.n === p.result!.pin)} kind={a.kind} /> : null}<div><Link href={pieceHref(p)}><b>{w.title}</b></Link><small><Person id={w.ownerId} /> · <DueText due={w.due} />{p.result ? ` · version ${p.result.pin}` : ""}</small>{bad ? <small className="loss">{bad}</small> : p.result ? <small>Ready to use</small> : null}</div><StatusBadge status={w.status} /></li>); })}</ul> : <p className="empty">{s.pieces.some((p) => p.scope === scope) ? "Nothing matches." : "Make tasks from what you need, and they show here."}</p>}
       </section>
       {editing ? (
@@ -84,7 +93,9 @@ function PieceRecord({ d, p, w }: { d: CreativeData; p: Piece; w: WorkItem }) {
   const o = outputOf(s, p);
   const old = outdated(s, p);
   const a = p.result ? assetById(m, p.result.assetId) : undefined;
-  const bad = notReady(s, m, p, today);
+  const made = a?.versions.find((v) => v.n === p.result!.pin);
+  const artists = useArtists();
+  const bad = notReady(s, m, p, today) || (a && made ? artistProblem(artists, a, made, o.channel, today) : "");
   return (
     <>
       {old.length ? <section className="returned" role="group" aria-label="A choice changed"><p>{old.map(stepTitle).join(", ")} changed since this was made. Look at the work again.</p>{canEdit ? <button type="button" className="button button-small" onClick={() => changeCreative((x) => stillFine(x, p.id))}>I checked it, it still fits</button> : null}</section> : null}
@@ -104,17 +115,19 @@ function PieceRecord({ d, p, w }: { d: CreativeData; p: Piece; w: WorkItem }) {
           <h3>For whom</h3><p>{p.audience || "Not written yet."}</p>
           <h3>Words on it</h3><p>{p.copy || "Not written yet."}</p>
           {p.design ? <><h3>Working design</h3><Embed url={p.design} name={embedOf(p.design)?.name || w.title} size="small" /></> : null}
+          <BriefExtras d={d} p={p} />
           <p className="inline-actions wrap"><FileLink link={figma[o.templateId] ?? ""}>Open the company template</FileLink></p>
         </section>
         <section className="panel" aria-label="Result">
           <h2>Result</h2>
           {a ? <><Thumb v={a.versions.find((v) => v.n === p.result!.pin)} kind={a.kind} /><p><Link href={assetHref(a.id)}><b>{a.name}</b></Link>, version {p.result!.pin}</p></> : null}
           <p className={bad ? "loss" : undefined}>{bad || "Ready to use."}</p>
+          {a && made ? <ArtistUseList asset={a} version={made} today={today} /> : null}
           {canEdit ? <div className="inline-actions wrap">{a && latest(a).n > p.result!.pin! ? <button type="button" className="button button-small button-primary" onClick={() => changeCreative((x) => handIn(x, m, p.id, a.id))}>Take version {latest(a).n}</button> : null}<button type="button" className="button button-small" onClick={() => setPicking(true)}>{a ? "Choose another file" : "Hand in a file"}</button></div> : null}
           {a ? <p className="quiet">Notes and the review are on the file, next to the exact version.</p> : null}
         </section>
       </div>
-      {editing ? <FormModal title="Brief" initial={p} onClose={() => setEditing(false)} onSave={({ id, objective, audience, copy, design }) => changeCreative((x) => savePiece(x, { id, objective, audience, copy, design }))}>{(r, set) => <><Area label="Goal" value={r.objective} onChange={(objective) => set({ objective })} /><Area label="For whom" value={r.audience} onChange={(audience) => set({ audience })} /><Area label="Words on it" rows={4} value={r.copy} onChange={(copy) => set({ copy })} /><TextField label="Link to the working design" placeholder="https://" value={r.design} onChange={(design) => set({ design })} /><p>Work in a copy of the company template. The template itself never changes from here.</p></>}</FormModal> : null}
+      {editing ? <FormModal title="Brief" initial={p} onClose={() => setEditing(false)} onSave={({ id, objective, audience, copy, design, refs, lessons }) => changeCreative((x) => savePiece(x, { id, objective, audience, copy, design, refs, lessons }))}>{(r, set) => <><Area label="Goal" value={r.objective} onChange={(objective) => set({ objective })} /><Area label="For whom" value={r.audience} onChange={(audience) => set({ audience })} /><Area label="Words on it" rows={4} value={r.copy} onChange={(copy) => set({ copy })} /><TextField label="Link to the working design" placeholder="https://" value={r.design} onChange={(design) => set({ design })} /><BriefChoices d={d} scope={p.scope} refs={r.refs ?? []} lessons={r.lessons ?? []} onChange={set} /><p>Work in a copy of the company template. The template itself never changes from here.</p></>}</FormModal> : null}
       {picking ? <PickFile title="Hand in a file" scope={p.scope} whole pin={false} channel={o.channel} saveLabel="Hand in" onPick={(r) => changeCreative((x) => handIn(x, m, p.id, r.assetId))} onClose={() => setPicking(false)} /> : null}
     </>
   );

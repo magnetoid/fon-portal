@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { sortAssets, SORTS } from "@/data/media-many";
 import { addAsset, emptyFile, findAssets, folderPath, isFavourite, latest, NO_FILTER, removeSearch, saveFolder, saveSearch, STATE, toggleFavourite, type AssetInput, type FileInput, type Filter, type Kind, type Media } from "@/data/media";
 import { changeMedia } from "@/data/media-store";
 import { useScopes } from "@/data/setup-store";
@@ -11,7 +12,8 @@ import { FormModal } from "../settings/form-modal";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { Area } from "../artists/parts";
 import { AssetRecord } from "./asset";
-import { AssetBadge, assetHref, kindOptions, MediaPage, Thumb, UseFields, useMediaData } from "./parts";
+import { FileTable, FolderTree, ManyFiles } from "./many";
+import { AssetBadge, assetHref, CHANNEL_OPTIONS, kindOptions, MediaPage, Thumb, UseFields, useMediaData } from "./parts";
 
 const STATES = [...Object.entries(STATE).map(([id, [label]]) => ({ id, label })), { id: "ending", label: "Permission ends within 30 days" }];
 export const folderOptions = (m: Media) => m.folders.map((f) => ({ id: f.id, label: folderPath(m, f.id) })).sort((a, b) => a.label.localeCompare(b.label));
@@ -25,10 +27,18 @@ export function LibraryScreen() {
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [favourites, setFavourites] = useState(false);
   const [doing, setDoing] = useState<"" | "file" | "folder" | "search">("");
+  const [layout, setLayout] = useState<"pictures" | "list">("pictures");
+  const [ticked, setTicked] = useState<string[]>([]);
   const close = () => setDoing("");
   const places = scopes.filter((x) => d.may(x.id, "edit"));
   const shown = m.assets.find((a) => a.id === asked && d.may(a.scope, "read"));
-  const found = findAssets(m, d.assets.filter((a) => !favourites || isFavourite(m, CURRENT_PERSON_ID, a.id)), filter, today);
+  const pool = d.assets.filter((a) => !favourites || isFavourite(m, CURRENT_PERSON_ID, a.id));
+  const found = sortAssets(findAssets(m, pool, filter, today), filter.sort ?? "");
+  // Only what is on the screen can be chosen, so nothing hidden changes with the rest.
+  const chosen = found.filter((a) => ticked.includes(a.id)).map((a) => a.id);
+  const tick = (id: string) => setTicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  const credits = [...new Set(d.assets.map((a) => a.credit).filter(Boolean))].sort();
+  const star = (a: (typeof found)[number]) => { const on = isFavourite(m, CURRENT_PERSON_ID, a.id); return <button type="button" className="text-button" aria-pressed={on} aria-label={`${on ? "Remove" : "Add"} ${a.name} ${on ? "from" : "to"} favourites`} onClick={() => changeMedia((s) => toggleFavourite(s, CURRENT_PERSON_ID, a.id))}>{on ? "★" : "☆"}</button>; };
   const searches = m.searches.filter((x) => x.personId === CURRENT_PERSON_ID);
   const change = (c: Partial<Filter>) => setFilter({ ...filter, ...c });
   if (asked) return (
@@ -43,22 +53,35 @@ export function LibraryScreen() {
       <div className="view-options">
         <TextField label="Search files" type="search" value={filter.query} onChange={(query) => change({ query })} />
         <SelectField label="Kind" value={filter.kind} empty="All" options={kindOptions} onChange={(kind) => change({ kind })} />
-        <SelectField label="Folder" value={filter.folderId} empty="All" options={folderOptions(m)} onChange={(folderId) => change({ folderId })} />
         <SelectField label="State" value={filter.state} empty="All" options={STATES} onChange={(state) => change({ state })} />
+        <SelectField label="Sort by" value={filter.sort ?? ""} options={SORTS} onChange={(sort) => change({ sort })} />
         <button type="button" className="text-button" onClick={() => setDoing("search")}>Save this search</button>
+        <div className="view-tabs push" role="group" aria-label="Layout"><button type="button" aria-pressed={layout === "pictures"} onClick={() => setLayout("pictures")}>Pictures</button><button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</button></div>
       </div>
+      <details className="finance-more more-filters"><summary>More filters{[filter.scope, filter.ownerId, filter.channel, filter.credit].filter(Boolean).length ? `, ${[filter.scope, filter.ownerId, filter.channel, filter.credit].filter(Boolean).length} in use` : ""}</summary>
+        <div className="view-options">
+          <SelectField label="Belongs to" value={filter.scope} empty="All" options={scopes.filter((x) => d.assets.some((a) => a.scope === x.id))} onChange={(scope) => change({ scope })} />
+          <SelectField label="Owner" value={filter.ownerId ?? ""} empty="All" options={OPTIONS.people} onChange={(ownerId) => change({ ownerId })} />
+          <SelectField label="May be used today for" value={filter.channel ?? ""} empty="Any use" options={CHANNEL_OPTIONS} onChange={(channel) => change({ channel })} />
+          <SelectField label="Made by" value={filter.credit ?? ""} empty="Anybody" options={credits.map((c) => ({ id: c, label: c }))} onChange={(credit) => change({ credit })} />
+          <button type="button" className="text-button" onClick={() => setFilter(NO_FILTER)}>Clear all filters</button>
+        </div>
+      </details>
       {searches.length ? <p className="inline-actions wrap">{searches.map((x) => <span key={x.id}><button type="button" className="button button-small" onClick={() => setFilter(x.filter)}>{x.name}</button> <button type="button" className="text-button" aria-label={`Remove the search ${x.name}`} onClick={() => changeMedia((s) => removeSearch(s, x.id))}>Remove</button></span>)}</p> : null}
-      {found.length ? <ul className="gallery" aria-label="Files">{found.map((a) => {
-        const favourite = isFavourite(m, CURRENT_PERSON_ID, a.id);
-        return (
+      <div className="library">
+      <FolderTree m={m} assets={pool} value={filter.folderId} onChange={(folderId) => change({ folderId })} />
+      <div>
+      <ManyFiles d={d} found={found} chosen={chosen} setChosen={setTicked} />
+      {found.length && layout === "list" ? <FileTable m={m} found={found} chosen={chosen} tick={tick} today={today} star={star} /> : found.length ? <ul className="gallery" aria-label="Files">{found.map((a) => (
           <li key={a.id} className="tile-file">
             <Thumb v={latest(a)} kind={a.kind} />
-            <Link href={assetHref(a.id)}><b>{a.name}</b></Link>
+            <span className="tile-name"><input type="checkbox" aria-label={`Choose ${a.name}`} checked={chosen.includes(a.id)} onChange={() => tick(a.id)} /> <Link href={assetHref(a.id)}><b>{a.name}</b></Link></span>
             <small>Version {latest(a).n} · {scopeLabel(scopes, a.scope)}</small>
-            <span className="inline-actions"><AssetBadge a={a} today={today} /><button type="button" className="text-button" aria-pressed={favourite} aria-label={`${favourite ? "Remove" : "Add"} ${a.name} ${favourite ? "from" : "to"} favourites`} onClick={() => changeMedia((s) => toggleFavourite(s, CURRENT_PERSON_ID, a.id))}>{favourite ? "★" : "☆"}</button></span>
+            <span className="inline-actions"><AssetBadge a={a} today={today} />{star(a)}</span>
           </li>
-        );
-      })}</ul> : <p className="empty">No files match.</p>}
+      ))}</ul> : <p className="empty">No files match.</p>}
+      </div>
+      </div>
       {doing === "file" ? <NewFile m={m} places={places} episodeId={d.episodeId} onClose={close} onDone={(id) => router.push(assetHref(id))} /> : null}
       {doing === "folder" ? <FormModal title="Add a folder" initial={{ id: "", name: "", parentId: "" }} onClose={close} onSave={(r) => changeMedia((s) => saveFolder(s, r))}>{(r, set) => <div className="record-fields two"><TextField label="Name" value={r.name} onChange={(name) => set({ name })} /><SelectField label="Inside" value={r.parentId} empty="Top level" options={folderOptions(m)} onChange={(parentId) => set({ parentId })} /></div>}</FormModal> : null}
       {doing === "search" ? <FormModal title="Save this search" initial={{ name: "" }} onClose={close} onSave={(r) => changeMedia((s) => saveSearch(s, CURRENT_PERSON_ID, r.name, filter))}>{(r, set) => <TextField label="Name" value={r.name} onChange={(name) => set({ name })} />}</FormModal> : null}
