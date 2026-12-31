@@ -311,13 +311,14 @@ function candidateSide(d: Sources, a: Access, r: Found, today: string, now: stri
 function supplierSide(d: Sources, a: Access) {
   const s = d.purchasing;
   const list = s.purchases.filter((p) => p.scope === a.scope && inviteOf(p, a.ref)).map((p) => ({ id: p.id, seen: vendorView(s, p, a.ref) }));
-  const todo = list.flatMap(({ id, seen }): Todo[] => [
+  const papers = currentDocuments(vendorById(s, a.ref)).map((x) => ({ id: x.id, title: x.title, link: x.link, until: x.until, state: x.review ? (x.review.ok ? "checked" as const : "returned" as const) : "new" as const, note: x.review && !x.review.ok ? x.review.note : "" }));
+  const todo = [...papers.filter((x) => x.state === "returned").map((x): Todo => ({ id: `${x.id} paper`, text: `Send a new version: ${x.title}`, due: null, place: "papers" })), ...list.flatMap(({ id, seen }): Todo[] => [
     ...(seen.mayQuote && !seen.quote ? [{ id: `${id} quote`, text: `Send a quote: ${seen.title}`, due: seen.deadline, place: id }] : []),
     ...(seen.mayQuote && seen.quote && seen.quote.spec < seen.spec ? [{ id: `${id} new`, text: `The request changed, send a new quote: ${seen.title}`, due: seen.deadline, place: id }] : []),
+    ...(seen.wanted ? [{ id: `${id} change`, text: `Send a changed quote: ${seen.title}`, due: seen.wanted.until, place: id }] : []),
     ...seen.orders.filter((o) => !o.answer && !o.cancelled).map((o) => ({ id: `${o.id} answer`, text: `Confirm order ${o.code}, version ${o.n}`, due: null, place: id })),
     ...seen.orders.flatMap((o) => o.problems.filter((x) => !x.resolution && !x.proposal).map((x) => ({ id: `${o.id} ${x.id}`, text: `Propose a solution: ${x.quantity} × ${x.item}`, due: x.due, place: id }))),
-  ]);
-  const papers = currentDocuments(vendorById(s, a.ref)).map((x) => ({ id: x.id, title: x.title, link: x.link, until: x.until }));
+  ])];
   const payments = s.orders.filter((o) => o.vendorId === a.ref && o.scope === a.scope && current(o)).flatMap((o) => paid(d.finance, `order:${o.id}`).map((p) => ({ ...p, order: o.code })));
   return { todo, supplier: { vendorId: a.ref, list, papers, payments } };
 }

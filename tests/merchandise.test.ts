@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Act } from "@/data/cases";
 import { addPayout, EMPTY_FINANCE, importSales, providers, reportOf as financeReport } from "@/data/finance";
 import { SAMPLE_SOURCES } from "@/data/finance-sample";
-import { addHold, approveFix, balance, bookDelivery, cancelTransfer, changeCondition, closeMerchandise, compare, deliveries, emptyProduct, EMPTY_MERCHANDISE, financeSales, importTill, merchSteps, openOf, openPoints, openToReturn, planTransfer, proposeFix, receiveGoods, receiveTransfer, reopenMerchandise, reportOf, returnByHand, reverseMovement, saveCount, saveMatch, savePlace, saveProduct, sellByHand, sendTransfer, setPrice, settleMissing, startCount, stockAt, stockEverywhere, TILL_COLUMNS, waiting, type Merchandise } from "@/data/merchandise";
+import { closeShift, explainShift, restock, reviewShift, setLevels, shiftResult, uncounted, addHold, approveFix, balance, bookDelivery, cancelTransfer, changeCondition, closeMerchandise, compare, deliveries, emptyProduct, EMPTY_MERCHANDISE, financeSales, importTill, merchSteps, openOf, openPoints, openToReturn, planTransfer, proposeFix, receiveGoods, receiveTransfer, reopenMerchandise, reportOf, returnByHand, reverseMovement, saveCount, saveMatch, savePlace, saveProduct, sellByHand, sendTransfer, setPrice, settleMissing, startCount, stockAt, stockEverywhere, TILL_COLUMNS, waiting, type Merchandise } from "@/data/merchandise";
 import { SAMPLE_MERCHANDISE as S } from "@/data/merchandise-sample";
 import type { Purchasing } from "@/data/purchases";
 import { SAMPLE_PURCHASING } from "@/data/purchases";
@@ -154,5 +154,52 @@ describe("counts and closing", () => {
   });
   it("shows the sample as the guide describes it", () => {
     expect([balance(S, "l2", "v2"), balance(S, "l3", "v2"), openOf(S, S.transfers[1]), waiting(S, E).length]).toEqual([5, 11, 1, 1]);
+  });
+});
+
+describe("filling the stands", () => {
+  const low = ok(setLevels(base, "l3", { v1: 8, v2: 0 }));
+  it("lists what is missing, and counts what is planned or on the way", () => {
+    expect(setLevels(base, "l1", { v1: 5 })).toMatch(/Choose the stand/);
+    expect(restock(low, E, T)).toMatchObject([{ placeId: "l3", variantId: "v1", level: 8, need: 8, from: [{ placeId: "l2", free: 20 }] }]);
+    expect(merchSteps(low, "commercial-lead").map((x) => x.title)).toContain("Stand B, 1 item is low");
+    const planned = ok(planTransfer(low, { from: "l2", to: "l3", ownerId: "production-lead", note: "", lines: [{ variantId: "v1", quantity: 5 }] }, E, T, act));
+    expect(restock(planned, E, T)[0]).toMatchObject({ need: 3, coming: 5 });
+    const sent = ok(sendTransfer(planned, "t1", act));
+    expect(restock(sent, E, T)[0]).toMatchObject({ need: 3, coming: 5 });
+    expect(restock(ok(setLevels(low, "l3", { v1: null })), E, T)).toEqual([]);
+  });
+});
+
+describe("cash and card at the end of a shift", () => {
+  const cash = (s: Merchandise, quantity: number, time: string, method = "Cash") => ok(sellByHand(s, E, { variantId: "v1", placeId: "l2", quantity, discount: null, method }, at(time)));
+  const count = (s: Merchandise, amounts: object, time: string) => ok(closeShift(s, E, { placeId: "l2", currency: "EUR", float: 100, cash: 150, card: 25, note: "", ...amounts }, at(time)));
+  const sold = cash(cash(base, 2, "13:00"), 1, "13:10", "Card");
+  it("compares with the till since the count before", () => {
+    expect(uncounted(sold, E)).toEqual([{ placeId: "l2", currency: "EUR", lines: 2 }]);
+    expect(closeShift(sold, E, { placeId: "l2", currency: "EUR", float: 100, cash: null, card: 0, note: "" }, act)).toMatch(/all three/);
+    let s = count(sold, {}, "14:00");
+    expect(shiftResult(s, s.shifts![0])).toMatchObject({ expected: { cash: 150, card: 25 }, cash: 0, card: 0, state: "matches" });
+    s = count(cash(s, 1, "15:00"), { cash: 120, card: 0 }, "16:00");
+    expect(shiftResult(s, s.shifts![1])).toMatchObject({ expected: { cash: 125, card: 0 }, cash: -5, state: "explain" });
+    expect(uncounted(s, E)).toEqual([]);
+  });
+  it("leaves online payments out", () => {
+    const s = count(cash(sold, 1, "13:20", "Online"), {}, "14:00");
+    expect(shiftResult(s, s.shifts![0]).state).toBe("matches");
+  });
+  it("needs a reason and a reviewer, and opens again when a late line changes it", () => {
+    let s = count(sold, { cash: 140 }, "14:00");
+    expect(openPoints(s, EMPTY_FINANCE, E, T).find((p) => p.key.startsWith("shift"))!.text).toBe("Stand A: cash or card does not match on 24 Dec");
+    expect(reviewShift(s, "z1", { cash: -10, card: 0 }, act)).toMatch(/explain the difference first/);
+    s = ok(explainShift(s, "z1", "Wrong change given", "commercial-lead", act));
+    expect(merchSteps(s, "commercial-lead").map((x) => x.text)).toContain("Review a cash difference");
+    expect(reviewShift(s, "z1", { cash: -5, card: 0 }, act)).toMatch(/changed in the meantime/);
+    s = ok(reviewShift(s, "z1", { cash: -10, card: 0 }, act));
+    expect(shiftResult(s, s.shifts![0]).state).toBe("reviewed");
+    expect(openPoints(s, EMPTY_FINANCE, E, T).some((p) => p.key.startsWith("shift"))).toBe(false);
+    const late = cash(s, 1, "13:30");
+    expect(shiftResult(late, late.shifts![0])).toMatchObject({ cash: -35, state: "review" });
+    expect(late.shifts![0].review).toMatchObject({ cash: -10 });
   });
 });

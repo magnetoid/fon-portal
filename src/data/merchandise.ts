@@ -39,7 +39,15 @@ export type Fix = { variantId: string; quantity: number; reason: string; ownerId
 /** `at` is the frozen moment. Everything later is not part of the count. */
 export type Count = { id: string; scope: Scope; placeId: string; at: string; by: string; sheet: string; lines: { variantId: string; counted: number }[] | null; fixes: Fix[] };
 export type Closing = { scope: Scope; n: number; report: Report; accepted: { text: string; reason: string }[]; by: string; at: string; reopened: null | (Act & { reason: string }) };
-export type Merchandise = { products: Product[]; prices: Price[]; places: Place[]; movements: Movement[]; transfers: Transfer[]; holds: Hold[]; till: TillLine[]; matches: Match[]; counts: Count[]; closings: Closing[] };
+/** How many of an item a stand should have at hand. */
+export type Level = { placeId: string; variantId: string; quantity: number };
+/** Cash and card slips counted when a shift ends. `at` is the frozen moment. The expected amounts are worked out from the till each time. */
+export type Shift = {
+  id: string; scope: Scope; placeId: string; currency: string; float: number; cash: number; card: number; note: string;
+  answer: null | (Act & { reason: string; ownerId: string }); review: null | (Act & { cash: number; card: number });
+} & Act;
+export type Merchandise = { products: Product[]; prices: Price[]; places: Place[]; movements: Movement[]; transfers: Transfer[]; holds: Hold[]; till: TillLine[]; matches: Match[]; counts: Count[]; closings: Closing[]; levels?: Level[]; shifts?: Shift[] };
+// `levels` and `shifts` are missing in what a browser saved earlier.
 export const EMPTY_MERCHANDISE: Merchandise = { products: [], prices: [], places: [], movements: [], transfers: [], holds: [], till: [], matches: [], counts: [], closings: [] };
 export type R = Merchandise | string;
 
@@ -263,6 +271,33 @@ export function settleMissing(s: Merchandise, id: string, variantId: string, kin
   return post(s, [{ kind, scope: t.scope, variantId, quantity, from: good(TRANSIT + t.id), to: kind === "lost" ? null : good(t.from), ref: t.code, reason: reason.trim() }], act);
 }
 
+/* ---------- Filling the stands ---------- */
+
+const standsOf = (s: Merchandise, scope: Scope) => s.places.filter((p) => p.kind === "stand" && p.scope === scope);
+export const levelOf = (s: Merchandise, placeId: string, variantId: string) => s.levels?.find((l) => l.placeId === placeId && l.variantId === variantId)?.quantity ?? 0;
+/** An empty or zero level means that nobody has to bring this item. */
+export function setLevels(s: Merchandise, placeId: string, amounts: Record<string, number | null>): R {
+  const place = s.places.find((p) => p.id === placeId);
+  if (!place || place.kind !== "stand") return "Choose the stand.";
+  if (isClosed(s, place.scope)) return CLOSED;
+  if (Object.values(amounts).some((n) => n !== null && !whole(n))) return "Enter whole numbers, not below zero.";
+  const next = Object.entries(amounts).filter(([, n]) => n).map(([variantId, n]) => ({ placeId, variantId, quantity: n! }));
+  return { ...s, levels: [...(s.levels ?? []).filter((l) => l.placeId !== placeId || !(l.variantId in amounts)), ...next] };
+}
+/** What is below its level, after everything that is planned or on the way. */
+export function restock(s: Merchandise, scope: Scope, today: string) {
+  const places = placesOf(s, scope);
+  return standsOf(s, scope).flatMap((p) => (s.levels ?? []).filter((l) => l.placeId === p.id).flatMap((l) => {
+    const { free, coming } = stockAt(s, p.id, l.variantId, today);
+    const planned = total(s.transfers.filter((t) => t.state === "planned" && t.to === p.id).flatMap((t) => t.lines.filter((x) => x.variantId === l.variantId)));
+    const need = l.quantity - Math.max(0, free) - coming - planned;
+    if (need <= 0) return [];
+    // Goods at another stand are the last choice.
+    const from = places.filter((x) => x.id !== p.id).map((x) => ({ placeId: x.id, stand: x.kind === "stand", free: stockAt(s, x.id, l.variantId, today).free })).filter((x) => x.free > 0).toSorted((a, b) => Number(a.stand) - Number(b.stand) || b.free - a.free);
+    return [{ placeId: p.id, ownerId: p.ownerId, variantId: l.variantId, level: l.quantity, free, coming: coming + planned, need, from }];
+  }));
+}
+
 /* ---------- The till ---------- */
 
 export const lineKey = (x: Pick<TillLine, "order" | "line">) => `${x.order}/${x.line}`;
@@ -444,6 +479,46 @@ export function approveFix(s: Merchandise, countId: string, variantId: string, a
 }
 const lastCount = (s: Merchandise, scope: Scope, placeId: string) => s.counts.findLast((c) => c.scope === scope && c.placeId === placeId && c.lines);
 
+/* ---------- Cash and card at the end of a shift ---------- */
+
+export const shiftReasons = ["Wrong change given", "Sale not in the till", "Cash taken out for a purchase", "Card slip missing", "Counted or typed wrong", "Not known"].map((r) => ({ id: r, label: r }));
+const isCash = (x: TillLine) => same(x.method, "cash");
+/** Paid at this stand. Online payments never pass through it. */
+const taken = (s: Merchandise, scope: Scope, placeId: string, currency: string, after: string, until = "") => s.till.filter((x) => x.scope === scope && x.placeId === placeId && x.currency === currency && !same(x.method, "online") && x.when > after && (!until || x.when <= until));
+const value = (list: TillLine[]) => sum(list.map((x) => (x.kind === "sale" ? 1 : -1) * cents(x.quantity * x.price - x.discount)));
+const earlier = (s: Merchandise, x: { scope: Scope; placeId: string; currency: string; at: string }) => (s.shifts ?? []).findLast((y) => y.scope === x.scope && y.placeId === x.placeId && y.currency === x.currency && y.at < x.at)?.at ?? "";
+/** A late line from an offline till belongs to the shift in which it was sold, so the difference can still change. */
+export function shiftResult(s: Merchandise, x: Shift) {
+  const lines = taken(s, x.scope, x.placeId, x.currency, earlier(s, x), x.at);
+  const expected = { cash: cents(x.float + value(lines.filter(isCash))), card: value(lines.filter((y) => !isCash(y))) };
+  const cash = cents(x.cash - expected.cash), card = cents(x.card - expected.card);
+  const done = !!x.review && x.review.cash === cash && x.review.card === card;
+  return { expected, cash, card, state: done ? "reviewed" as const : !cash && !card ? "matches" as const : x.answer ? "review" as const : "explain" as const };
+}
+/** Sales at a stand that no count covers yet. */
+export const uncounted = (s: Merchandise, scope: Scope) => standsOf(s, scope).flatMap((p) => [...new Set(s.till.filter((x) => x.scope === scope && x.placeId === p.id).map((x) => x.currency))].map((currency) => ({ placeId: p.id, currency, lines: taken(s, scope, p.id, currency, earlier(s, { scope, placeId: p.id, currency, at: "9" })).length }))).filter((x) => x.lines);
+export function closeShift(s: Merchandise, scope: Scope, input: { placeId: string; currency: string; float: number | null; cash: number | null; card: number | null; note: string }, act: Act): R {
+  if (isClosed(s, scope)) return CLOSED;
+  if (!standsOf(s, scope).some((p) => p.id === input.placeId)) return "Choose the stand.";
+  if (!known(input.currency)) return "Choose the currency.";
+  const { float, cash, card } = input;
+  if (float === null || cash === null || card === null) return "Enter all three amounts. Enter 0 when there was none.";
+  if (![float, cash, card].every((n) => n >= 0)) return "Amounts cannot be below zero.";
+  return { ...s, shifts: [...(s.shifts ?? []), { id: `z${nextNumber(s.shifts ?? [])}`, scope, placeId: input.placeId, currency: input.currency, float: cents(float), cash: cents(cash), card: cents(card), note: input.note.trim(), answer: null, review: null, ...act }] };
+}
+function onShift(s: Merchandise, id: string, change: (x: Shift, r: ReturnType<typeof shiftResult>) => Shift | string): R {
+  const x = s.shifts!.find((y) => y.id === id)!;
+  if (isClosed(s, x.scope)) return CLOSED;
+  const next = change(x, shiftResult(s, x));
+  return typeof next === "string" ? next : { ...s, shifts: swap(s.shifts!, next) };
+}
+export const explainShift = (s: Merchandise, id: string, reason: string, ownerId: string, act: Act) => onShift(s, id, (x, r) =>
+  r.state === "matches" || r.state === "reviewed" ? "There is nothing to explain." : !reason ? "Choose the reason." : !ownerId ? "Choose who finds out what happened." : { ...x, answer: { reason, ownerId, ...act } });
+/** `seen` are the differences the reviewer looked at. They stay on record. */
+export const reviewShift = (s: Merchandise, id: string, seen: { cash: number; card: number }, act: Act) => onShift(s, id, (x, r) =>
+  r.state === "explain" ? "Somebody has to explain the difference first." : r.state !== "review" ? "There is nothing to accept." : seen.cash !== r.cash || seen.card !== r.card ? "The difference changed in the meantime. Look at it again." : { ...x, review: { cash: r.cash, card: r.card, ...act } });
+const openShifts = (s: Merchandise, scope: Scope) => (s.shifts ?? []).filter((x) => x.scope === scope).map((x) => ({ x, r: shiftResult(s, x) })).filter(({ r }) => r.state === "explain" || r.state === "review");
+
 /* ---------- Closing an episode ---------- */
 
 export type Report = {
@@ -488,6 +563,8 @@ export function openPoints(s: Merchandise, f: Finance, scope: Scope, today: stri
         ...(bad ? [{ key: `damaged ${p.id} ${bad}`, text: `${p.name}: ${bad} damaged to decide on`, href: at("merchandise") }] : []),
       ];
     }),
+    // Amounts stay out of the text, because not everybody may read them.
+    ...openShifts(s, scope).map(({ x, r }) => ({ key: `shift ${x.id} ${r.cash} ${r.card}`, text: `${placeName(s, x.placeId)}: cash or card does not match on ${formatDate(x.at.slice(0, 10))}`, href: at("stock-counts") })),
     ...reportOf(s, f, scope).money.filter((m) => m.open).map((m) => ({ key: `money ${m.provider} ${m.currency} ${m.open}`, text: `${m.provider}: payouts and sales differ by ${money(Math.abs(m.open), m.currency)}`, href: at("sales") })),
   ];
 }
@@ -515,7 +592,7 @@ export const reportCsv = (r: Report) => toCsv([["SKU", "Item", "Arrived", "Sold"
 
 export type MerchStep = { id: string; text: string; title: string; scope: Scope; ownerId: string; href: string; right: "edit" | "approve" };
 export function merchSteps(s: Merchandise, personId: string): MerchStep[] {
-  const scopes = [...new Set([...s.transfers, ...s.till, ...s.counts].map((x) => x.scope))].filter((x) => !isClosed(s, x));
+  const scopes = [...new Set([...s.transfers, ...s.till, ...s.counts, ...(s.shifts ?? []), ...s.places.filter((p) => s.levels?.some((l) => l.placeId === p.id))].map((x) => x.scope))].filter((x) => !isClosed(s, x));
   return scopes.flatMap((scope): MerchStep[] => {
     const lines = waiting(s, scope);
     const at = (path: string) => `/${path}?episode=${scope}`;
@@ -528,6 +605,8 @@ export function merchSteps(s: Merchandise, personId: string): MerchStep[] {
         const waits = x.fix && !x.fix.approved && x.fix.quantity === x.difference;
         return { id: `count ${c.id} ${x.variantId}`, text: waits ? "Approve a stock correction" : "Explain a difference", title: `${variantName(s, x.variantId)}, ${p.name}`, scope, ownerId: waits ? LEAD : (x.fix?.ownerId ?? p.ownerId), href: at("stock-counts"), right: waits ? "approve" : "edit" };
       }) : []; }),
+      ...standsOf(s, scope).flatMap((p) => { const n = restock(s, scope, "").filter((x) => x.placeId === p.id).length; return n ? [{ id: `restock ${p.id}`, text: "Bring goods to a stand", title: `${p.name}, ${n} ${n === 1 ? "item is" : "items are"} low`, scope, ownerId: p.ownerId, href: at("transfers"), right: "edit" } as MerchStep] : []; }),
+      ...openShifts(s, scope).map(({ x, r }): MerchStep => ({ id: `shift ${x.id}`, text: r.state === "review" ? "Review a cash difference" : "Explain a cash difference", title: `${placeName(s, x.placeId)}, ${formatDate(x.at.slice(0, 10))}`, scope, ownerId: r.state === "review" ? LEAD : s.places.find((p) => p.id === x.placeId)!.ownerId, href: at("stock-counts"), right: r.state === "review" ? "approve" : "edit" })),
     ];
   }).filter((x) => !personId || x.ownerId === personId);
 }

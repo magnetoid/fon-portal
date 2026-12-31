@@ -7,17 +7,20 @@ import { money } from "./artists";
 import type { Act } from "./cases";
 import { agreementOf, type Commercial } from "./commercial";
 import { toCsv } from "./csv";
-import { cents, entryHref, ledgerState, LEDGER, mayMove, openParts, obligations, sum, type Obligation, type Sources } from "./obligations";
-import { CURRENCIES, evaluate, parseTerms, STREAMS, type Plan, type StreamId } from "./plan";
+import { cents, entryHref, ledgerState, LEDGER, mayMove, openDisputes, openParts, obligations, sum, type Obligation, type Sources } from "./obligations";
+import { CURRENCIES, evaluate, newCost, parseTerms, STREAMS, type Plan, type StreamId } from "./plan";
 import { planOf } from "./setup";
-import { addDays, formatDate, safeLink, type Scope } from "./work";
+import { addDays, formatDate, personName, safeLink, type Scope } from "./work";
 
 export type ExpensePart = { label: string; amount: number; day: number | null; date: string | null };
 export type Expense = {
   id: string; scope: Scope; dir: "out" | "in"; party: string; category: string; title: string; amount: number; currency: string; terms: string; parts: ExpensePart[];
   invoiced: boolean; ref: string; link: string; stream: StreamId | null; approved: Act | null; cancelled: string; by: string; at: string;
+  /** Who answers for it. Older entries do not say. */
+  ownerId?: string;
 };
-export type PaymentEntry = { id: string; scope: Scope; key: string; dir: "out" | "in"; party: string; title: string; amount: number; currency: string; date: string; ref: string; failed: string; corrects: string; by: string; at: string };
+export type PaymentEntry = { id: string; scope: Scope; key: string; dir: "out" | "in"; party: string; title: string; amount: number; currency: string; date: string; ref: string; failed: string; corrects: string; by: string; at: string;
+  /** The bank's confirmation. */ link?: string };
 export type Link = { key: string; scope: Scope; lines: { lineId: string; amount: number }[]; due: string | null };
 /** EUR for one unit, agreed for one episode. */
 export type Rate = { scope: Scope; currency: string; rate: number; by: string; at: string };
@@ -30,10 +33,15 @@ export type TypePart = { type: string; gross: number };
 export type Payout = { scope: Scope; provider: string; ref: string; date: string; amount: number; currency: string; by: string; at: string };
 export type Deduction = { label: string; amount: number };
 export type SettlementTerms = { streams: SaleStream[]; feesOff: boolean; deductions: Deduction[]; share: number };
-export type Settlement = SettlementTerms & { id: string; scope: Scope; party: string; caseId: string; agreementN: number; currency: string; versions: (SettlementTerms & { n: number; base: number; due: number; agreementN: number; sales: number; by: string; at: string })[] };
+export type Settlement = SettlementTerms & { id: string; scope: Scope; party: string; caseId: string; agreementN: number; currency: string; versions: (SettlementTerms & { n: number; base: number; due: number; agreementN: number; sales: number; by: string; at: string; checks?: string[]; note?: string })[]; disputes?: Dispute[] };
+/** The partner or FoN does not agree with a part of the approved share. That part is not paid until it is closed. */
+export type Dispute = { id: string; text: string; amount: number; link: string; ownerId: string; by: string; at: string; closed: null | (Act & { text: string }) };
+/** Somebody finds out why the payouts of a provider do not match its sales. The last one counts. */
+export type Watch = { scope: Scope; provider: string; currency: string; ownerId: string; note: string } & Act;
 export type Exception = { key: string; text: string; ownerId: string; reason: string };
 export type Closing = { scope: Scope; n: number; cutoff: string; report: Report; exceptions: Exception[]; by: string; at: string; reopened: null | (Act & { reason: string }) };
-export type Finance = { expenses: Expense[]; payments: PaymentEntry[]; links: Link[]; rates: Rate[]; budgets: Budget[]; sales: Sale[]; payouts: Payout[]; settlements: Settlement[]; closings: Closing[]; log: (Act & { scope: Scope; text: string })[] };
+export type Finance = { expenses: Expense[]; payments: PaymentEntry[]; links: Link[]; rates: Rate[]; budgets: Budget[]; sales: Sale[]; payouts: Payout[]; settlements: Settlement[]; closings: Closing[]; log: (Act & { scope: Scope; text: string })[]; watch?: Watch[] };
+// `watch` is missing in what a browser saved earlier.
 export const EMPTY_FINANCE: Finance = { expenses: [], payments: [], links: [], rates: [], budgets: [], sales: [], payouts: [], settlements: [], closings: [], log: [] };
 export type R = Finance | string;
 
@@ -93,7 +101,7 @@ export function cancelExpense(s: Finance, id: string, reason: string, act: Act):
 
 /* ---------- Payments ---------- */
 
-export type PaymentInput = { amount: number | null; date: string | null; ref: string; failed: string };
+export type PaymentInput = { amount: number | null; date: string | null; ref: string; failed: string; link?: string };
 /** Records money that already moved at the bank. The portal pays nothing. */
 export function recordPayment(s: Finance, o: Obligation, input: PaymentInput, today: string, act: Act): R {
   if (isClosed(s, o.scope)) return CLOSED;
@@ -103,12 +111,21 @@ export function recordPayment(s: Finance, o: Obligation, input: PaymentInput, to
   if (!input.ref.trim()) return "Enter the bank reference.";
   const twice = s.payments.find((p) => p.dir === o.dir && same(p.ref, input.ref) && same(p.party, o.party) && !p.corrects);
   if (twice) return `Reference ${input.ref.trim()} was already recorded for ${twice.party}. Nothing was added twice.`;
+  if (input.link?.trim() && !safeLink(input.link)) return "Paste a full link that starts with https://";
   const most = mayMove(o);
   if (!input.failed.trim() && cents(input.amount) > most) return most ? `Only ${money(most, o.currency)} may be ${o.dir === "out" ? "paid" : "received"} now.` : o.note ? `${o.note}.` : "Nothing is open here.";
   const share = s.settlements.find((x) => `settlement:${x.id}` === o.key);
   if (share && !input.failed.trim() && cents(o.paid + input.amount) > calculate(s, share).due) return `The sales changed, and the share is now ${money(calculate(s, share).due, o.currency)}. Approve it first.`;
-  const entry: PaymentEntry = { id: nextId("m", s.payments), scope: o.scope, key: o.key, dir: o.dir, party: o.party, title: o.title, amount: cents(input.amount), currency: o.currency, date: input.date, ref: input.ref.trim(), failed: input.failed.trim(), corrects: "", ...act };
+  const entry: PaymentEntry = { id: nextId("m", s.payments), scope: o.scope, key: o.key, dir: o.dir, party: o.party, title: o.title, amount: cents(input.amount), currency: o.currency, date: input.date, ref: input.ref.trim(), failed: input.failed.trim(), corrects: "", ...(input.link?.trim() ? { link: input.link.trim() } : {}), ...act };
   return log({ ...s, payments: [...s.payments, entry] }, o.scope, act, `${entry.failed ? "A transfer failed" : o.dir === "out" ? "Paid" : "Received"}: ${o.party}, ${money(entry.amount, o.currency)}`);
+}
+/** For a confirmation that arrives later. Once it is there, it stays. */
+export function addPaymentLink(s: Finance, id: string, address: string, act: Act): R {
+  const p = s.payments.find((x) => x.id === id)!;
+  const link = safeLink(address);
+  if (p.link) return "This payment already has a confirmation.";
+  if (!link) return "Paste a full link that starts with https://";
+  return log({ ...s, payments: s.payments.map((x) => (x.id === id ? { ...x, link } : x)) }, p.scope, act, `Added the confirmation of ${money(p.amount, p.currency)}, ${p.party}`);
 }
 /** Money that came back, or a mistake. The first entry stays as it was. */
 export function correctPayment(s: Finance, id: string, amount: number | null, date: string | null, reason: string, today: string, act: Act): R {
@@ -119,7 +136,7 @@ export function correctPayment(s: Finance, id: string, amount: number | null, da
   if (!date || (today && date > today)) return "Enter a day that has come.";
   const left = cents(p.amount + sum(s.payments.filter((x) => x.corrects === id).map((x) => x.amount)));
   if (!amount || !(amount > 0) || cents(amount) > left) return left ? `Up to ${money(left, p.currency)} of this payment can be taken back.` : "All of this payment was already taken back.";
-  return log({ ...s, payments: [...s.payments, { ...p, id: nextId("m", s.payments), amount: -cents(amount), date, ref: reason.trim(), corrects: id, ...act }] }, p.scope, act, `Took back ${money(amount, p.currency)} from ${p.party}: ${reason.trim()}`);
+  return log({ ...s, payments: [...s.payments, { ...p, link: undefined, id: nextId("m", s.payments), amount: -cents(amount), date, ref: reason.trim(), corrects: id, ...act }] }, p.scope, act, `Took back ${money(amount, p.currency)} from ${p.party}: ${reason.trim()}`);
 }
 
 /* ---------- Budget lines, days and rates ---------- */
@@ -259,6 +276,15 @@ export function providers(s: Finance, scope: Scope) {
   });
 }
 
+export const watchOf = (s: Finance, scope: Scope, p: { provider: string; currency: string }) => (s.watch ?? []).findLast((x) => x.scope === scope && same(x.provider, p.provider) && x.currency === p.currency);
+export function assignBalance(s: Finance, scope: Scope, provider: string, currency: string, ownerId: string, note: string, act: Act): R {
+  if (isClosed(s, scope)) return CLOSED;
+  const p = providers(s, scope).find((x) => same(x.provider, provider) && x.currency === currency);
+  if (!p?.balance) return "Payouts and sales match here.";
+  if (!ownerId) return "Choose who finds out what happened.";
+  return log({ ...s, watch: [...(s.watch ?? []), { scope, provider: p.provider, currency, ownerId, note: note.trim(), ...act }] }, scope, act, `Asked ${personName(ownerId)} to explain ${money(Math.abs(p.balance), currency)} at ${p.provider}`);
+}
+
 /* ---------- Partner settlements ---------- */
 
 export type SettlementInput = SettlementTerms & { caseId: string; party: string; currency: string };
@@ -275,7 +301,7 @@ export function saveSettlement(s: Finance, c: Commercial, scope: Scope, id: stri
   if (s.settlements.some((x) => x.id !== id && x.scope === scope && x.caseId === input.caseId && x.currency === input.currency)) return "This partner already has a settlement in this currency.";
   const old = s.settlements.find((x) => x.id === id);
   if (old && old.currency !== input.currency && old.versions.length) return "An approved settlement keeps its currency.";
-  return log({ ...s, settlements: swap(s.settlements, { ...input, scope, agreementN: agreed.n, id: old?.id ?? nextId("t", s.settlements), versions: old?.versions ?? [] }) }, scope, act, `${old ? "Changed" : "Started"} the settlement for ${input.party}`);
+  return log({ ...s, settlements: swap(s.settlements, { ...input, scope, agreementN: agreed.n, id: old?.id ?? nextId("t", s.settlements), versions: old?.versions ?? [], ...(old?.disputes ? { disputes: old.disputes } : {}) }) }, scope, act, `${old ? "Changed" : "Started"} the settlement for ${input.party}`);
 }
 export function calculate(s: Finance, x: SettlementTerms & Pick<Settlement, "scope" | "currency">) {
   const sales = s.sales.filter((y) => y.scope === x.scope && y.currency === x.currency && x.streams.includes(y.stream));
@@ -293,7 +319,9 @@ export function settlementMoved(s: Finance, c: Commercial, x: Settlement): strin
   const now = calculate(s, x).due;
   return !v ? "" : now !== v.due ? `The share is now ${money(now, x.currency)}, and ${money(v.due, x.currency)} was approved.` : "";
 }
-export function approveSettlement(s: Finance, c: Commercial, id: string, due: number, act: Act): R {
+export const SETTLEMENT_CHECKS = ["Refunds are taken off", "The share and what it is counted from follow the agreement", "Fees and tax match the provider's statement", "Every deduction has evidence", "Payouts match the bank"];
+/** `review` is what the person checked, and why a later version differs. The screen always asks for it. */
+export function approveSettlement(s: Finance, c: Commercial, id: string, due: number, act: Act, review?: { checks: string[]; note: string }): R {
   const x = s.settlements.find((y) => y.id === id)!;
   if (isClosed(s, x.scope)) return CLOSED;
   const agreed = agreementOf(c, x.caseId)?.versions.at(-1);
@@ -302,10 +330,46 @@ export function approveSettlement(s: Finance, c: Commercial, id: string, due: nu
   if (now.due !== due) return "The sales changed in the meantime. Read the figures again.";
   if (!now.sales.length) return "There are no sales yet.";
   const last = x.versions.at(-1);
+  const left = review ? SETTLEMENT_CHECKS.filter((y) => !review.checks.includes(y)) : [];
+  if (left.length) return `Not checked yet: ${left.join(", ")}.`;
+  if (review && last && !review.note.trim()) return "Say why this version is different.";
   const { streams, feesOff, deductions, share, agreementN } = x;
   const terms = { streams, feesOff, deductions, share, agreementN, base: now.base, due: now.due, sales: now.sales.length };
   if (last && JSON.stringify(terms) === JSON.stringify({ streams: last.streams, feesOff: last.feesOff, deductions: last.deductions, share: last.share, agreementN: last.agreementN, base: last.base, due: last.due, sales: last.sales })) return "Nothing changed since the last approval.";
-  return log({ ...s, settlements: swap(s.settlements, { ...x, versions: [...x.versions, { ...terms, n: (last?.n ?? 0) + 1, ...act }] }) }, x.scope, act, `Approved ${money(now.due, x.currency)} for ${x.party}${last ? `, before it was ${money(last.due, x.currency)}` : ""}`);
+  return log({ ...s, settlements: swap(s.settlements, { ...x, versions: [...x.versions, { ...terms, n: (last?.n ?? 0) + 1, ...(review ? { checks: review.checks, note: review.note.trim() } : {}), ...act }] }) }, x.scope, act, `Approved ${money(now.due, x.currency)} for ${x.party}${last ? `, before it was ${money(last.due, x.currency)}` : ""}`);
+}
+
+export function openDispute(s: Finance, id: string, input: { text: string; amount: number | null; link: string; ownerId: string }, act: Act): R {
+  const x = s.settlements.find((y) => y.id === id)!;
+  if (isClosed(s, x.scope)) return CLOSED;
+  const last = x.versions.at(-1);
+  if (!last) return "Nothing is approved yet. Change the settlement instead.";
+  if (!input.text.trim()) return "Say what is disputed.";
+  const free = cents(last.due - sum(openDisputes(x).map((d) => d.amount)));
+  if (!input.amount || !(input.amount > 0) || cents(input.amount) > free) return free > 0 ? `Enter an amount up to ${money(free, x.currency)}.` : "All of the share is already in dispute.";
+  if (input.link.trim() && !safeLink(input.link)) return "Paste a full link that starts with https://";
+  if (!input.ownerId) return "Choose who settles it.";
+  const all = x.disputes ?? [];
+  return log({ ...s, settlements: swap(s.settlements, { ...x, disputes: [...all, { id: `d${all.length + 1}`, text: input.text.trim(), amount: cents(input.amount), link: input.link.trim(), ownerId: input.ownerId, ...act, closed: null }] }) }, x.scope, act, `${money(input.amount, x.currency)} of the share of ${x.party} is in dispute: ${input.text.trim()}`);
+}
+/** The approved amount changes only with a new version. */
+export function closeDispute(s: Finance, id: string, disputeId: string, text: string, act: Act): R {
+  const x = s.settlements.find((y) => y.id === id)!;
+  const d = x.disputes?.find((y) => y.id === disputeId);
+  if (isClosed(s, x.scope)) return CLOSED;
+  if (!d || d.closed) return "This dispute is already closed.";
+  if (!text.trim()) return "Say what was agreed.";
+  return log({ ...s, settlements: swap(s.settlements, { ...x, disputes: x.disputes!.map((y) => (y === d ? { ...d, closed: { ...act, text: text.trim() } } : y)) }) }, x.scope, act, `Closed a dispute with ${x.party}: ${text.trim()}`);
+}
+
+/* ---------- Break-even ---------- */
+
+/** Tickets the plan needs, and what it takes when more was agreed than was planned. */
+export function breakEven(s: Finance, scope: Scope, plan: Plan, report: Report) {
+  const over = sum(report.lines.map((l) => Math.max(0, cents(l.committed - (l.now ?? 0)))));
+  const extra: Plan = { ...plan, costs: [...plan.costs, { ...newCost("over"), amount: over }] };
+  const sold = s.sales.filter((x) => x.scope === scope && x.stream === "tickets").reduce((n, x) => n + (x.kind === "refund" ? -x.quantity : x.quantity), 0);
+  return { planned: evaluate(plan).breakeven, now: evaluate(extra).breakeven, over, sold, capacity: plan.capacity };
 }
 
 /* ---------- Cash by day ---------- */
@@ -419,6 +483,7 @@ export function openPoints(s: Finance, src: Sources, scope: Scope, today: string
     ...list.filter((o) => o.dir === "out" && o.amount && cents(o.amount - sum(o.lines.map((l) => l.amount)))).map((o) => ({ key: `line ${o.key} ${o.amount}`, text: `${o.party}: not in a budget line`, href: link(o) })),
     ...providers(s, scope).filter((p) => p.balance).map((p) => ({ key: `provider ${p.provider} ${p.currency} ${p.balance}`, text: `${p.provider}: payouts and sales differ by ${money(Math.abs(p.balance), p.currency)}`, href: `/sales?episode=${scope}` })),
     ...s.settlements.filter((x) => x.scope === scope && (!x.versions.length || settlementMoved(s, src.commercial, x))).map((x) => ({ key: `settlement ${x.id} ${calculate(s, x).due}`, text: `${x.party}: the settlement waits for approval`, href: `/settlements?episode=${scope}` })),
+    ...s.settlements.filter((x) => x.scope === scope).flatMap((x) => openDisputes(x).map((d) => ({ key: `dispute ${x.id} ${d.id}`, text: `${x.party}: ${money(d.amount, x.currency)} in dispute`, href: `/settlements?episode=${scope}` }))),
     ...reportOf(s, src, scope, today).noRate.map((c) => ({ key: `rate ${c}`, text: `${c} has no exchange rate`, href: `/budget?episode=${scope}` })),
   ];
 }
@@ -449,7 +514,7 @@ export function reportChanges(a: Report, b: Report): string[] {
 
 /* ---------- Spreadsheets ---------- */
 
-export const ledgerCsv = (list: Obligation[]) => toCsv([["Direction", "Party", "What", "Category", "State", "Currency", "Amount", "Invoiced", "Paid", "Open", "Next due"], ...list.map((o) => [o.dir === "out" ? "Pay" : "Receive", o.party, o.title, o.category, LEDGER[ledgerState(o)], o.currency, o.amount, o.invoiced, o.paid, o.open, openParts(o)[0]?.due ?? ""])]);
+export const ledgerCsv = (list: Obligation[]) => toCsv([["Direction", "Party", "What", "Category", "State", "Currency", "Amount", "Invoiced", "Paid", "Open", "Next due", "Owner"], ...list.map((o) => [o.dir === "out" ? "Pay" : "Receive", o.party, o.title, o.category, LEDGER[ledgerState(o)], o.currency, o.amount, o.invoiced, o.paid, o.open, openParts(o)[0]?.due ?? "", personName(o.ownerId)])]);
 export const cashCsv = (c: ReturnType<typeof cashOf>) => toCsv([["Date", "What", "Kind", "EUR", "Balance"], ["", "Money at the start", "", c.opening, c.opening], ...c.days.flatMap((d) => d.items.map((m, i): (string | number)[] => [d.date, m.label, m.kind, m.amount, i === d.items.length - 1 ? d.balance : ""])), ...c.undated.map((m) => ["No day", m.label, m.kind, m.amount, ""])]);
 export function reportCsv(r: Report): string {
   const row = (l: ReportLine) => [l.label, l.first ?? "", l.now ?? "", l.committed, l.paid, l.open];
@@ -461,12 +526,16 @@ export function reportCsv(r: Report): string {
 export type FinanceStep = { id: string; text: string; title: string; scope: Scope; ownerId: string; href: string; right: "edit" | "approve" };
 export function financeSteps(s: Finance, src: Sources, today: string, personId: string): FinanceStep[] {
   const ownerId = "finance-lead";
+  const given = src.episodes.filter((e) => e.status === "active" && !isClosed(s, e.id)).flatMap((e): FinanceStep[] => [
+    ...s.settlements.filter((x) => x.scope === e.id).flatMap((x) => openDisputes(x).map((d): FinanceStep => ({ id: `dispute ${x.id} ${d.id}`, text: "Settle a dispute", title: `${x.party}: ${d.text}`, scope: e.id, ownerId: d.ownerId, href: `/settlements?episode=${e.id}`, right: "edit" }))),
+    ...(s.watch?.length ? providers(s, e.id) : []).flatMap((p) => { const w = p.balance ? watchOf(s, e.id, p) : undefined; return w ? [{ id: `watch ${e.id} ${p.provider} ${p.currency}`, text: "Explain a payout difference", title: p.provider, scope: e.id, ownerId: w.ownerId, href: `/sales?episode=${e.id}`, right: "edit" as const }] : []; }),
+  ]).filter((x) => !personId || x.ownerId === personId);
   if (personId && personId !== ownerId) {
     // Accepted exceptions have their own owners.
-    return src.episodes.flatMap((e) => { const c = closingOf(s, e.id); return c && !c.reopened ? c.exceptions.filter((x) => x.ownerId === personId).map((x): FinanceStep => ({ id: `${e.id} ${x.key}`, text: "Settle an open point after closing", title: x.text, scope: e.id, ownerId: personId, href: `/closing?episode=${e.id}`, right: "edit" })) : []; });
+    return [...given, ...src.episodes.flatMap((e) => { const c = closingOf(s, e.id); return c && !c.reopened ? c.exceptions.filter((x) => x.ownerId === personId).map((x): FinanceStep => ({ id: `${e.id} ${x.key}`, text: "Settle an open point after closing", title: x.text, scope: e.id, ownerId: personId, href: `/closing?episode=${e.id}`, right: "edit" })) : []; })];
   }
   const soon = today && addDays(today, 7);
-  return src.episodes.filter((e) => e.status === "active" && !isClosed(s, e.id)).flatMap((e) => {
+  return [...given, ...src.episodes.filter((e) => e.status === "active" && !isClosed(s, e.id)).flatMap((e) => {
     const base = { scope: e.id, ownerId, right: "edit" as const };
     const list = obligations(s, src, e.id, today);
     return [
@@ -475,5 +544,5 @@ export function financeSteps(s: Finance, src: Sources, today: string, personId: 
       ...list.filter((o) => o.open < 0).map((o): FinanceStep => ({ ...base, id: `recover ${o.key}`, text: "Recover money", title: o.party, href: entryHref(e.id, o.key) })),
       ...s.settlements.filter((x) => x.scope === e.id && settlementMoved(s, src.commercial, x)).map((x): FinanceStep => ({ ...base, id: `settle ${x.id}`, text: "Check a settlement again", title: x.party, href: `/settlements?episode=${e.id}` })),
     ];
-  });
+  })];
 }

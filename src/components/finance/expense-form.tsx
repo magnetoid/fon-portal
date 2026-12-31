@@ -6,7 +6,7 @@ import { changeFinance } from "@/data/finance-store";
 import { CURRENCIES, STREAMS, type StreamId } from "@/data/plan";
 import { Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
-import { DateField, NumberField, SelectField, TextField } from "../work/fields";
+import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 
 /** Days are kept with a sign. The form shows a number and "before" or "after", which is easier to type. */
 type Row = { label: string; amount: number | null; when: "date" | "before" | "after"; days: number | null; date: string | null };
@@ -32,6 +32,7 @@ export function ExpenseForm({ title, id = null, initial, categories, onClose }: 
               {r.dir === "in" ? <SelectField label="Income of the plan" empty="None of these" value={r.stream ?? ""} options={STREAMS} onChange={(s) => set({ stream: (s || null) as StreamId | null })} /> : null}
               <NumberField label="Amount" min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} />
               <SelectField label="Currency" value={r.currency} options={CURRENCIES.map((c) => ({ id: c, label: c }))} onChange={(currency) => set({ currency })} />
+              <SelectField label="Owner" value={r.ownerId ?? "finance-lead"} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
             </div>
             <div className="entry-row">
               <TextField label="Payment terms in the words of the contract" placeholder="50% now, 50% 7 days after" value={r.terms} onChange={(terms) => set({ terms })} />

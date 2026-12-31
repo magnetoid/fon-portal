@@ -1,3 +1,4 @@
+import { SETTLEMENT_CHECKS } from "@/data/finance";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -98,6 +99,11 @@ it("approves the new share after a refund and keeps the old version", async () =
   show(<SettlementsScreen />);
   const p = region("Harbour Arts Collective");
   await userEvent.click(p.getByRole("button", { name: /^Approve/ }));
+  await save("Approve");
+  expect(modal().getByRole("alert").textContent).toMatch(/Not checked yet/);
+  for (const c of SETTLEMENT_CHECKS) await userEvent.click(modal().getByLabelText(c));
+  type(/Why it is different/, "One refund");
+  await save("Approve");
   expect(saved().settlements[0].versions).toHaveLength(2);
   expect(p.getByText(/Version 1/)).toBeTruthy();
   expect(p.queryByRole("button", { name: /^Approve/ })).toBeNull();
@@ -127,7 +133,7 @@ it("closes with reasons, blocks changes, and reopens", async () => {
 it("shows no amount to a role that may read but not see money", async () => {
   updateSettings({ grants: { [grantKey("s2-e03", "role:creative", FUNCTIONS.find((f) => f.name === FN)!, "read")]: "allow" } });
   const { container } = show(<LedgerScreen />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: /role/i }), screen.getByRole("option", { name: /creative/i }));
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: /role/i }), within(screen.getByRole("combobox", { name: /role/i })).getByRole("option", { name: /creative/i }));
   expect(screen.getByText("Your role cannot see amounts here.")).toBeTruthy();
   expect(container.textContent).not.toMatch(/[€£]\d/);
 });
@@ -137,4 +143,33 @@ it("puts finance work in My Work for its owner only", async () => {
   expect(screen.queryByRole("region", { name: "From finance" })).toBeNull();
   await userEvent.selectOptions(screen.getByLabelText("Owner"), "finance-lead");
   expect(region("From finance").getByRole("link", { name: "Approve a cost" }).getAttribute("href")).toBe("/finance?episode=s2-e03&entry=expense:e3");
+});
+
+it("records a dispute about a share, and gives a payout difference to somebody", async () => {
+  show(<SettlementsScreen />);
+  await click("Record a dispute");
+  type("What is disputed", "Door list"); type("Amount in EUR", "10");
+  await save("Record");
+  expect(saved().settlements[0].disputes).toMatchObject([{ text: "Door list", amount: 10, closed: null }]);
+  await click("Close dispute");
+  type("What was agreed", "They pay it");
+  await save("Save the agreement");
+  expect(saved().settlements[0].disputes![0].closed).toMatchObject({ text: "They pay it" });
+  cleanup();
+  show(<SalesScreen />);
+  await userEvent.click(screen.getAllByRole("button", { name: /^Give to somebody/ })[0]);
+  await save("Save");
+  expect(saved().watch).toHaveLength(1);
+});
+
+it("adds the bank confirmation to a payment later, and shows the tickets to break even", async () => {
+  show(<LedgerScreen />, "episode=s2-e03&entry=sponsor:o1:m1");
+  await click("Add the confirmation");
+  type("Link to the bank's confirmation", "https://example.com/bank");
+  await save("Save");
+  expect(saved().payments.some((p) => p.link === "https://example.com/bank")).toBe(true);
+  expect(screen.queryByRole("button", { name: "Add the confirmation" })).toBeNull();
+  cleanup();
+  show(<BudgetScreen />, "episode=s2-demo");
+  expect(region("Break-even").getByText("Still to sell")).toBeTruthy();
 });

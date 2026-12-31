@@ -4,17 +4,18 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { money as amount } from "@/data/artists";
-import { accountOf, addProof, answerProof, benefitDone, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement } from "@/data/commercial";
+import { accountOf, addProof, answerProof, benefitDone, benefitState, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, PLACE_STATES, placeProgress, placeRows, placesCsv, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement, type PlaceState } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases } from "@/data/commercial-store";
 import { PARTY, type Case } from "@/data/cases";
 import { useAllCases } from "@/data/cases-store";
+import { downloadCsv } from "@/data/csv";
 import { personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
-import { caseHref, DueText, When } from "../cases/parts";
-import { FileLink, Problem } from "../purchases/parts";
+import { caseHref, DueText, ProgressBar, When } from "../cases/parts";
+import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
-import { CommercialPage, salesHref, useCommercialData } from "./parts";
+import { CommercialPage, salesHref, useCommercialData, type CommercialFunction } from "./parts";
 
 export function FulfilmentScreen() {
   const d = useCommercialData("Sponsorship fulfilment");
@@ -42,6 +43,7 @@ export function FulfilmentScreen() {
           ) : <p className="empty">Nothing to sell here yet.</p>}
         </section>
       )}
+      {asked ? null : <PlacesTable d={d} />}
       {deals.length ? deals.map((o) => <DealPanel key={o.id} s={s} o={o} cases={cases} today={today} canEdit={d.can(o.scope, "edit")} canApprove={d.can(o.scope, "approve")} money={d.can(o.scope, "finance")} sales={d.may("Sponsor pipeline", o.scope, "read")} />) : <p className="empty">{asked ? "This deal does not exist here, or your role cannot open it." : "No won deals here yet."}</p>}
       {editing ? (
         <FormModal title={editing.id ? "Edit place" : "Add a place to sell"} initial={{ ...editing, total: editing.total as number | null }} onClose={() => setEditing(null)} onSave={(r) => changeCommercial((x) => savePlacement(x, { ...r, total: r.total ?? -1 }, today))}>
@@ -56,6 +58,40 @@ export function FulfilmentScreen() {
         </FormModal>
       ) : null}
     </CommercialPage>
+  );
+}
+
+const NO_FILTER = { sponsor: "", place: "", state: "", ownerId: "", late: false };
+/** Who gets what, across all sponsors. A sponsor who has not signed shows only to people who may see the pipeline. */
+function PlacesTable({ d }: { d: ReturnType<typeof useCommercialData> }) {
+  const [f, setF] = useState(NO_FILTER);
+  const { s, scopes } = d;
+  const pipeline: CommercialFunction = "Sponsor pipeline";
+  const all = placeRows(s, d.today).filter((x) => d.visible(x.o) && (x.o.deal || d.may(pipeline, x.o.scope, "read")));
+  const list = all.filter((x) => (!f.sponsor || x.o.accountId === f.sponsor) && (!f.place || x.placementId === f.place) && (!f.state || x.state === f.state) && (!f.ownerId || x.ownerId === f.ownerId) && (!f.late || x.late));
+  const won = list.filter((x) => x.o.deal).map((x) => ({ done: x.state === "delivered", instead: x.state === "instead" }));
+  const choices = (of: (x: (typeof all)[number]) => [string, string]) => [...new Map(all.map(of))].map(([id, label]) => ({ id, label })).toSorted((a, b) => a.label.localeCompare(b.label));
+  if (!all.length) return null;
+  return (
+    <section className="panel" aria-label="Who gets what">
+      <header><div><h2>Who gets what</h2><p>Every place with every sponsor, from the first proposal until it is delivered.</p></div>{won.length ? <ProgressBar {...placeProgress(won)} /> : null}</header>
+      <div className="view-options">
+        <SelectField label="Sponsor" value={f.sponsor} empty="All" options={choices((x) => [x.o.accountId, x.sponsor])} onChange={(sponsor) => setF({ ...f, sponsor })} />
+        <SelectField label="Place" value={f.place} empty="All" options={choices((x) => [x.placementId, x.place])} onChange={(place) => setF({ ...f, place })} />
+        <SelectField label="State" value={f.state} empty="All" options={Object.entries(PLACE_STATES).map(([id, label]) => ({ id, label }))} onChange={(state) => setF({ ...f, state })} />
+        <SelectField label="Who delivers" value={f.ownerId} empty="All" options={choices((x) => [x.ownerId, personName(x.ownerId)])} onChange={(ownerId) => setF({ ...f, ownerId })} />
+        <label className="check"><input type="checkbox" checked={f.late} onChange={(e) => setF({ ...f, late: e.target.checked })} /><span>Only late</span></label>
+        <button type="button" className="button button-small" onClick={() => downloadCsv("Sponsor places", placesCsv(list, (x) => scopeLabel(scopes, x)))}>Download as a spreadsheet (CSV)</button>
+      </div>
+      {list.length ? (
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Places of sponsors">
+          <table className="work-table entry">
+            <thead><tr>{["Sponsor", "Place", "How many", "State", "Who delivers", "Deadline", "Proof"].map((t) => <th key={t} scope="col">{t}</th>)}</tr></thead>
+            <tbody>{list.map((x) => <tr key={x.key}><th scope="row">{x.o.deal ? <Link href={`/fulfilment?opportunity=${x.o.id}`}>{x.sponsor}</Link> : x.sponsor}<small>{scopeLabel(scopes, x.o.scope)}</small></th><td>{x.place}</td><td>{x.quantity}</td><td><span className={`badge badge-${COLOUR[x.state]}`}>{PLACE_STATES[x.state]}</span></td><td>{personName(x.ownerId)}</td><td>{!x.due ? "–" : x.state === "held" ? `Held until ${dateText(x.due)}` : x.state === "proposed" ? `Offer until ${dateText(x.due)}` : x.state === "delivered" || x.state === "instead" ? dateText(x.due) : <DueText due={x.due} />}</td><td>{x.proof ? <FileLink link={x.proof}>Open</FileLink> : "–"}</td></tr>)}</tbody>
+          </table>
+        </div>
+      ) : <p className="empty">Nothing matches these filters.</p>}
+    </section>
   );
 }
 
@@ -88,10 +124,8 @@ function DealPanel({ s, o, cases, today, canEdit, canApprove, money, sales }: { 
   );
 }
 
-const benefitText = (b: Benefit): [string, string] => {
-  const p = b.proofs.at(-1);
-  return b.waived ? ["Agreed instead", "done"] : p?.answer === "accepted" ? ["Accepted", "done"] : p?.answer === "changes" ? ["Changes asked", "blocked"] : p?.checked ? ["Waits for the sponsor", "in-progress"] : p ? ["Proof to check", "review"] : ["To deliver", ""];
-};
+const COLOUR: Record<PlaceState, string> = { proposed: "", held: "in-progress", deliver: "", check: "review", sponsor: "in-progress", changes: "blocked", delivered: "done", instead: "done" };
+const benefitText = (b: Benefit): [string, string] => { const x = benefitState(b); return [x === "delivered" ? "Accepted" : PLACE_STATES[x], COLOUR[x]]; };
 function BenefitRow({ o, b, live, canApprove }: { o: Opportunity; b: Benefit; live: boolean; canApprove: boolean }) {
   const [link, setLink] = useState("");
   const [problem, setProblem] = useState("");
@@ -140,12 +174,14 @@ export function Benefits({ seen, id, live }: { seen: Pick<ReturnType<typeof spon
   const [problem, setProblem] = useState("");
   return (
     <>
+      <ProgressBar {...placeProgress(seen.benefits)} />
       <ul className="rows">{seen.benefits.map((b) => {
         const last = b.proofs.at(-1);
         const answer = (kind: "accepted" | "changes", note: string) => changeCommercial((x, act) => answerProof(x, id, b.id, last!.n, kind, note, act), PARTY);
         return (
           <li key={b.id}>
-            <div><b>{b.quantity} × {b.title}</b><small>{b.instead ? `Agreed instead: ${b.instead}` : b.done ? "Delivered and accepted" : last ? (last.answer === "changes" ? `You asked: ${last.note}` : "Please look at the proof") : <DueText due={b.due} />}</small>{last ? <FileLink link={last.link}>Open proof {last.n}</FileLink> : null}</div>
+            <div><b>{b.quantity} × {b.title}</b><small>{b.instead ? `Agreed instead: ${b.instead}` : b.done ? "Delivered and accepted" : last ? (last.answer === "changes" ? `You asked: ${last.note}` : "Please look at the proof") : <DueText due={b.due} />}</small>{last ? <><FileLink link={last.link}>Open proof {last.n}</FileLink><small>Checked by {last.checkedBy}, <When at={last.at} />{last.answer === "accepted" ? <> · You accepted it{last.answeredAt ? <>, <When at={last.answeredAt} /></> : null}</> : null}</small></> : null}
+              {b.proofs.length > 1 ? <details className="finance-more"><summary>Earlier proofs</summary><ul className="rows">{b.proofs.slice(0, -1).toReversed().map((p) => <li key={p.n}><div><FileLink link={p.link}>Proof {p.n}</FileLink><small>Checked by {p.checkedBy}, <When at={p.at} /></small>{p.answer === "changes" ? <small>You asked: {p.note}{p.answeredAt ? <> · <When at={p.answeredAt} /></> : null}</small> : null}</div></li>)}</ul></details> : null}</div>
             {live && !b.done && last && !last.answer ? <span className="inline-actions"><button type="button" className="button button-small" onClick={() => setProblem(answer("accepted", ""))}>Accept</button><button type="button" className="text-button" onClick={() => setAsking(b.id)}>Ask for a change</button></span> : null}
             {asking === b.id ? <FormModal title={`Change to ${b.title}`} saveLabel="Send" initial={{ note: "" }} onClose={() => setAsking("")} onSave={(r) => answer("changes", r.note)}>{(r, set) => <Area label="What should change" value={r.note} onChange={(note) => set({ note })} />}</FormModal> : null}
           </li>

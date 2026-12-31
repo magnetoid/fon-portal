@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { money } from "@/data/artists";
-import { approveExpense, cancelExpense, CATEGORIES, correctPayment, linkTo, recordPayment } from "@/data/finance";
+import { addPaymentLink, approveExpense, cancelExpense, CATEGORIES, correctPayment, linkTo, recordPayment } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { cents, mayMove, openParts, sum, type Obligation } from "@/data/obligations";
 import { planOf } from "@/data/setup";
@@ -16,7 +16,7 @@ import { DateField, NumberField, TextField } from "../work/fields";
 import { ExpenseForm } from "./expense-form";
 import { Counts, LedgerBadge, type FinanceData } from "./parts";
 
-type Doing = "" | "pay" | "place" | "edit" | "cancel" | { back: string; amount: number };
+type Doing = "" | "pay" | "place" | "edit" | "cancel" | { back: string; amount: number } | { proof: string };
 
 /** One thing to pay or to receive, with its payments and its place in the budget. */
 export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
@@ -34,7 +34,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
   const live = d.canEdit && !e?.cancelled;
   return (
     <section className="panel setup" aria-label={o.party}>
-      <header><div><h2>{o.party}</h2><p>{o.title} · {o.category}{o.href ? <> · <Link href={o.href}>Open the record</Link></> : null}</p></div><LedgerBadge o={o} /></header>
+      <header><div><h2>{o.party}</h2><p>{o.title} · {o.category} · Owner: {personName(o.ownerId)}{o.href ? <> · <Link href={o.href}>Open the record</Link></> : null}</p></div><LedgerBadge o={o} /></header>
       <Counts items={[["Agreed", text(o.amount)], [out ? "Paid" : "Received", text(o.paid)], [o.open < 0 ? "To recover" : "Still open", text(Math.abs(o.open))], [out ? "May be paid now" : "May be received now", text(now)]]} />
       {o.note ? <p className="returned">{o.note}{o.held ? `: ${text(o.held)}` : ""}</p> : null}
       {e ? <p className="quiet">Added by {personName(e.by)}, <When at={e.at} />{e.approved ? <>. Approved by {personName(e.approved.by)}, <When at={e.approved.at} /></> : null}{e.ref ? `. Invoice ${e.ref}` : ""}{e.terms ? `. Terms: ${e.terms}` : ""} <FileLink link={e.link} /></p> : null}
@@ -54,7 +54,8 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
           const left = cents(p.amount + sum(paid.filter((x) => x.corrects === p.id).map((x) => x.amount)));
           return (
             <li key={p.id}>
-              <div><b>{text(p.amount)}</b><small>{dateText(p.date)} · {p.corrects ? `Taken back: ${p.ref}` : `Bank reference ${p.ref}`} · {personName(p.by)}</small>{p.failed ? <small className="field-error">Failed: {p.failed}. It still has to be {out ? "paid" : "received"}.</small> : null}</div>
+              <div><b>{text(p.amount)}</b><small>{dateText(p.date)} · {p.corrects ? `Taken back: ${p.ref}` : `Bank reference ${p.ref}`} · {personName(p.by)}</small>{p.failed ? <small className="field-error">Failed: {p.failed}. It still has to be {out ? "paid" : "received"}.</small> : null}{p.link ? <FileLink link={p.link}>Open the confirmation</FileLink> : null}</div>
+              {d.canEdit && !p.link && !p.failed && !p.corrects ? <button type="button" className="text-button" onClick={() => setDoing({ proof: p.id })}>Add the confirmation</button> : null}
               {d.canEdit && !p.failed && !p.corrects && left > 0 ? <button type="button" className="text-button" onClick={() => setDoing({ back: p.id, amount: o.open < 0 ? Math.min(-o.open, left) : left })}>Take back</button> : null}
             </li>
           );
@@ -65,13 +66,14 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
         <>
           <h3>In the budget</h3>
           {o.lines.length ? <ul className="rows">{o.lines.map((l) => <li key={l.lineId}><div><b>{plan.costs.find((c) => c.id === l.lineId)?.name ?? "A line that is gone from the plan"}</b></div>{text(l.amount)}</li>)}</ul> : null}
+          {!link && o.lines.length ? <p className="quiet">Chosen by the buyer in the purchase.</p> : null}
           {loose ? <p className="quiet">{text(loose)} has no budget line.</p> : null}
         </>
       ) : null}
       {d.canEdit && o.amount ? <p><button type="button" className="text-button" onClick={() => setDoing("place")}>{out ? "Choose budget lines or a day" : "Choose a day"}</button></p> : null}
 
       {doing === "pay" ? (
-        <FormModal title={out ? `Payment to ${o.party}` : `Money from ${o.party}`} saveLabel="Record" initial={{ amount: (now || null) as number | null, date: d.today || null, ref: "", failed: "", bad: false }} onClose={close}
+        <FormModal title={out ? `Payment to ${o.party}` : `Money from ${o.party}`} saveLabel="Record" initial={{ amount: (now || null) as number | null, date: d.today || null, ref: "", link: "", failed: "", bad: false }} onClose={close}
           onSave={({ bad, ...r }) => (bad && !r.failed.trim() ? "Say why the transfer failed." : changeFinance((s, act) => recordPayment(s, o, { ...r, failed: bad ? r.failed : "" }, d.today, act)))}>
           {(r, set) => (
             <>
@@ -80,6 +82,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
                 <NumberField label={`Amount in ${o.currency}`} min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} />
                 <DateField label="Day" value={r.date} onSave={(date) => set({ date })} />
                 <TextField label="Bank reference" value={r.ref} onChange={(ref) => set({ ref })} />
+                <TextField label="Link to the bank's confirmation" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
               </div>
               <label className="check"><input type="checkbox" checked={r.bad} onChange={(x) => set({ bad: x.target.checked })} /><span>The transfer failed</span></label>
               {r.bad ? <Area label="Why it failed" value={r.failed} onChange={(failed) => set({ failed })} /> : null}
@@ -87,7 +90,8 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
           )}
         </FormModal>
       ) : null}
-      {typeof doing === "object" ? (
+      {typeof doing === "object" && "proof" in doing ? <FormModal title="Add the confirmation" initial={{ link: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => addPaymentLink(s, doing.proof, r.link, act))}>{(r, set) => <><p>It cannot be changed later.</p><TextField label="Link to the bank's confirmation" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /></>}</FormModal> : null}
+      {typeof doing === "object" && "back" in doing ? (
         <FormModal title="Take money back" saveLabel="Record" initial={{ amount: doing.amount as number | null, date: d.today || null, reason: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => correctPayment(s, doing.back, r.amount, r.date, r.reason, d.today, act))}>
           {(r, set) => (
             <>
@@ -99,7 +103,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
         </FormModal>
       ) : null}
       {doing === "place" ? (
-        <FormModal title={out ? "Budget lines and day" : "Expected day"} initial={{ amounts: Object.fromEntries((link?.lines ?? []).map((l) => [l.lineId, l.amount])) as Record<string, number | null>, due: link?.due ?? null }} onClose={close}
+        <FormModal title={out ? "Budget lines and day" : "Expected day"} initial={{ amounts: Object.fromEntries((link?.lines ?? o.lines).map((l) => [l.lineId, l.amount])) as Record<string, number | null>, due: link?.due ?? null }} onClose={close}
           onSave={(r) => changeFinance((s, act) => linkTo(s, o, { lines: plan.costs.flatMap((c) => (r.amounts[c.id] ? [{ lineId: c.id, amount: r.amounts[c.id]! }] : [])), due: r.due }, plan, act))}>
           {(r, set) => (
             <>
@@ -111,7 +115,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
           )}
         </FormModal>
       ) : null}
-      {doing === "edit" && e ? <ExpenseForm title={`Edit ${e.party}`} id={e.id} initial={e} categories={CATEGORIES} onClose={close} /> : null}
+      {doing === "edit" && e ? <ExpenseForm title={`Edit ${e.party}`} id={e.id} initial={{ ...e, ownerId: o.ownerId }} categories={CATEGORIES} onClose={close} /> : null}
       {doing === "cancel" && e ? <FormModal title={`Cancel ${e.party}`} saveLabel="Cancel the entry" initial={{ reason: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => cancelExpense(s, e.id, r.reason, act))}>{(r, set) => <><p>The entry stays in the list with your reason. Money already paid shows as money to recover.</p><Area label="Why" value={r.reason} onChange={(reason) => set({ reason })} /></>}</FormModal> : null}
     </section>
   );

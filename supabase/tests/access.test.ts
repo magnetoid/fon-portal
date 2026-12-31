@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, swapSets, type Artists, type Booking } from "@/data/artists";
 import { CASE_TYPES, isPrivate, itemState, openCase, PARTY, type Act, type Case } from "@/data/cases";
 import { signInAs } from "@/data/me";
-import { addInvoice, award, commitment, decidePurchase, emptyVendor, invite, receive, savePurchase, saveVendor, sendQuote, submitPurchase, type Order, type Purchase, type Purchasing } from "@/data/purchases";
+import { cancelInvoice, decideVendor, addInvoice, award, commitment, decidePurchase, emptyVendor, invite, receive, savePurchase, saveVendor, sendQuote, submitPurchase, type Order, type Purchase, type Purchasing } from "@/data/purchases";
 import { accessFor, FUNCTIONS, grantKey, PRESETS, RIGHTS, type Grants } from "@/data/settings";
 
 const { AUTH_URL, REST_URL, JWT_SECRET } = process.env as Record<string, string>;
@@ -785,6 +785,25 @@ describe("cases, bookings and purchases", () => {
     const twice = await save("fern", put("purchase", other.purchases[0]), put("order", again));
     expect([twice.status, twice.data.message]).toEqual([422, "Invoice  inv-7 from this supplier is already on another order. Nothing was added twice."]);
     expect((await see("fern")).has(`purchase:${other.purchases[0].id}`)).toBe(false);
+    await forget();
+  });
+
+  it("lets a corrected invoice be entered on the right order, and only an approver decide on a supplier", async () => {
+    const s = order(), other = order(), [v, o] = [s.vendors[0], s.orders[0]], at = `order:${o.id}`;
+    const bill = { number: "INV-9", link: "", freight: 0, lines: [{ lineId: "l1", quantity: 1, price: 100 }] };
+    const billed = ok(addInvoice(s, o.id, bill, act("fern"))).orders[0];
+    const second = { ...other.orders[0], vendorId: v.id }, there = ok(addInvoice({ ...other, vendors: [v], orders: [second] }, second.id, bill, act("fern"))).orders[0];
+    expect((await save("fern", put("vendor", v), put("purchase", s.purchases[0]), put("order", billed))).status).toBe(200);
+    expect((await save("fern", put("purchase", other.purchases[0]), put("order", there))).status).toBe(422);
+    const wrong = ok(cancelInvoice({ ...s, orders: [billed] }, o.id, "i1", "Other order", act("fern"))).orders[0];
+    expect((await save("fern", put("order", wrong, 1))).status).toBe(200);
+    expect((await save("fern", put("purchase", other.purchases[0]), put("order", there))).status).toBe(200);
+    // Buying alone is not enough to decide on the supplier.
+    await allow("Purchases", "read", "edit");
+    const no = (who: string) => ok(decideVendor(s, v.id, false, "Late twice", act(who))).vendors[0];
+    expect((await save("gil", put("vendor", no("gil"), 1))).status).toBe(403);
+    expect((await save("fern", put("vendor", no("fern"), 1))).status).toBe(200);
+    expect(JSON.stringify((await see("gil")).get(`vendor:${v.id}`)!.record)).toMatch(/Late twice/);
     await forget();
   });
 

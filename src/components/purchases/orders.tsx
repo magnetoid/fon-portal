@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { money as amount } from "@/data/artists";
-import { addCredit, addInvoice, amendOrder, amounts, cancelOrder, changesIn, commitment, current, fixLabel, FIXES, lineState, matchOf, ordersOf, orderStatus, receive, reportMissing, resolveProblem, vendorById, type Fix, type Order, type Purchase, type Purchasing, type ReceiptLine } from "@/data/purchases";
+import { addCredit, addInvoice, amendOrder, amounts, cancelInvoice, cancelOrder, changesIn, commitment, correctInvoice, current, liveInvoices, fixLabel, FIXES, lineState, matchOf, ordersOf, orderStatus, receive, reportMissing, resolveProblem, vendorById, type Fix, type Order, type Purchase, type Purchasing, type Receipt, type ReceiptLine } from "@/data/purchases";
 import { changePurchasing } from "@/data/purchases-store";
-import { personName } from "@/data/work";
+import { CURRENT_PERSON_ID, personName } from "@/data/work";
+import { useToday } from "@/data/work-store";
 import { Area } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
-import { DateField, NumberField, SelectField, TextField } from "../work/fields";
+import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { dateText, FileLink, OrderBadge, purchaseHref } from "./parts";
 
 export function OrdersPanel({ s, p, canEdit, money }: { s: Purchasing; p: Purchase; canEdit: boolean; money: boolean }) {
@@ -18,7 +19,7 @@ export function OrdersPanel({ s, p, canEdit, money }: { s: Purchasing; p: Purcha
   return <>{orders.map((o) => <OrderView key={o.id} s={s} o={o} service={p.kind === "service"} canEdit={canEdit && !o.cancelled} money={money} />)}</>;
 }
 
-type Form = "receive" | "missing" | "amend" | "invoice" | "cancel" | { fix: string } | { credit: string };
+type Form = "receive" | "missing" | "amend" | "invoice" | "cancel" | { fix: string } | { credit: string } | { correct: string } | { stop: string };
 
 function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order; service: boolean; canEdit: boolean; money: boolean }) {
   const [form, setForm] = useState<Form | null>(null);
@@ -38,7 +39,7 @@ function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order;
           {open ? <button type="button" className="button button-small button-primary" onClick={() => setForm("receive")}>{service ? "Record finished work" : "Record a delivery"}</button> : null}
           {open ? <button type="button" className="button button-small" onClick={() => setForm("missing")}>Report missing items</button> : null}
           {money ? <><button type="button" className="button button-small" onClick={() => setForm("invoice")}>Record an invoice</button><button type="button" className="button button-small" onClick={() => setForm("amend")}>Change the order</button></> : null}
-          {!o.receipts.length && !o.invoices.length ? <button type="button" className="text-button" onClick={() => setForm("cancel")}>Cancel order</button> : null}
+          {!o.receipts.length && !liveInvoices(o).length ? <button type="button" className="text-button" onClick={() => setForm("cancel")}>Cancel order</button> : null}
         </div>
       ) : null}
       <dl className="summary stacked">
@@ -65,7 +66,7 @@ function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order;
       {o.receipts.length ? (
         <section className="record-section" aria-label="Deliveries">
           <h2>{service ? "Finished work" : "Deliveries"}</h2>
-          <ul className="rows">{o.receipts.map((r) => <li key={r.id}><div><b>{r.note}</b><small>{r.lines.map((l) => [l.accepted ? `${l.accepted} accepted` : "", l.damaged ? `${l.damaged} damaged` : "", l.rejected ? `${l.rejected} rejected` : ""].filter(Boolean).join(", ").concat(` · ${itemOf(l.lineId)}`)).join("; ")}</small><small>{personName(r.by)} <When at={r.at} />{r.carrier ? ` · ${r.carrier}` : ""}</small></div><FileLink link={r.link}>Evidence</FileLink></li>)}</ul>
+          <ul className="rows">{o.receipts.map((r) => <li key={r.id}><div><b>{r.note}</b><small>{r.lines.map((l) => [l.accepted ? `${l.accepted} accepted` : "", l.damaged ? `${l.damaged} damaged` : "", l.rejected ? `${l.rejected} rejected` : ""].filter(Boolean).join(", ").concat(` · ${itemOf(l.lineId)}`)).join("; ")}</small><small>{personName(r.by)} <When at={r.at} />{r.carrier ? ` · ${r.carrier}` : ""}</small>{r.day ? <small>Finished on {dateText(r.day)}, checked by {personName(r.checkedBy ?? r.by)}</small> : null}</div><FileLink link={r.link}>Evidence</FileLink></li>)}</ul>
         </section>
       ) : null}
       {money && o.invoices.length ? (
@@ -73,9 +74,12 @@ function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order;
           <h2>Invoices</h2>
           <ul className="rows">{o.invoices.map((i) => {
             const m = matchOf(o, i);
+            const next = o.invoices.find((x) => x.replaces === i.id);
+            if (i.cancelled) return <li key={i.id}><div><b>{i.number}, {cash(amounts({ ...v, lines: i.lines, freight: i.freight }).total)} with tax</b><small>{next ? `Replaced by the corrected entry${next.number === i.number ? "" : ` ${next.number}`}` : "Entered by mistake"}: {i.cancelled.reason}</small><small>{personName(i.cancelled.by)} <When at={i.cancelled.at} /></small><FileLink link={i.link} /></div><span className="badge">{next ? "Corrected" : "Cancelled"}</span></li>;
             return (
               <li key={i.id}>
                 <div><b>{i.number}, {cash(m.total)} with tax</b><small>May be paid: {cash(m.payable)}{m.credited ? ` · Credited: ${cash(m.credited)}` : ""}{m.held ? ` · Held: ${cash(m.held)}` : ""}</small>{m.why.map((w) => <small key={w} className="loss">{w}</small>)}<FileLink link={i.link} /></div>
+                {canEdit && !i.credits.length ? <><button type="button" className="text-button" onClick={() => setForm({ correct: i.id })}>Correct</button><button type="button" className="text-button" onClick={() => setForm({ stop: i.id })}>Cancel invoice</button></> : null}
                 {canEdit && m.credited < m.total ? <button type="button" className="button button-small" onClick={() => setForm({ credit: i.id })}>Record a credit note</button> : null}
                 <span className={`badge badge-${m.held ? "blocked" : "done"}`}>{m.held ? "Partly held" : "Matched"}</span>
               </li>
@@ -96,14 +100,15 @@ function OrderView({ s, o, service, canEdit, money }: { s: Purchasing; o: Order;
 }
 
 function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; service: boolean; onClose: () => void }) {
+  const today = useToday();
   const v = current(o);
   const open = v.lines.map((l) => ({ ...l, open: lineState(o, l.lineId).open })).filter((l) => l.open > 0);
   const tax = v.taxIncluded ? "with tax" : "without tax";
   if (form === "receive") return (
-    <FormModal title={service ? "Finished work" : "Delivery"} saveLabel="Record" initial={{ note: "", carrier: "", link: "", remark: "", lines: open.map((l): ReceiptLine => ({ lineId: l.lineId, accepted: 0, damaged: 0, rejected: 0 })) }} onClose={onClose} onSave={(r) => changePurchasing((s, act) => receive(s, o.id, r, act))}>
+    <FormModal title={service ? "Finished work" : "Delivery"} saveLabel="Record" initial={{ note: "", carrier: "", link: "", remark: "", lines: open.map((l): ReceiptLine => ({ lineId: l.lineId, accepted: 0, damaged: 0, rejected: 0 })), ...(service ? { day: today, checkedBy: CURRENT_PERSON_ID } : {}) } as Omit<Receipt, "id" | "by" | "at">} onClose={onClose} onSave={(r) => (r.day && today && r.day > today ? "Pick a day that has come." : changePurchasing((s, act) => receive(s, o.id, r, act)))}>
       {(r, set) => (
         <>
-          <div className="record-fields two"><TextField label={service ? "Number of the work report" : "Number of the delivery note"} value={r.note} onChange={(note) => set({ note })} /><TextField label={service ? "Done by" : "Carrier"} value={r.carrier} onChange={(carrier) => set({ carrier })} /></div>
+          <div className="record-fields two"><TextField label={service ? "Number of the work report" : "Number of the delivery note"} value={r.note} onChange={(note) => set({ note })} /><TextField label={service ? "Done by" : "Carrier"} value={r.carrier} onChange={(carrier) => set({ carrier })} />{service ? <><DateField label="Finished on" value={r.day || null} onSave={(day) => set({ day: day ?? "" })} /><SelectField label="Who checked the work" value={r.checkedBy ?? ""} options={OPTIONS.people} onChange={(checkedBy) => set({ checkedBy })} /></> : null}</div>
           {r.lines.map((l, i) => {
             const put = (change: Partial<ReceiptLine>) => set({ lines: r.lines.with(i, { ...l, ...change }) });
             return (
@@ -139,8 +144,15 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
       )}
     </FormModal>
   );
-  if (form === "invoice") return (
-    <FormModal title="Invoice" saveLabel="Record invoice" initial={{ number: "", link: "", freight: 0, lines: v.lines.map(({ lineId, price }) => ({ lineId, quantity: 0, price })) }} onClose={onClose} onSave={(r) => changePurchasing((s, act) => addInvoice(s, o.id, r, act))}>
+  if (typeof form === "object" && "stop" in form) return (
+    <FormModal title={`Cancel invoice ${o.invoices.find((x) => x.id === form.stop)!.number}`} saveLabel="Cancel the invoice" initial={{ reason: "" }} onClose={onClose} onSave={(r) => changePurchasing((s, act) => cancelInvoice(s, o.id, form.stop, r.reason, act))}>
+      {(r, set) => <><p>For an invoice that was entered by mistake or belongs to another order. The entry stays in the list and nothing is paid for it.</p><Area label="What was wrong" value={r.reason} onChange={(reason) => set({ reason })} /></>}
+    </FormModal>
+  );
+  const wrong = typeof form === "object" && "correct" in form ? o.invoices.find((x) => x.id === form.correct)! : null;
+  if (form === "invoice" || wrong) return (
+    <FormModal title={wrong ? `Correct invoice ${wrong.number}` : "Invoice"} saveLabel={wrong ? "Save the correction" : "Record invoice"} initial={{ number: wrong?.number ?? "", link: wrong?.link ?? "", freight: wrong?.freight ?? 0, lines: v.lines.map(({ lineId, price }) => wrong?.lines.find((l) => l.lineId === lineId) ?? { lineId, quantity: 0, price }), reason: "" }} onClose={onClose}
+      onSave={({ reason, ...r }) => changePurchasing((s, act) => (wrong ? correctInvoice(s, o.id, wrong.id, r, reason, act) : addInvoice(s, o.id, r, act)))}>
       {(r, set) => (
         <>
           <p className="quiet">Copy what the invoice says, also when it is wrong. Prices are in {o.currency}, {tax}, as in the order.</p>
@@ -148,6 +160,7 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
           {r.lines.map((l, i) => <fieldset key={l.lineId} className="cost stacked"><legend>{v.lines[i].item}, {lineState(o, l.lineId).accepted} accepted</legend><div className="entry-row"><NumberField label="Invoiced" min={0} value={l.quantity || null} onChange={(n) => set({ lines: r.lines.with(i, { ...l, quantity: n ?? 0 }) })} /><NumberField label="Price" min={0} step="any" value={l.price} onChange={(n) => set({ lines: r.lines.with(i, { ...l, price: n ?? 0 }) })} /></div></fieldset>)}
           <NumberField label="Invoiced freight" min={0} step="any" value={r.freight || null} onChange={(n) => set({ freight: n ?? 0 })} />
           <p className="stacked">Total with tax: <b>{amount(amounts({ ...v, lines: r.lines, freight: r.freight }).total, o.currency)}</b></p>
+          {wrong ? <Area label="What was wrong. The earlier entry stays in the list" value={r.reason} onChange={(reason) => set({ reason })} /> : null}
         </>
       )}
     </FormModal>
@@ -157,7 +170,7 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
       {(r, set) => <><p>The quantity can be ordered again from another quote. The record stays.</p><Area label="Why it is cancelled" value={r.reason} onChange={(reason) => set({ reason })} /></>}
     </FormModal>
   );
-  if ("credit" in form) {
+  if (typeof form === "object" && "credit" in form) {
     const i = o.invoices.find((x) => x.id === form.credit)!;
     return (
       <FormModal title={`Credit note for ${i.number}`} saveLabel="Record credit note" initial={{ number: "", amount: (matchOf(o, i).held || null) as number | null }} onClose={onClose} onSave={(r) => changePurchasing((s, act) => addCredit(s, o.id, i.id, r.number, r.amount ?? 0, act))}>
@@ -165,7 +178,7 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
       </FormModal>
     );
   }
-  const x = o.problems.find((y) => y.id === form.fix)!;
+  const x = o.problems.find((y) => y.id === (form as { fix: string }).fix)!;
   return (
     <FormModal title="Solve the problem" saveLabel="Agree" initial={{ kind: x.proposal?.kind ?? ("replacement" as Fix), note: "" }} onClose={onClose} onSave={(r) => changePurchasing((s, act) => resolveProblem(s, o.id, x.id, r.kind, r.note, act))}>
       {(r, set) => <><SelectField label="What was agreed" value={r.kind} options={FIXES} onChange={(kind) => set({ kind: kind as Fix })} /><p className="quiet stacked">{r.kind === "credit" ? "These items are no longer expected. Money that was already invoiced stays held until the credit note is recorded." : "These items stay expected until they are delivered and accepted."}</p><Area label="Note. The supplier reads this" value={r.note} onChange={(note) => set({ note })} /></>}

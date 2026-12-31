@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { downloadCsv } from "@/data/csv";
-import { afterCount, approveFix, closeMerchandise, compare, countReasons, KINDS, openPoints, placeName, proposeFix, reopenMerchandise, reportCsv, saveCount, startCount, toCount, variantName, type Closing, type Count, type Report } from "@/data/merchandise";
+import { afterCount, approveFix, closeMerchandise, closeShift, compare, countReasons, explainShift, KINDS, openPoints, placeName, proposeFix, reopenMerchandise, reportCsv, reviewShift, saveCount, shiftReasons, shiftResult, startCount, toCount, uncounted, variantName, waiting, type Closing, type Count, type Report } from "@/data/merchandise";
 import { changeMerchandise } from "@/data/merchandise-store";
+import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
@@ -35,8 +36,60 @@ export function CountsScreen() {
       ) : null}
       {counts.map((c) => (c.lines ? <CountPanel key={c.id} d={d} c={c} /> : <CountForm key={c.id} d={d} c={c} />))}
       {counts.length ? null : <p className="empty">No counts yet.</p>}
+      {d.episode ? <ShiftsPart key={`cash ${d.scope}`} d={d} /> : null}
       {d.episode ? <ClosingPart key={d.scope} d={d} /> : null}
     </MerchPage>
+  );
+}
+
+const SHIFT = { matches: ["Matches", "done"], reviewed: ["Difference accepted", "done"], review: ["Waits for review", "in-progress"], explain: ["Difference", "blocked"] } as const;
+/** Everybody may count. What the till expects, and the difference, is for people who may see money. */
+function ShiftsPart({ d }: { d: MerchData }) {
+  const { s, scope } = d;
+  const [doing, setDoing] = useState<"count" | { explain: string } | null>(null);
+  const [problem, setProblem] = useState("");
+  const stands = d.places.filter((p) => p.kind === "stand").map((p) => ({ id: p.id, label: p.name }));
+  const list = (s.shifts ?? []).filter((x) => x.scope === scope).toReversed();
+  const left = uncounted(s, scope);
+  const lost = waiting(s, scope).filter((x) => !x.placeId).length;
+  const close = () => setDoing(null);
+  return (
+    <section className="panel" aria-label="Cash and card">
+      <header><div><h2>Cash and card</h2><p>Count the money when a shift ends. It is compared with the sales at that stand since the count before.</p></div>{d.canEdit && stands.length ? <button type="button" className="button button-small" onClick={() => setDoing("count")}>Count the money</button> : null}</header>
+      {left.length ? <p className="quiet">Not counted yet: {left.map((x) => `${placeName(s, x.placeId)}, ${x.lines} till ${x.lines === 1 ? "line" : "lines"} in ${x.currency}`).join("; ")}.</p> : null}
+      {lost ? <p className="returned">{lost} till {lost === 1 ? "line has" : "lines have"} no known place and {lost === 1 ? "is" : "are"} missing here. <Link href={`/stand-sales?episode=${scope}`}>Match them</Link></p> : null}
+      {list.length ? <ul className="rows">{list.map((x) => {
+        const r = shiftResult(s, x), [text, colour] = SHIFT[r.state], name = placeName(s, x.placeId);
+        const part = (label: string, counted: number, expected: number, difference: number) => <small>{label}: {d.money ? <><Amount n={counted} currency={x.currency} /> counted, <Amount n={expected} currency={x.currency} /> expected{difference ? <b className="loss">, <Amount n={Math.abs(difference)} currency={x.currency} /> {difference < 0 ? "missing" : "too much"}</b> : null}</> : "counted"}</small>;
+        return (
+          <li key={x.id}>
+            <div><b>{name}, <When at={x.at} /></b><small>Counted by {personName(x.by)}{x.note ? ` · ${x.note}` : ""}</small>{part("Cash with the float", x.cash, r.expected.cash, r.cash)}{part("Card", x.card, r.expected.card, r.card)}
+              {x.answer ? <small>{x.answer.reason} · {personName(x.answer.ownerId)} follows it up</small> : null}
+              {x.review ? <small>{r.state === "reviewed" ? "Accepted" : "Accepted before a later till line changed it"} by {personName(x.review.by)}, <When at={x.review.at} /></small> : null}</div>
+            <span className="inline-actions"><Badge colour={colour}>{text}</Badge>
+              {r.state === "review" && d.canApprove && d.money ? <button type="button" className="button button-small" aria-label={`Accept the difference at ${name}`} onClick={() => setProblem(changeMerchandise((y, act) => reviewShift(y, x.id, r, act)))}>Accept</button> : null}
+              {d.canEdit && (r.state === "explain" || r.state === "review") ? <button type="button" className="text-button" aria-label={`Explain the money at ${name}`} onClick={() => setDoing({ explain: x.id })}>Explain</button> : null}</span>
+          </li>
+        );
+      })}</ul> : <p className="empty">No money was counted yet.</p>}
+      <Problem text={problem} />
+      {doing === "count" ? (
+        <FormModal title="Count the money" saveLabel="Save the count" initial={{ placeId: "", currency: left[0]?.currency ?? "EUR", float: null as number | null, cash: null as number | null, card: null as number | null, note: "" }} onClose={close} onSave={(r) => changeMerchandise((y, act) => closeShift(y, scope, r, act))}>
+          {(r, set) => <><p>The moment you save ends the shift. What the till expects shows afterwards, and the count cannot be changed.</p><div className="record-fields two">
+            <SelectField label="Stand" value={r.placeId} empty="Choose" options={stands} onChange={(placeId) => set({ placeId })} />
+            <SelectField label="Currency" value={r.currency} options={CURRENCIES.map((c) => ({ id: c, label: c }))} onChange={(currency) => set({ currency })} />
+            <NumberField label="Cash in the drawer at the start" min={0} step="0.01" value={r.float} onChange={(float) => set({ float })} />
+            <NumberField label="Cash in the drawer now" min={0} step="0.01" value={r.cash} onChange={(cash) => set({ cash })} />
+            <NumberField label="Total of the card slips" min={0} step="0.01" value={r.card} onChange={(card) => set({ card })} />
+            <TextField label="Note" value={r.note} onChange={(note) => set({ note })} />
+          </div></>}
+        </FormModal>
+      ) : doing ? (
+        <FormModal title="Explain the difference" initial={{ reason: "", ownerId: "commercial-lead" }} onClose={close} onSave={(r) => changeMerchandise((y, act) => explainShift(y, doing.explain, r.reason, r.ownerId, act))}>
+          {(r, set) => <><p>Somebody who may approve then accepts the difference. The figures stay as they are.</p><div className="record-fields two"><SelectField label="Reason" value={r.reason} empty="Choose" options={shiftReasons} onChange={(reason) => set({ reason })} /><SelectField label="Who follows it up" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /></div></>}
+        </FormModal>
+      ) : null}
+    </section>
   );
 }
 

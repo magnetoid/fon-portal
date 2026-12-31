@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { isSignedIn } from "@/data/me";
-import { ORDER_STATUS, PURCHASE_STATUS, type OrderStatus, type Papers, type PurchaseStatus, type VendorDocument } from "@/data/purchases";
+import { ORDER_STATUS, PURCHASE_STATUS, STANDING, standingOf, type OrderStatus, type Papers, type PurchaseStatus, type Standing, type Vendor, type VendorDocument } from "@/data/purchases";
 import { resetPurchasing } from "@/data/purchases-store";
 import { formatDate } from "@/data/work";
 import { ModulePage } from "../module-page";
@@ -25,6 +25,10 @@ const ORDER: Record<OrderStatus, string> = { sent: "review", exception: "blocked
 export const OrderBadge = ({ status }: { status: OrderStatus }) => <span className={`badge badge-${ORDER[status]}`}>{ORDER_STATUS[status]}</span>;
 const PAPERS: Record<Papers, [string, string]> = { none: ["No documents", ""], expired: ["A document has expired", "blocked"], soon: ["A document ends soon", "review"], valid: ["Documents valid", "done"] };
 export const PapersBadge = ({ papers }: { papers: Papers }) => <span className={`badge badge-${PAPERS[papers][1]}`}>{PAPERS[papers][0]}</span>;
+
+const STAND: Record<Standing, string> = { new: "", approved: "done", refused: "blocked" };
+export const StandingBadge = ({ v }: { v: Vendor }) => <span className={`badge badge-${STAND[standingOf(v)]}`}>{STANDING[standingOf(v)]}</span>;
+export const Changes = ({ title, list }: { title: string; list: string[] }) => (list.length ? <div className="stacked"><p className="quiet">{title}</p><ul className="warnings">{list.map((x) => <li key={x}>{x}</li>)}</ul></div> : null);
 
 export const FileLink = ({ link, children = "Open the file" }: { link: string; children?: ReactNode }) => (link ? <a href={link} target="_blank" rel="noopener noreferrer">{children}</a> : null);
 export const DocumentLink = ({ d }: { d: VendorDocument }) => <><FileLink link={d.link}><b>{d.title}</b></FileLink><small>{d.until ? `Valid until ${dateText(d.until)}` : "No end date"}</small></>;

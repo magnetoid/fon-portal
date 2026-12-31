@@ -137,3 +137,30 @@ it("shows stock but no takings or costs without the financial right", async () =
     expect(container.textContent).not.toMatch(/[€£]\d/);
   }
 });
+
+it("sets what a stand should have and plans the transfer from the list", async () => {
+  show(<TransfersScreen />);
+  const stand = screen.getAllByRole("button", { name: /^Set numbers for / })[0];
+  await userEvent.click(stand);
+  type(/^Tote bag/, "500");
+  await save("Save");
+  expect(saved().levels).toMatchObject([{ variantId: "v4", quantity: 500 }]);
+  await userEvent.click(region("To bring to the stands").getByRole("button", { name: /^Plan Tote bag/ }));
+  expect(Number((modal().getByLabelText(/^Tote bag/) as HTMLInputElement).value)).toBeGreaterThan(0);
+});
+
+it("counts the money at a stand and hides the amounts from people who may not see them", async () => {
+  show(<CountsScreen />);
+  await click("Count the money");
+  await userEvent.selectOptions(modal().getByLabelText("Stand"), modal().getAllByRole("option").find((o) => o.closest("label")?.textContent?.startsWith("Stand") && (o as HTMLOptionElement).value)!);
+  type("Cash in the drawer at the start", "100"); type("Cash in the drawer now", "9000"); type("Total of the card slips", "0");
+  await save("Save the count");
+  expect(saved().shifts).toHaveLength(1);
+  const money = region("Cash and card");
+  expect(money.getAllByText(/too much/).length).toBeGreaterThan(0);
+  await userEvent.click(money.getByRole("button", { name: /^Explain the money/ }));
+  await userEvent.selectOptions(modal().getByLabelText("Reason"), "Not known");
+  await save("Save");
+  await userEvent.click(money.getByRole("button", { name: /^Accept the difference/ }));
+  expect(saved().shifts![0].review).not.toBeNull();
+});

@@ -62,7 +62,8 @@ function ProposalPanel({ s, o, today, place, canEdit, canApprove, money, sales }
           <p><b>Version {p.n}</b> <ProposalBadge o={o} p={p} /> <span className="quiet">{personName(p.by)}, <When at={p.at} /></span></p>
           <Places s={s} lines={p.lines} />
           <p>{money ? amountText(p, o.currency) : <span className="quiet">Amounts are hidden for your role</span>} · {p.validUntil ? `valid until ${dateText(p.validUntil)}` : "no end date"} · <FileLink link={p.link}>Open the presentation</FileLink></p>
-          {p.review ? <p className={p.review.ok ? "quiet" : "returned"}>{p.review.ok ? "Checked and approved" : "Changes asked"} by {personName(p.review.by)}{p.review.note ? `: ${p.review.note}` : ""}</p> : null}
+          {p.review ? <p className={p.review.ok ? "quiet" : "returned"}>{p.review.ok ? "Checked and approved" : "Changes asked"} by {personName(p.review.by)}{p.review.note ? `: ${p.review.note}` : ""} · <When at={p.review.at} /></p> : null}
+          {p.review?.checks?.length ? <p className="quiet">Looked at: {p.review.checks.join("; ")}</p> : null}
           {p.sent.map((x) => <p key={x.to} className="quiet">Sent to {x.to}, recorded by {personName(x.by)} <When at={x.at} /></p>)}
         </div>
       ))}

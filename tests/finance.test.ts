@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Act } from "@/data/cases";
 import { SAMPLE_COMMERCIAL as K } from "@/data/commercial-sample";
-import { acceptBudget, addPayout, approveExpense, approveSettlement, calculate, cancelExpense, cashOf, closeEpisode, correctPayment, emptyExpense, EMPTY_FINANCE, financeSteps, importSales, linkTo, openPoints, partsFromTerms, providers, readSales, recordPayment, reopenEpisode, reportChanges, reportOf, SALE_COLUMNS, saveExpense, saveSettlement, setRate, settlementMoved, type ExpenseInput, type Finance } from "@/data/finance";
+import { addPaymentLink, assignBalance, breakEven, closeDispute, openDispute, SETTLEMENT_CHECKS, acceptBudget, addPayout, approveExpense, approveSettlement, calculate, cancelExpense, cashOf, closeEpisode, correctPayment, emptyExpense, EMPTY_FINANCE, financeSteps, importSales, linkTo, openPoints, partsFromTerms, providers, readSales, recordPayment, reopenEpisode, reportChanges, reportOf, SALE_COLUMNS, saveExpense, saveSettlement, setRate, settlementMoved, type ExpenseInput, type Finance } from "@/data/finance";
 import { SAMPLE_FINANCE as S, SAMPLE_SOURCES as SRC } from "@/data/finance-sample";
 import { ledgerState, mayMove, obligations, openParts, type Sources } from "@/data/obligations";
 import { EXAMPLE_PLAN } from "@/data/plan";
@@ -194,5 +194,66 @@ describe("closing", () => {
   });
   it("lists what waits for Finance", () => {
     expect(financeSteps(S, SRC, T, "finance-lead").filter((x) => x.scope === E).map((x) => [x.text, x.title])).toEqual([["Approve a cost", "Harbour Insurance, Event liability"], ["Pay", "Northline Travel, due 28 Dec"], ["Check a settlement again", "Harbour Arts Collective"]]);
+  });
+});
+
+describe("owners, proof and disputes", () => {
+  const plan = src.episodes[0].plan;
+  const terms = { caseId: "c1", party: "P", currency: "EUR", streams: ["tickets" as const], feesOff: false, deductions: [], share: 5 };
+  const settled = (() => { const s = ok(importSales(EMPTY_FINANCE, X, "Shop", rows(sale("A", 120)), act)); return ok(approveSettlement(ok(saveSettlement(s, K, X, null, terms, act)), K, "t1", 6, act)); })();
+  const dispute = { text: "Bar sales are missing", amount: 2, link: "", ownerId: "commercial-lead" };
+  it("gives every entry an owner", () => {
+    expect(obligations(S, SRC, E, T).every((o) => !!o.ownerId)).toBe(true);
+    expect(get(S, "order:o1", SRC, E).ownerId).toBe(SRC.purchasing.purchases.find((p) => p.id === "r2")!.ownerId);
+    expect(get(spend(EMPTY_FINANCE, { ownerId: "creative-lead" }), "expense:e1").ownerId).toBe("creative-lead");
+  });
+  it("uses the budget lines of the buyer until Finance places the order", () => {
+    const line = "c1", purchases = SRC.purchasing.purchases.map((p) => (p.id === "r2" ? { ...p, codes: { l1: line } } : p));
+    const episodes = SRC.episodes.map((e) => (e.id === E ? { ...e, plan: { ...plan, costs: [{ ...plan.costs[0], id: line }] } } : e));
+    const from = { ...SRC, episodes, purchasing: { ...SRC.purchasing, purchases } }, none = { ...S, links: S.links.filter((l) => l.key !== "order:o1") };
+    const o = get(none, "order:o1", from, E);
+    expect(o.lines).toEqual([{ lineId: line, amount: o.amount }]);
+    expect(get(none, "order:o1", { ...from, episodes: SRC.episodes.map((e) => (e.id === E ? { ...e, plan: { ...plan, costs: [] } } : e)) }, E).lines).toEqual([]);
+  });
+  it("keeps the confirmation of a payment, once", () => {
+    const o = get(settled, "settlement:t1");
+    expect(recordPayment(settled, o, pay(6, "B-1", { link: "bank" }), T, act)).toMatch(/https/);
+    let s = ok(recordPayment(settled, o, pay(6, "B-1"), T, act));
+    expect(addPaymentLink(s, s.payments[0].id, "x", act)).toMatch(/https/);
+    s = ok(addPaymentLink(s, s.payments[0].id, "https://example.com/bank", act));
+    expect(addPaymentLink(s, s.payments[0].id, "https://example.com/other", act)).toMatch(/already has/);
+  });
+  it("holds only the disputed part, and shows it until it is closed", () => {
+    expect(openDispute(settled, "t1", { ...dispute, amount: 7 }, act)).toMatch(/up to €6/);
+    const s = ok(openDispute(settled, "t1", dispute, act));
+    expect(get(s, "settlement:t1")).toMatchObject({ amount: 6, payable: 4, held: 2 });
+    expect(openPoints(s, src, X, T).some((p) => /€2 in dispute/.test(p.text))).toBe(true);
+    expect(financeSteps(s, src, T, "commercial-lead").map((x) => x.text)).toEqual(["Settle a dispute"]);
+    const done = ok(closeDispute(s, "t1", "d1", "The bar is not part of it", act));
+    expect(get(done, "settlement:t1")).toMatchObject({ payable: 6, held: 0 });
+    expect(closeDispute(done, "t1", "d1", "Again", act)).toMatch(/already closed/);
+    // Editing the terms keeps the dispute.
+    expect(ok(saveSettlement(s, K, X, "t1", terms, act)).settlements[0].disputes).toHaveLength(1);
+  });
+  it("approves a share only after every check, and a second version needs a reason", () => {
+    const more = ok(importSales(settled, X, "Shop", rows(refund("R", "A", 20)), act)), checks = SETTLEMENT_CHECKS;
+    expect(approveSettlement(more, K, "t1", 5, act, { checks: checks.slice(1), note: "" })).toBe(`Not checked yet: ${checks[0]}.`);
+    expect(approveSettlement(more, K, "t1", 5, act, { checks, note: "" })).toMatch(/why this version is different/);
+    expect(ok(approveSettlement(more, K, "t1", 5, act, { checks, note: "A refund" })).settlements[0].versions[1]).toMatchObject({ checks, note: "A refund", due: 5 });
+  });
+  it("gives a payout difference to somebody until it is gone", () => {
+    let s = ok(importSales(EMPTY_FINANCE, X, "Shop", rows(sale("A", 100, 10, 5)), act));
+    s = ok(assignBalance(s, X, "shop", "EUR", "commercial-lead", "Asked them", act));
+    expect(financeSteps(s, src, T, "commercial-lead").map((x) => x.text)).toEqual(["Explain a payout difference"]);
+    s = ok(addPayout(s, X, { provider: "Shop", ref: "P1", date: T, amount: 95, currency: "EUR" }, T, act));
+    expect(financeSteps(s, src, T, "commercial-lead")).toEqual([]);
+    expect(assignBalance(s, X, "Shop", "EUR", "commercial-lead", "", act)).toMatch(/match here/);
+  });
+  it("counts the tickets that are still needed", () => {
+    const s = ok(importSales(EMPTY_FINANCE, X, "Shop", rows(sale("A", 100), sale("B", 100), refund("R", "A", 100)), act));
+    const even = breakEven(s, X, { ...plan, name: "Test" }, reportOf(s, src, X, T));
+    expect(even.sold).toBe(1);
+    const dear = spend(s, { amount: 50000 });
+    expect(breakEven(dear, X, { ...plan, name: "Test" }, reportOf(dear, src, X, T)).now!).toBeGreaterThan(even.planned!);
   });
 });

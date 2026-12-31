@@ -4,6 +4,7 @@
  * Every change returns a new state, or a sentence that says why nothing changed.
  */
 import { finish, itemNamed, itemState, openCase, type Act, type Case } from "./cases";
+import { toCsv } from "./csv";
 import type { Episode } from "./setup";
 import { addDays, createItem, formatDate, personName, safeLink, type Scope, type WorkItem } from "./work";
 import type { Sheet } from "./worksheet";
@@ -26,10 +27,11 @@ export type Amounts = { cash: number; contra: number; inKind: number };
 export const CHECKS = ["Names and event facts", "Audience numbers have a source", "Benefits match the package", "Prices, tax and validity", "Rights for photos and logos", "Contact and next step"];
 export type Proposal = Amounts & {
   n: number; by: string; at: string; link: string; lines: Line[]; validUntil: string | null;
-  review: null | { ok: boolean; note: string; by: string; at: string }; sent: { to: string; by: string; at: string }[];
+  /** `checks` is what the person looked at. Older reviews do not say. */
+  review: null | { ok: boolean; note: string; by: string; at: string; checks?: string[] }; sent: { to: string; by: string; at: string }[];
 };
 export type Payment = { id: string; label: string; amount: number; when: "signed" | "delivered" | "date"; due: string | null };
-export type Proof = { n: number; link: string; by: string; at: string; checked: null | { by: string; at: string }; answer: null | "accepted" | "changes"; note: string };
+export type Proof = { n: number; link: string; by: string; at: string; checked: null | { by: string; at: string }; answer: null | "accepted" | "changes"; note: string; answeredAt?: string };
 export type Benefit = { id: string; placementId: string; title: string; quantity: number; due: string | null; ownerId: string; proofs: Proof[]; waived: string };
 export type Deal = { n: number; by: string; at: string; caseId: string; benefits: Benefit[]; payments: Payment[]; ended: string };
 export type Opportunity = {
@@ -281,7 +283,7 @@ export function reviewProposal(s: Commercial, id: string, n: number, ok: boolean
   if (last.review) return "This version was already reviewed.";
   if (ok && CHECKS.some((c) => !checks.includes(c))) return `Not checked yet: ${CHECKS.filter((c) => !checks.includes(c)).join(", ")}.`;
   if (!ok && !note.trim()) return "Say what should change.";
-  return put(s, log(changeLast(o, { review: { ok, note: note.trim(), ...act } }), act, ok ? `Approved proposal version ${n}` : `Returned proposal version ${n}: ${note.trim()}`));
+  return put(s, log(changeLast(o, { review: { ok, note: note.trim(), ...(ok ? { checks: CHECKS.filter((c) => checks.includes(c)) } : {}), ...act } }), act, ok ? `Approved proposal version ${n}` : `Returned proposal version ${n}: ${note.trim()}`));
 }
 export function sendProposal(s: Commercial, id: string, n: number, to: string, today: string, act: Act): R {
   const o = opportunity(s, id);
@@ -365,7 +367,7 @@ export function answerProof(s: Commercial, id: string, benefitId: string, n: num
   if (!last.checked) return "The sponsor has not seen this proof yet.";
   if (last.answer) return "The sponsor already answered.";
   if (answer === "changes" && !note.trim()) return "Say what the sponsor wants changed.";
-  return withBenefit(s, id, benefitId, { proofs: b.proofs.with(-1, { ...last, answer, note: note.trim() }) }, act, answer === "accepted" ? `The sponsor accepted ${b.title}` : `The sponsor asked for a change to ${b.title}`);
+  return withBenefit(s, id, benefitId, { proofs: b.proofs.with(-1, { ...last, answer, note: note.trim(), answeredAt: act.at }) }, act, answer === "accepted" ? `The sponsor accepted ${b.title}` : `The sponsor asked for a change to ${b.title}`);
 }
 export function waiveBenefit(s: Commercial, id: string, benefitId: string, text: string, act: Act): R {
   const b = benefitOf(s, id, benefitId);
@@ -390,8 +392,31 @@ export function paymentState(o: Opportunity, p: Payment, cases: Case[], today: s
 /** The only thing a sponsor may receive: the signed benefits, checked proofs and agreed changes. */
 export const sponsorView = (s: Commercial, o: Opportunity) => ({
   company: accountOf(s, o).name, contact: personName(accountOf(s, o).ownerId),
-  benefits: o.deal!.benefits.map((b) => ({ id: b.id, title: b.title, quantity: b.quantity, due: b.due, done: benefitDone(b), instead: b.waived, proofs: b.proofs.filter((p) => p.checked).map((p) => ({ n: p.n, link: p.link, answer: p.answer, note: p.note })) })),
+  benefits: o.deal!.benefits.map((b) => ({ id: b.id, title: b.title, quantity: b.quantity, due: b.due, done: benefitDone(b), instead: b.waived, proofs: b.proofs.filter((p) => p.checked).map((p) => ({ n: p.n, link: p.link, answer: p.answer, note: p.note, at: p.at, checkedBy: personName(p.checked!.by), answeredAt: p.answeredAt ?? "" })) })),
 });
+export const PLACE_STATES = { proposed: "Proposed", held: "Held", deliver: "To deliver", check: "Proof to check", sponsor: "Waits for the sponsor", changes: "Changes asked", delivered: "Delivered", instead: "Agreed instead" };
+export type PlaceState = keyof typeof PLACE_STATES;
+export type PlaceRow = { key: string; o: Opportunity; sponsor: string; place: string; placementId: string; quantity: number; state: PlaceState; ownerId: string; due: string | null; proof: string; late: boolean };
+export function benefitState(b: Benefit): PlaceState {
+  const p = b.proofs.at(-1);
+  return b.waived ? "instead" : p?.answer === "accepted" ? "delivered" : p?.answer === "changes" ? "changes" : p?.checked ? "sponsor" : p ? "check" : "deliver";
+}
+/** Every place with every sponsor, from the first proposal until it is delivered. */
+export function placeRows(s: Commercial, today: string): PlaceRow[] {
+  return s.opportunities.flatMap((o): PlaceRow[] => {
+    const sponsor = accountOf(s, o).name, base = { o, sponsor, proof: "", late: false };
+    if (o.deal) return o.deal.ended ? [] : o.deal.benefits.map((b) => {
+      const state = benefitState(b);
+      return { ...base, key: `${o.id} ${b.id}`, place: b.title, placementId: b.placementId, quantity: b.quantity, state, ownerId: b.ownerId, due: b.due, proof: b.proofs.at(-1)?.link ?? "", late: !benefitDone(b) && !!b.due && !!today && b.due < today };
+    });
+    if (!isOpen(o)) return [];
+    const hold = liveHold(o, today), last = o.proposals.at(-1), ownerId = accountOf(s, o).ownerId;
+    const row = (l: Line, state: PlaceState, due: string | null) => ({ ...base, key: `${o.id} ${state} ${l.placementId}`, place: placementName(s, l.placementId), placementId: l.placementId, quantity: l.quantity, state, ownerId, due });
+    return [...(hold?.lines ?? []).map((l) => row(l, "held", hold!.until)), ...(last?.lines ?? []).filter((l) => !amountIn(hold?.lines, l.placementId)).map((l) => row(l, "proposed", last!.validUntil))];
+  }).toSorted((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || a.sponsor.localeCompare(b.sponsor));
+}
+export const placeProgress = (list: { done: boolean; instead: unknown }[]) => ({ accepted: list.filter((b) => b.done && !b.instead).length, needed: list.filter((b) => !b.instead).length, waived: list.filter((b) => b.instead).length });
+export const placesCsv = (list: PlaceRow[], episode: (scope: Scope) => string) => toCsv([["Sponsor", "Place", "Episode", "Quantity", "State", "Who delivers", "Deadline", "Late", "Proof"], ...list.map((x) => [x.sponsor, x.place, episode(x.o.scope), x.quantity, PLACE_STATES[x.state], personName(x.ownerId), x.due ?? "", x.late ? "Yes" : "", x.proof])]);
 /** Sums by currency, with the kinds of value kept apart. */
 export function totals(list: Opportunity[]) {
   const currencies = [...new Set(list.map((o) => o.currency))].sort();

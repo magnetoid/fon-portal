@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { money } from "@/data/artists";
 import { downloadCsv, toCsv } from "@/data/csv";
-import { addPayout, earned, importSales, owedBy, providers, readSales, SALE_COLUMNS, TYPE_COLUMN } from "@/data/finance";
+import { addPayout, assignBalance, earned, importSales, owedBy, providers, readSales, SALE_COLUMNS, TYPE_COLUMN, watchOf } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { CURRENCIES } from "@/data/plan";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { dateText } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
-import { DateField, NumberField, SelectField, TextField } from "../work/fields";
+import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { Amount, FinancePage, MoneyTable, useFinanceData } from "./parts";
 
 const SHOWN = 50;
@@ -19,6 +19,7 @@ const EXAMPLE = [[...SALE_COLUMNS, TYPE_COLUMN], ["sale", "A-1001", "", "tickets
 export function SalesScreen() {
   const d = useFinanceData();
   const [doing, setDoing] = useState("");
+  const [asking, setAsking] = useState<{ provider: string; currency: string } | null>(null);
   const close = () => setDoing("");
   const list = providers(d.f, d.scope);
   const sales = d.f.sales.filter((x) => x.scope === d.scope).toReversed();
@@ -34,6 +35,10 @@ export function SalesScreen() {
             {list.map((p) => <tr key={p.provider + p.currency}><th scope="row">{p.provider}<small>{p.currency}</small></th>{[p.gross, p.discount, p.refunds, p.tax, p.fees, p.earned, p.owed, p.received, p.balance].map((n, i) => <td key={i}><Amount n={n} currency={p.currency} /></td>)}</tr>)}
           </MoneyTable>
         ) : <p className="empty">No sales yet.</p>}
+        {list.some((p) => p.balance) ? <><h3>Payouts and sales that do not match</h3><ul className="rows">{list.filter((p) => p.balance).map((p) => {
+          const w = watchOf(d.f, d.scope, p);
+          return <li key={p.provider + p.currency}><div><b>{p.provider}: {money(Math.abs(p.balance), p.currency)} {p.balance > 0 ? "not paid out yet" : "paid out too much"}</b><small>{w ? `${personName(w.ownerId)} finds out why${w.note ? `: ${w.note}` : ""}` : "Nobody is looking into it"}</small></div>{d.canEdit ? <button type="button" className="button button-small" aria-label={`${w ? "Give to somebody else" : "Give to somebody"}, ${p.provider}`} onClick={() => setAsking(p)}>{w ? "Give to somebody else" : "Give to somebody"}</button> : null}</li>;
+        })}</ul></> : null}
       </section>
       <div className="two-columns">
         <section className="panel" aria-label="Payouts">
@@ -46,6 +51,11 @@ export function SalesScreen() {
           {sales.length > SHOWN ? <p className="quiet">The last {SHOWN} of {sales.length}.</p> : null}
         </section>
       </div>
+      {asking ? (
+        <FormModal title={`Difference at ${asking.provider}`} initial={{ ownerId: watchOf(d.f, d.scope, asking)?.ownerId ?? "finance-lead", note: "" }} onClose={() => setAsking(null)} onSave={(r) => changeFinance((s, act) => assignBalance(s, d.scope, asking.provider, asking.currency, r.ownerId, r.note, act))}>
+          {(r, set) => <><p>It stays on their list until payouts and sales match.</p><SelectField label="Who finds out why" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><Area label="What is known so far" value={r.note} onChange={(note) => set({ note })} /></>}
+        </FormModal>
+      ) : null}
       {doing === "sales" ? (
         <FormModal title="Add a sales list" saveLabel="Add" initial={{ provider: "", text: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => importSales(s, d.scope, r.provider, r.text, act))}>
           {(r, set) => {

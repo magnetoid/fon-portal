@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { downloadCsv } from "@/data/csv";
-import { acceptBudget, budgetsOf, cashCsv, cashOf, rateOf, reportCsv, reportOf, setRate } from "@/data/finance";
+import { acceptBudget, breakEven, budgetsOf, cashCsv, cashOf, rateOf, reportCsv, reportOf, setRate } from "@/data/finance";
 import { changeFinance } from "@/data/finance-store";
 import { evaluate } from "@/data/plan";
 import { planOf } from "@/data/setup";
@@ -19,12 +19,14 @@ export function BudgetScreen() {
   return <FinancePage d={d} title="Budget & cash" note="The plan from Setup next to what is agreed, sold and paid. All figures are in EUR.">{d.episode ? <Budget key={d.scope} d={d} /> : null}</FinancePage>;
 }
 
+const tickets = (n: number | null) => n ?? "None";
 const KIND = { done: ["Moved", "done"], agreed: ["Agreed", "in-progress"], plan: ["Planned", ""] } as const;
 function Budget({ d }: { d: FinanceData }) {
   const [withPlan, setWithPlan] = useState(true);
   const { f, src, scope, today } = d;
   const cash = useMemo(() => cashOf(f, src, scope, today, withPlan), [f, src, scope, today, withPlan]);
   const report = useMemo(() => reportOf(f, src, scope, today), [f, src, scope, today]);
+  const even = useMemo(() => breakEven(f, scope, planOf(d.episode!), report), [f, scope, d.episode, report]);
   const name = d.episode!.name;
   const later = cash.undated.reduce((n, m) => n + m.amount, 0);
   return (
@@ -41,6 +43,14 @@ function Budget({ d }: { d: FinanceData }) {
             {cash.undated.map((m, i) => <tr key={`u${i}`}><th scope="row">{m.label}<small>No day yet</small></th><td><Amount n={m.amount} /></td><td>–</td><td><Badge colour={KIND[m.kind][1]}>{KIND[m.kind][0]}</Badge></td></tr>)}
           </MoneyTable>
         ) : <p className="empty">No money is planned or agreed yet.</p>}
+      </section>
+
+      <section className="panel" aria-label="Break-even">
+        <h2>Tickets to break even</h2>
+        <p>Worked out from the plan in <Link href="/setup?view=budget">Setup</Link>: ticket price, spending per visitor, sponsors and costs.</p>
+        <Counts items={[["In the plan", tickets(even.planned)], ["With what is agreed", tickets(even.now)], ["Share of the capacity", even.now === null || !even.capacity ? "–" : `${Math.ceil((even.now * 100) / even.capacity)}%`], ["Sold so far", even.sold], ["Still to sell", even.now === null ? "–" : Math.max(0, even.now - even.sold)]]} />
+        {even.now === null ? <p className="returned">Each visitor costs more than they bring in, so no number of tickets covers the costs.</p> : even.capacity && even.now > even.capacity ? <p className="returned">This is more than the capacity of {even.capacity}.</p> : null}
+        {even.over ? <p className="quiet">{eur(even.over)} more was agreed than the plan has for these costs.</p> : null}
       </section>
 
       <section className="panel" aria-label="Budget against reality">

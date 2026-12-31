@@ -9,7 +9,7 @@ import { PARTY, SAMPLE_CASES, say, type Case } from "@/data/cases";
 import { changeCase, getCases, resetCases, startCase } from "@/data/cases-store";
 import { signInAs, type Me } from "@/data/me";
 import { isSharedId } from "@/data/numbering";
-import { award, decidePurchase, emptyVendor, invite, orderStatus, SAMPLE_PURCHASING, savePurchase, saveVendor, sendQuote, submitPurchase, vendorById, type Order } from "@/data/purchases";
+import { askChange, correctInvoice, decideVendor, reviewDocument, award, decidePurchase, emptyVendor, invite, orderStatus, SAMPLE_PURCHASING, savePurchase, saveVendor, sendQuote, submitPurchase, vendorById, type Order } from "@/data/purchases";
 import { changePurchasing, getPurchasing, resetPurchasing } from "@/data/purchases-store";
 import { resetSetup } from "@/data/setup-store";
 import { businessEntries, isBusinessInput, toBusinessInput, whyNotSaved, type BusinessInput, type SavedBusiness } from "@/data/shared-business";
@@ -59,6 +59,8 @@ beforeEach(async () => {
   };
 });
 afterEach(() => { cleanup(); stop(); signInAs(null); vi.useRealTimers(); });
+
+const FIXED = "What was already sent or written down cannot change.", NAME = "This was written under another name.";
 
 it("accepts everything the screens make, and refuses other fields, ids, links and codes", () => {
   const real = (id: string) => (/^\w\d+$/.test(id) ? `${id[0]}abcde${id.slice(1)}` : id);
@@ -194,7 +196,6 @@ it("does not let anybody change what was sent, or write under another name", () 
   startCase({ typeId: "crew", scope: LIS, party: "Test Crew", contact: "", ownerId: ANA });
   const made: Case = last(getCases());
   const item = { ...made.items[0], revisions: [{ n: 1, by: ANA, at: b.history[0].at, text: "Offer", link: "", decisions: [] }] }, c = { ...made, items: [item, ...made.items.slice(1)] };
-  const FIXED = "What was already sent or written down cannot change.", NAME = "This was written under another name.";
   expect(whyNotSaved("booking", b, { ...b, offers: [{ ...b.offers[0], terms: { ...terms, fee: 1 } }] }, ANA)).toBe(FIXED);
   expect(whyNotSaved("booking", b, { ...b, dealN: 7 }, ANA)).toBe("These terms are not agreed.");
   expect(whyNotSaved("booking", { ...b, dealN: 1 }, { ...b, dealN: null }, ANA)).toBe(FIXED);
@@ -210,4 +211,19 @@ it("says in the screen that new purchases are shared", async () => {
   globalThis.fetch = async (to) => Response.json(String(to) === "/api/me" ? person(ANA) : []);
   render(<WorkspaceProvider><PurchasesScreen /></WorkspaceProvider>);
   expect(await screen.findByText(/Purchases and suppliers that you add are shared/)).toBeTruthy();
+});
+
+it("accepts package 3 records, and keeps what was decided", () => {
+  const act = { by: ANA, at: "2026-12-23T10:00:00.000Z" }, get = <T,>(r: T | string): T => { if (typeof r === "string") throw new Error(r); return r; };
+  const S = SAMPLE_PURCHASING, o = S.orders[0], bill = o.invoices.find((i) => !i.credits.length)!;
+  const asked = get(askChange(S, "r1", "v1", 1, "Add cables", "2026-12-30", "2026-12-23", act)).purchases[0];
+  const order = get(correctInvoice(S, o.id, bill.id, { ...bill, number: "OTHER" }, "Wrong number", act)).orders[0];
+  const vendor = get(decideVendor(get(reviewDocument(S, "v3", S.vendors[2].documents[0].id, true, "", act)), "v3", true, "", act)).vendors[2];
+  const input = (kind: string, record: object, letter: string) => JSON.parse(JSON.stringify({ kind, version: 1, record: { ...record, id: `${letter}abcdef` } }));
+  const finished = { ...order, purchaseId: "rabcdef", code: "PO-ABCDEF", receipts: [{ ...order.receipts[0], day: "2026-12-22", checkedBy: ANA }] };
+  expect([input("vendor", vendor, "v"), input("purchase", { ...asked, code: "R-ABCDEF", codes: { l1: "venue" } }, "r"), input("order", finished, "o")].map((x) => isBusinessInput(x))).toEqual([true, true, true]);
+  expect([whyNotSaved("vendor", S.vendors[2], vendor, ANA), whyNotSaved("purchase", S.purchases[0], asked, ANA), whyNotSaved("order", o, order, ANA)]).toEqual(["", "", ""]);
+  // Nobody signs for somebody else, and a decision is not taken back.
+  expect([whyNotSaved("vendor", S.vendors[2], vendor, BEN), whyNotSaved("order", o, order, BEN)]).toEqual([NAME, NAME]);
+  expect([whyNotSaved("vendor", vendor, S.vendors[2], ANA), whyNotSaved("order", order, { ...order, invoices: o.invoices }, ANA)]).toEqual([FIXED, FIXED]);
 });

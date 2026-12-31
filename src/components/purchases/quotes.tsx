@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { money as amount } from "@/data/artists";
 import { PARTY } from "@/data/cases";
-import { amounts, ask, award, cheapest, compare, invite, leftToOrder, papersOf, rateOf, setRate, vendorById, type Compared, type Invite, type Purchase, type Purchasing, type Quote } from "@/data/purchases";
+import { amounts, ask, askChange, award, cheapest, compare, invite, leftToOrder, papersOf, quoteChanges, rateOf, setRate, standingOf, vendorById, wantedOf, type Compared, type Invite, type Purchase, type Purchasing, type Quote } from "@/data/purchases";
 import { changePurchasing } from "@/data/purchases-store";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField } from "../work/fields";
-import { dateText, FileLink, PapersBadge, Problem, supplierHref } from "./parts";
+import { Changes, dateText, FileLink, PapersBadge, Problem, StandingBadge, supplierHref } from "./parts";
 
 export function QuotesPanel({ s, p, today, canEdit, money }: { s: Purchasing; p: Purchase; today: string; canEdit: boolean; money: boolean }) {
   const [inviting, setInviting] = useState(false);
@@ -106,14 +106,20 @@ export function QuoteLines({ p, q }: { p: Pick<Purchase, "lines">; q: Quote }) {
 
 function InviteRow({ s, p, i, today, canEdit, money }: { s: Purchasing; p: Purchase; i: Invite; today: string; canEdit: boolean; money: boolean }) {
   const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
   const v = vendorById(s, i.vendorId);
+  const wanted = wantedOf(i);
+  const last = i.quotes.length;
+  const mayAsk = canEdit && money && last > 0 && !wanted && !i.withdrawn && !s.orders.some((o) => o.purchaseId === p.id && o.vendorId === v.id && !o.cancelled);
   const late = !i.quotes.length && !!today && i.deadline < today;
   return (
     <details className="case-item">
-      <summary><b>{v.name}</b><PapersBadge papers={papersOf(v, today)} /><span className={late ? "due due-late" : "quiet"}>{i.quotes.length ? `${i.quotes.length} ${i.quotes.length === 1 ? "version" : "versions"}` : `Quote due ${dateText(i.deadline)}${late ? " · overdue" : ""}`}</span></summary>
+      <summary><b>{v.name}</b><PapersBadge papers={papersOf(v, today)} />{standingOf(v) === "refused" ? <StandingBadge v={v} /> : null}{wanted ? <span className="chip">Changed quote asked for</span> : null}<span className={late ? "due due-late" : "quiet"}>{i.quotes.length ? `${i.quotes.length} ${i.quotes.length === 1 ? "version" : "versions"}` : `Quote due ${dateText(i.deadline)}${late ? " · overdue" : ""}`}</span></summary>
       <div>
         <p><Link href={supplierHref(v.id)}>Supplier record</Link></p>
-        {money ? i.quotes.toReversed().map((q) => <article key={q.n} className="revision"><p><b>Version {q.n}</b> <When at={q.at} />{q.spec < p.spec ? <span className="chip">For specification {q.spec}</span> : null}</p><QuoteLines p={p} q={q} /></article>) : null}
+        {money ? i.quotes.toReversed().map((q) => <article key={q.n} className="revision"><p><b>Version {q.n}</b> <When at={q.at} />{q.spec < p.spec ? <span className="chip">For specification {q.spec}</span> : null}</p><Changes title={`Different from version ${q.n - 1}`} list={quoteChanges(p, i.quotes, q.n)} /><QuoteLines p={p} q={q} /></article>) : null}
+        {i.requests?.length ? <><h3>Changes asked for</h3><ul className="rows">{i.requests.toReversed().map((r) => <li key={r.n}><div><b>{r.text}</b><small>For version {r.n}, until {dateText(r.until)} · {personName(r.by)} <When at={r.at} /></small></div><span className="quiet">{r === wanted ? (today && r.until < today ? "Overdue" : "Waiting") : `Answered with version ${r.n + 1}`}</span></li>)}</ul></> : null}
+        {mayAsk ? <button type="button" className="button button-small" onClick={() => setAsking(true)}>Ask for a changed quote</button> : null}
         <ul className="comments">{i.messages.map((m) => <li key={m.id}><b>{m.by === PARTY ? v.name : personName(m.by)}</b> <When at={m.at} /><p>{m.text}</p></li>)}</ul>
         {canEdit ? (
           <form className="send-form" onSubmit={(e) => { e.preventDefault(); if (!changePurchasing((x, act) => ask(x, p.id, v.id, text, act))) setText(""); }}>
@@ -121,6 +127,11 @@ function InviteRow({ s, p, i, today, canEdit, money }: { s: Purchasing; p: Purch
           </form>
         ) : null}
       </div>
+      {asking ? (
+        <FormModal title={`Ask ${v.name} for a changed quote`} saveLabel="Ask" initial={{ text: "", until: null as string | null }} onClose={() => setAsking(false)} onSave={(r) => changePurchasing((x, act) => askChange(x, p.id, v.id, last, r.text, r.until, today, act))}>
+          {(r, set) => <><p>Version {last} stays readable. Other suppliers do not see this.</p><Area label="What should change. The supplier reads this" value={r.text} onChange={(t) => set({ text: t })} /><DateField label="New quote until" value={r.until} onSave={(until) => set({ until })} /></>}
+        </FormModal>
+      ) : null}
     </details>
   );
 }

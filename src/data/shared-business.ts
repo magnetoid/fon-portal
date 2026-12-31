@@ -85,6 +85,8 @@ const price = shape({ lineId: text(80), quantity: amount, price: amount });
 const fix = oneOf(FIXES.map((f) => f.id));
 const use = shape({ channels: list(oneOf(CHANNELS), 20), territory: text(), from: maybeDay, until: maybeDay });
 
+const decision = shape({ ok: yes, note: LONG, ...act });
+
 const CHECKS: Record<BusinessKind, Check> = {
   case: shape({
     id: isSharedId, code: text(20), typeId: oneOf(CASE_TYPES.map((t) => t.id)), scope: text(80), party: name, contact: text(), ownerId: who, stage: whole,
@@ -105,14 +107,14 @@ const CHECKS: Record<BusinessKind, Check> = {
   output: shape({ id: isSharedId, scope: text(80), stage: name, resolution: name, ratio: text(), map: LONG, version: whole }),
   cue: shape({ id: isSharedId, bookingId: isSharedId, title: name, link: realLink, fileVersion: whole, operatorId: who, fallback: LONG, check: orNull(shape({ fileVersion: whole, output: text(80), ...act })),
     offset: maybe(orNull(whole)), timebase: maybe(text()), format: maybe(text()), runs: maybe(list(shape({ what: oneOf(CUE_RUNS.map((r) => r.id)), note: LONG, fileVersion: whole, ...act }), 500)) }),
-  vendor: shape({ id: isSharedId, name, category: oneOf(VENDOR_CATEGORIES.map((c) => c.id)), contact: text(), email: text(), city: text(), documents: list(shape({ id: text(80), title: name, link, until: maybeDay }), 500), hidden }),
+  vendor: shape({ id: isSharedId, name, category: oneOf(VENDOR_CATEGORIES.map((c) => c.id)), contact: text(), email: text(), city: text(), documents: list(shape({ id: text(80), title: name, link, until: maybeDay, review: maybe(decision) }), 500), decisions: maybe(list(decision, 500)), hidden }),
   purchase: shape({
     id: isSharedId, code: text(20), scope: text(80), title: name, kind: oneOf(["goods", "service"]), department: oneOf(DEPARTMENTS), ownerId: who, approverId: who, site: text(), needBy: maybeDay, budget: orNull(amount), link,
     lines: list(shape({ id: text(80), item: name, quantity: amount, unit: text(), spec: LONG, criteria: LONG }), 500), spec: whole, state: oneOf(["draft", "submitted", "approved", "returned"]), note: LONG,
-    approved: orNull(shape({ spec: whole, budget: amount, ...act })), closed: LONG, history, hidden, forBooking: maybe(text(80)), rider: maybe(whole),
+    approved: orNull(shape({ spec: whole, budget: amount, ...act })), closed: LONG, history, hidden, forBooking: maybe(text(80)), rider: maybe(whole), codes: maybe((x) => isRecord(x) && Object.entries(x).length <= 500 && Object.entries(x).every(([k, v]) => isText(k, 80) && isText(v, 80))),
     rates: (x) => isRecord(x) && Object.entries(x).every(([k, v]) => currency(k) && amount(v) && v !== 0),
     invites: list(shape({
-      vendorId: text(80), at: time, deadline: day, messages: list(note), withdrawn: yes,
+      vendorId: text(80), at: time, deadline: day, messages: list(note), withdrawn: yes, requests: maybe(list(shape({ n: whole, text: LONG, until: day, ...act }), 200)),
       quotes: list(shape({ currency, freight: (x) => x === "included" || amount(x), taxIncluded: yes, taxRate: (x) => amount(x) && (x as number) <= 100, leadDays: orNull(amount), validUntil: maybeDay, terms: LONG, note: LONG, link, n: whole, ...act, spec: whole, lines: list(price, 500) }), 200),
     }), 200),
   }),
@@ -122,12 +124,12 @@ const CHECKS: Record<BusinessKind, Check> = {
       n: whole, ...act, freight: amount, taxIncluded: yes, taxRate: amount, site: text(), delivery: maybeDay, terms: LONG, reason: LONG,
       lines: list(shape({ lineId: text(80), quantity: amount, price: amount, item: name, unit: text() }), 500), answer: orNull(shape({ kind: oneOf(["accepted", "exception"]), note: LONG, at: time })),
     }), 200),
-    receipts: list(shape({ id: text(80), note: name, carrier: text(), link, remark: LONG, ...act, lines: list(shape({ lineId: text(80), accepted: amount, damaged: amount, rejected: amount }), 500) })),
+    receipts: list(shape({ id: text(80), note: name, carrier: text(), link, remark: LONG, ...act, lines: list(shape({ lineId: text(80), accepted: amount, damaged: amount, rejected: amount }), 500), day: maybe(day), checkedBy: maybe(who) })),
     problems: list(shape({
       id: text(80), lineId: text(80), quantity: amount, kind: oneOf(["damaged", "rejected", "missing"]), ownerId: who, due: maybeDay, text: LONG,
       proposal: orNull(shape({ kind: fix, note: LONG, at: time })), resolution: orNull(shape({ kind: fix, note: LONG, ...act })),
     })),
-    invoices: list(shape({ id: text(80), number: name, ...act, link, freight: amount, lines: list(price, 500), credits: list(shape({ number: name, amount, at: time }), 200) })),
+    invoices: list(shape({ id: text(80), number: name, ...act, link, freight: amount, lines: list(price, 500), credits: list(shape({ number: name, amount, at: time }), 200), cancelled: maybe(shape({ reason: LONG, ...act })), replaces: maybe(text(80)) })),
   }),
 };
 const LETTER: Partial<Record<BusinessKind, string>> = { case: "C", booking: "B", purchase: "R", order: "PO" };
@@ -190,18 +192,22 @@ export function whyNotSaved(kind: BusinessKind, before: unknown, after: unknown,
     const old = before as Cue | null, x = after as Cue;
     kept(old?.runs, x.runs ?? []);
     need(!x.check || same(old?.check, x.check) || x.check.by === me, NAME);
-  } else if (kind === "vendor") kept((before as Vendor | null)?.documents, (after as Vendor).documents);
-  else if (kind === "purchase") {
+  } else if (kind === "vendor") {
+    const old = before as Vendor | null, x = after as Vendor;
+    const read = (a: { by: string } | undefined, b: { by: string } | undefined) => { once(a, b); need(!b || !!a || b.by === me, NAME); };
+    kept(old?.documents, x.documents, (d, e) => { read(d.review, e.review); return same(without(d, "review"), without(e, "review")); }, (d) => read(undefined, d.review));
+    kept(old?.decisions, x.decisions ?? []);
+  } else if (kind === "purchase") {
     const old = before as Purchase | null, x = after as Purchase;
     kept(old?.history, x.history);
     need(x.spec === (old?.spec ?? x.spec) || x.spec > old!.spec, FIXED);
-    const inside = (i: Purchase["invites"][number] | null, j: Purchase["invites"][number]) => { numbered(j.quotes); kept(i?.quotes, j.quotes); kept(i?.messages, j.messages); };
+    const inside = (i: Purchase["invites"][number] | null, j: Purchase["invites"][number]) => { numbered(j.quotes); kept(i?.quotes, j.quotes); kept(i?.messages, j.messages); kept(i?.requests, j.requests ?? []); };
     kept(old?.invites, x.invites, (i, j) => { inside(i, j); return i.vendorId === j.vendorId; }, (j) => inside(null, j));
   } else if (kind === "order") {
     const old = before as Order | null, x = after as Order;
     kept(old?.history, x.history); kept(old?.receipts, x.receipts); numbered(x.versions);
     kept(old?.versions, x.versions, (v, w) => same(without(v, "answer"), without(w, "answer")) && (v.answer === null || same(v.answer, w.answer)));
-    kept(old?.invoices, x.invoices, (i, j) => { kept(i.credits, j.credits); return same(without(i, "credits"), without(j, "credits")); });
+    kept(old?.invoices, x.invoices, (i, j) => { kept(i.credits, j.credits); once(i.cancelled, j.cancelled); need(!j.cancelled || !!i.cancelled || j.cancelled.by === me, NAME); return same(without(i, "credits", "cancelled"), without(j, "credits", "cancelled")); });
     kept(old?.problems, x.problems, (p, q) => { once(p.resolution, q.resolution); need(!q.resolution || !!p.resolution || q.resolution.by === me, NAME); return same(without(p, "proposal", "resolution", "ownerId", "due"), without(q, "proposal", "resolution", "ownerId", "due")); });
     if (old?.cancelled) need(old.cancelled === x.cancelled, FIXED);
   }

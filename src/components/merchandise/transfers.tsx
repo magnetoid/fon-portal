@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cancelTransfer, openIn, openOf, placeName, planTransfer, receiveTransfer, sendTransfer, settleMissing, stockAt, variantName, type Transfer } from "@/data/merchandise";
+import { cancelTransfer, levelOf, openIn, openOf, placeName, planTransfer, receiveTransfer, restock, sendTransfer, setLevels, settleMissing, stockAt, variantName, type Transfer } from "@/data/merchandise";
 import { changeMerchandise } from "@/data/merchandise-store";
 import { personName } from "@/data/work";
 import { Area } from "../artists/parts";
@@ -16,15 +16,37 @@ import { itemOptions, MerchPage, toLines, useMerchData, type Amounts, type Merch
 export function TransfersScreen() {
   const d = useMerchData();
   const { s, scope, today, places } = d;
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ from: string; to: string; amounts: Amounts } | null>(null);
+  const [levels, setStand] = useState("");
+  const low = restock(s, scope, today);
+  const stands = places.filter((p) => p.kind === "stand");
   const list = s.transfers.filter((t) => t.scope === scope).toReversed();
   const spots = places.map((p) => ({ id: p.id, label: p.name }));
   const free = (from: string) => itemOptions(s).map((i) => ({ ...i, free: stockAt(s, from, i.id, today).free })).filter((i) => i.free > 0);
   return (
-    <MerchPage d={d} title="Transfers" note="Goods leave one place when they are sent, and arrive only when somebody counts them." action={d.canEdit && places.length > 1 ? <button type="button" className="button button-primary" onClick={() => setAdding(true)}>Plan a transfer</button> : undefined}>
+    <MerchPage d={d} title="Transfers" note="Goods leave one place when they are sent, and arrive only when somebody counts them." action={d.canEdit && places.length > 1 ? <button type="button" className="button button-primary" onClick={() => setAdding({ from: spots[0].id, to: "", amounts: {} })}>Plan a transfer</button> : undefined}>
+      {stands.length ? (
+        <section className="panel" aria-label="To bring to the stands">
+          <h2>To bring to the stands</h2>
+          <p>Items below the number a stand should have. Goods already planned or on the way count.</p>
+          {low.length ? <MoneyTable label="Items to bring" head={["Stand", "Item", "Should have", "Free now", "Coming", "To bring", "Take it from", ...(d.canEdit ? [""] : [])]}>
+            {low.map((x) => {
+              const source = x.from[0];
+              return <tr key={x.placeId + x.variantId}><th scope="row">{placeName(s, x.placeId)}</th><td>{variantName(s, x.variantId)}</td><td>{x.level}</td><td>{x.free}</td><td>{x.coming}</td><td><b>{x.need}</b></td><td>{x.from.length ? x.from.map((y) => `${placeName(s, y.placeId)}, ${y.free} free`).join("; ") : "None free anywhere"}</td>
+                {d.canEdit ? <td>{source ? <button type="button" className="button button-small" aria-label={`Plan ${variantName(s, x.variantId)} for ${placeName(s, x.placeId)}`} onClick={() => setAdding({ from: source.placeId, to: x.placeId, amounts: Object.fromEntries(low.filter((y) => y.placeId === x.placeId).flatMap((y) => { const have = y.from.find((z) => z.placeId === source.placeId); return have ? [[y.variantId, Math.min(y.need, have.free)]] : []; })) })}>Plan</button> : null}</td> : null}</tr>;
+            })}
+          </MoneyTable> : <p className="empty">{s.levels?.some((l) => stands.some((p) => p.id === l.placeId)) ? "Every stand has what it should." : "Nobody said yet how many items a stand should have."}</p>}
+          {d.canEdit ? <div className="inline-actions wrap">{stands.map((p) => <button key={p.id} type="button" className="text-button" onClick={() => setStand(p.id)}>Set numbers for {p.name}</button>)}</div> : null}
+        </section>
+      ) : null}
+      {levels ? (
+        <FormModal title={`What ${placeName(s, levels)} should have`} initial={{ amounts: Object.fromEntries(itemOptions(s).map((i) => [i.id, levelOf(s, levels, i.id) || null])) as Amounts }} onClose={() => setStand("")} onSave={(r) => changeMerchandise((x) => setLevels(x, levels, r.amounts))}>
+          {(r, set) => <><p>Leave an item empty when this stand does not sell it.</p><div className="record-fields two">{itemOptions(s).map((i) => <NumberField key={i.id} label={i.label} min={0} value={r.amounts[i.id] ?? null} onChange={(n) => set({ amounts: { ...r.amounts, [i.id]: n } })} />)}</div></>}
+        </FormModal>
+      ) : null}
       {list.length ? list.map((t) => <TransferPanel key={t.id} d={d} t={t} />) : <p className="empty">No transfers yet.</p>}
       {adding ? (
-        <FormModal title="Plan a transfer" saveLabel="Plan" initial={{ from: spots[0].id, to: "", ownerId: "production-lead", note: "", amounts: {} as Amounts }} onClose={() => setAdding(false)} onSave={(r) => changeMerchandise((x, act) => planTransfer(x, { from: r.from, to: r.to, ownerId: r.ownerId, note: r.note, lines: toLines(r.amounts) }, scope, today, act))}>
+        <FormModal title="Plan a transfer" saveLabel="Plan" initial={{ ...adding, ownerId: "production-lead", note: "" }} onClose={() => setAdding(null)} onSave={(r) => changeMerchandise((x, act) => planTransfer(x, { from: r.from, to: r.to, ownerId: r.ownerId, note: r.note, lines: toLines(r.amounts) }, scope, today, act))}>
           {(r, set) => (
             <>
               <div className="record-fields two">

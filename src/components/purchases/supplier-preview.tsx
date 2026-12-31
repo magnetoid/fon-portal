@@ -9,7 +9,7 @@ import { Area } from "../artists/parts";
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
-import { dateText, FileLink, Problem } from "./parts";
+import { Changes, dateText, FileLink, Problem } from "./parts";
 import { QuoteLines } from "./quotes";
 
 type Seen = ReturnType<typeof vendorView>;
@@ -50,7 +50,8 @@ export function SupplierSide({ seen, purchaseId, vendorId, today, canEdit }: { s
           {seen.link ? <div><dt>File</dt><dd><FileLink link={seen.link} /></dd></div> : null}
         </dl>
         <h3>Your quote</h3>
-        {q ? <article className="revision"><p><b>Version {q.n}</b> <When at={q.at} /></p>{q.spec < seen.spec ? <p className="returned">The request changed after this quote. Please send a new version.</p> : null}<QuoteLines p={seen} q={q} /></article> : <p className="quiet">Nothing sent yet.</p>}
+        {q ? <article className="revision"><p><b>Version {q.n}</b> <When at={q.at} /></p>{q.spec < seen.spec ? <p className="returned">The request changed after this quote. Please send a new version.</p> : null}<Changes title={`Different from version ${q.n - 1}`} list={seen.changed} /><QuoteLines p={seen} q={q} /></article> : <p className="quiet">Nothing sent yet.</p>}
+        {seen.wanted ? <p className="returned"><b>FoN asks for a changed quote until {dateText(seen.wanted.until)}:</b> {seen.wanted.text}</p> : null}
         {seen.mayQuote ? <button type="button" className="button button-small button-primary" onClick={() => setQuoting(true)}>{q ? "Send a corrected quote" : "Send a quote"}</button> : null}
         {seen.orders.map((o) => <OrderSide key={`${o.id} ${o.n}`} o={o} />)}
         <h3>Questions</h3>
@@ -94,6 +95,7 @@ function OrderSide({ o }: { o: Seen["orders"][number] }) {
       {!o.answer && !o.cancelled ? <div className="inline-actions wrap"><button type="button" className="button button-small button-primary" onClick={() => setProblem(changePurchasing((s, act) => answerOrder(s, o.id, o.n, "accepted", "", act), PARTY))}>Confirm the order</button><button type="button" className="button button-small" onClick={() => setForm("exception")}>Something is wrong</button></div> : null}
       <Problem text={problem} />
       {o.problems.length ? <ul className="rows">{o.problems.map((x) => <li key={x.id}><div><b>{x.quantity} × {x.item}, {x.kind}</b><small>{x.text}</small>{x.resolution ? <small>Agreed: {fixLabel(x.resolution.kind).toLowerCase()}. {x.resolution.note}</small> : x.proposal ? <small>You proposed: {fixLabel(x.proposal.kind).toLowerCase()}. {x.proposal.note}</small> : null}</div>{x.resolution ? null : <button type="button" className="button button-small" onClick={() => setForm({ fix: x.id })}>{x.proposal ? "Change the proposal" : "Propose a solution"}</button>}</li>)}</ul> : null}
+      {o.receipts.length ? <><h4>What FoN received</h4><ul className="rows">{o.receipts.map((r) => <li key={r.id}><div><b>{r.note}, {dateText(r.day)}</b>{r.lines.map((l) => <small key={l.lineId}>{l.item}: {[l.accepted ? `${l.accepted} accepted` : "", l.damaged ? `${l.damaged} damaged` : "", l.rejected ? `${l.rejected} rejected` : ""].filter(Boolean).join(", ")}</small>)}{r.remark ? <small>{r.remark}</small> : null}</div></li>)}</ul></> : null}
       {o.invoices.length ? <ul className="rows">{o.invoices.map((i) => <li key={i.id}><div><b>Invoice {i.number}, {cash(i.total)}</b><small>Accepted for payment: {cash(i.payable)}{i.credited ? ` · Credited: ${cash(i.credited)}` : ""}{i.held ? ` · In question: ${cash(i.held)}` : ""}</small>{i.why.map((w) => <small key={w}>{w}</small>)}</div></li>)}</ul> : null}
       {form === "exception" ? (
         <FormModal title="What is wrong with the order" saveLabel="Send" initial={{ note: "" }} onClose={() => setForm(null)} onSave={(r) => changePurchasing((s, act) => answerOrder(s, o.id, o.n, "exception", r.note, act), PARTY)}>{(r, set) => <Area label="Describe it" value={r.note} onChange={(note) => set({ note })} />}</FormModal>

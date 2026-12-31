@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_CASES as C, type Act } from "@/data/cases";
-import { acceptIntake, addOpportunity, addProof, addProposal, answerProof, checkProof, CHECKS, claim, commercialSteps, drift, dutiesFromSetup, endDeal, editOpportunity, handOffAccount, holdPlaces, isSigned, opportunity, paymentState, plainName, proposalState, relatedCompanies, requestDeck, reviewProposal, saveAccount, savePlacement, saveScope, scopeChanges, sendProposal, setStage, sponsorView, stockOf, stop, submitIntake, totals, waiveBenefit, win, type Commercial } from "@/data/commercial";
+import { placeProgress, placeRows, placesCsv, acceptIntake, addOpportunity, addProof, addProposal, answerProof, checkProof, CHECKS, claim, commercialSteps, drift, dutiesFromSetup, endDeal, editOpportunity, handOffAccount, holdPlaces, isSigned, opportunity, paymentState, plainName, proposalState, relatedCompanies, requestDeck, reviewProposal, saveAccount, savePlacement, saveScope, scopeChanges, sendProposal, setStage, sponsorView, stockOf, stop, submitIntake, totals, waiveBenefit, win, type Commercial } from "@/data/commercial";
 import { SAMPLE_COMMERCIAL as S } from "@/data/commercial-sample";
 import { mayReceive, SAMPLE_CONSENT as K, saveWording, signUp, withdraw } from "@/data/consent";
 import { SAMPLE_EPISODES } from "@/data/setup";
@@ -185,5 +185,24 @@ describe("consent", () => {
   it("keeps the wording each person agreed to", () => {
     const s = ok(signUp(ok(saveWording(K, "email", "New sentence", act)), { ...form, email: "new@example.com", channels: ["email"] }, act));
     expect([s.contacts[0].records[0].wording, s.contacts[2].records[0].wording]).toEqual([1, 2]);
+  });
+});
+
+describe("places across sponsors", () => {
+  it("shows each place once for each sponsor, with its state", () => {
+    const list = placeRows(S, T);
+    expect(list.filter((x) => x.o.id === "o1").map((x) => x.quantity)).toHaveLength(o(S, "o1").deal!.benefits.length);
+    expect(new Set(list.filter((x) => x.o.id === "o2").map((x) => x.state))).toEqual(new Set(["held"]));
+    expect(new Set(placeRows({ ...S, opportunities: S.opportunities.map((x) => ({ ...x, hold: null })) }, T).filter((x) => x.o.id === "o2").map((x) => x.state))).toEqual(new Set(["proposed"]));
+    expect(placesCsv(list, () => "E03").split("\n")[0]).toMatch(/Sponsor/);
+  });
+  it("counts what was delivered, without what was agreed instead", () => {
+    expect(placeProgress([{ done: true, instead: "" }, { done: false, instead: "" }, { done: true, instead: "Posts" }])).toEqual({ accepted: 1, needed: 2, waived: 1 });
+  });
+  it("keeps what a reviewer looked at, and when the sponsor answered", () => {
+    expect(o(ok(reviewProposal(S, "o2", 1, true, CHECKS, "", act)), "o2").proposals[0].review!.checks).toEqual(CHECKS);
+    let s = ok(checkProof(S.opportunities[0].deal!.benefits[0].proofs.length ? S : ok(addProof(S, "o1", "b1", "https://example.com/x", act)), "o1", "b1", 1, act));
+    s = ok(answerProof(s, "o1", "b1", 1, "accepted", "", { by: "party", at: "2026-12-25T09:00:00.000Z" }));
+    expect(sponsorView(s, o(s, "o1")).benefits[0].proofs[0]).toMatchObject({ answeredAt: "2026-12-25T09:00:00.000Z", checkedBy: "Creative lead" });
   });
 });

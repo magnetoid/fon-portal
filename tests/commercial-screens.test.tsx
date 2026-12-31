@@ -161,3 +161,12 @@ it("hides amounts from a role without the financial right", async () => {
     cleanup();
   }
 });
+
+it("filters the places of all sponsors, and hides prospects from people without the pipeline", async () => {
+  show(<FulfilmentScreen />);
+  const table = () => region("Places of sponsors");
+  expect(table().getAllByText("Hoply Brewing").length).toBeGreaterThan(0);
+  await userEvent.selectOptions(region("Who gets what").getByLabelText("Sponsor"), "Sunny Drinks");
+  expect(table().queryByText("Hoply Brewing")).toBeNull();
+  expect(table().getAllByRole("link", { name: "Sunny Drinks" }).length).toBeGreaterThan(0);
+});

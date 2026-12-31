@@ -161,3 +161,47 @@ it("asks to check a purchase again when the artist sends a new rider", async () 
   expect(saved().purchases[3].rider).toBe(rider().revisions.length);
   resetCases();
 });
+
+it("finds purchases by words, status and supplier", async () => {
+  show(<PurchasesScreen />);
+  const names = () => region("Purchases").queryAllByRole("link").map((l) => l.textContent);
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "riverside" } });
+  expect(names()).toEqual(["Wedge monitors and mixer"]);
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "nothing like this" } });
+  expect(screen.getByText("Nothing matches these filters.")).toBeTruthy();
+});
+
+it("asks a supplier for a changed quote", async () => {
+  search = "purchase=r1&tab=quotes";
+  show(<PurchasesScreen />);
+  await userEvent.click(screen.getAllByRole("button", { name: "Ask for a changed quote" })[0]);
+  type(/What should change/, "Add the cables"); type("New quote until", "2026-12-30");
+  await userEvent.click(modal().getByRole("button", { name: "Ask" }));
+  expect(saved().purchases[0].invites[0].requests).toMatchObject([{ n: 1, text: "Add the cables", until: "2026-12-30" }]);
+  expect(screen.getByText("Changed quote asked for")).toBeTruthy();
+});
+
+it("cancels a wrong invoice and keeps it in the list", async () => {
+  search = "purchase=r2&tab=orders";
+  show(<PurchasesScreen />);
+  await click("Cancel invoice");
+  type("What was wrong", "Other order");
+  await userEvent.click(modal().getByRole("button", { name: "Cancel the invoice" }));
+  expect(saved().orders[0].invoices[0].cancelled).toMatchObject({ reason: "Other order" });
+  expect(screen.getByText("Cancelled", { selector: ".badge" })).toBeTruthy();
+});
+
+it("returns a document and refuses a supplier", async () => {
+  search = "supplier=v3";
+  show(<SuppliersScreen />);
+  await userEvent.click(screen.getAllByRole("button", { name: /^Return / })[0]);
+  type(/What is wrong/, "Page two is missing");
+  await userEvent.click(modal().getByRole("button", { name: "Return" }));
+  expect(saved().vendors.find((v) => v.id === "v3")!.documents[0].review).toMatchObject({ ok: false, note: "Page two is missing" });
+  await click("Approve supplier");
+  expect(screen.getByRole("alert").textContent).toMatch(/was returned/);
+  await click("Do not approve");
+  type("Why", "No insurance");
+  await userEvent.click(modal().getByRole("button", { name: "Do not approve" }));
+  expect(screen.getByText("Not approved", { selector: ".badge" })).toBeTruthy();
+});

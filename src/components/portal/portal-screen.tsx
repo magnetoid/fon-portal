@@ -188,7 +188,7 @@ function PapersPanel({ vendorId, papers, today, open }: { vendorId: string; pape
   const [adding, setAdding] = useState(false);
   return (
     <Panel id="papers" title="Your documents">
-      {papers.length ? <ul className="rows">{papers.map((x) => <li key={x.id}><div><FileLink link={x.link}><b>{x.title}</b></FileLink><small>{x.until ? `Valid until ${dateText(x.until)}` : "No end date"}</small></div>{x.until && today && x.until < today ? <span className="badge badge-blocked">Expired</span> : null}</li>)}</ul> : <p className="quiet stacked">None yet.</p>}
+      {papers.length ? <ul className="rows">{papers.map((x) => <li key={x.id}><div><FileLink link={x.link}><b>{x.title}</b></FileLink><small>{x.until ? `Valid until ${dateText(x.until)}` : "No end date"}</small>{x.note ? <small className="loss">{x.note}</small> : null}</div>{x.state === "checked" ? <span className="badge badge-done">Checked</span> : x.state === "returned" ? <span className="badge badge-blocked">Send a new one</span> : null}{x.until && today && x.until < today ? <span className="badge badge-blocked">Expired</span> : null}</li>)}</ul> : <p className="quiet stacked">None yet.</p>}
       {open ? <div className="inline-actions"><button type="button" className="button button-small" onClick={() => setAdding(true)}>Add a document</button></div> : null}
       {adding ? (
         <FormModal title="Add a document" initial={{ title: "", link: "", until: null as string | null }} onClose={() => setAdding(false)} onSave={(r) => changePurchasing((s) => addVendorDocument(s, vendorId, r), PARTY)}>

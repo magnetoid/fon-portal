@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PARTY, type Act } from "@/data/cases";
-import { addCredit, addInvoice, addVendorDocument, amendOrder, amounts, answerOrder, award, cancelOrder, changesIn, cheapest, closePurchase, commitment, compare, current, decidePurchase, invite, inviteOf, lineState, matchOf, orderById, orderStatus, papersOf, proposeFix, purchaseById, purchaseStatus, purchaseSteps, receive, reportMissing, resolveProblem, SAMPLE_PURCHASING as S, savePurchase, saveVendor, sendQuote, setRate, submitPurchase, vendorById, vendorView, type Purchasing } from "@/data/purchases";
+import { askChange, cancelInvoice, correctInvoice, decideVendor, liveInvoices, quoteChanges, reviewDocument, standingOf, wantedOf, addCredit, addInvoice, addVendorDocument, amendOrder, amounts, answerOrder, award, cancelOrder, changesIn, cheapest, closePurchase, commitment, compare, current, decidePurchase, invite, inviteOf, lineState, matchOf, orderById, orderStatus, papersOf, proposeFix, purchaseById, purchaseStatus, purchaseSteps, receive, reportMissing, resolveProblem, SAMPLE_PURCHASING as S, savePurchase, saveVendor, sendQuote, setRate, submitPurchase, vendorById, vendorView, type Purchasing } from "@/data/purchases";
 
 const ok = <T,>(r: T | string): T => { if (typeof r === "string") throw new Error(r); return r; };
 const TODAY = "2026-12-23";
@@ -181,4 +181,96 @@ describe("suppliers", () => {
 it("tells each person what waits", () => {
   expect(purchaseSteps(S, TODAY, "creative-lead").map((x) => x.text)).toEqual(["Decide on the supplier's proposal", "Check a held invoice", "Approve the purchase"]);
   expect(purchaseSteps(S, TODAY, "production-lead").map((x) => x.text)).toEqual(["Choose a quote"]);
+});
+
+describe("a changed quote", () => {
+  const asked = ok(askChange(S, "r1", "v1", 1, "Please include the cables", "2026-12-28", TODAY, staff));
+  const newer = ok(sendQuote(asked, "r1", "v1", 1, quote({ lines: [{ lineId: "l1", quantity: 8, price: 200 }, { lineId: "l2", quantity: 1, price: 400 }] }), them));
+  it("is asked for once, of the version that was read", () => {
+    expect(askChange(S, "r1", "v1", 1, " ", "2026-12-28", TODAY, staff)).toMatch(/Say what should change/);
+    expect(askChange(S, "r1", "v1", 0, "Cables", "2026-12-28", TODAY, staff)).toMatch(/Version 1 arrived/);
+    expect(askChange(S, "r1", "v1", 1, "Cables", "2026-12-01", TODAY, staff)).toMatch(/has not passed/);
+    expect(askChange(asked, "r1", "v1", 1, "Cables", "2026-12-28", TODAY, staff)).toMatch(/already asked/);
+    expect(vendorView(asked, purchaseById(asked, "r1"), "v1").wanted).toEqual({ text: "Please include the cables", until: "2026-12-28" });
+    expect(JSON.stringify(vendorView(asked, purchaseById(asked, "r1"), "v2"))).not.toMatch(/cables/);
+  });
+  it("shows what is different, keeps the earlier version and the request", () => {
+    const i = inviteOf(purchaseById(newer, "r1"), "v1")!;
+    expect([i.quotes.length, i.requests!.length, wantedOf(i)]).toEqual([2, 1, null]);
+    const text = quoteChanges(purchaseById(newer, "r1"), i.quotes, 2).join(" | ");
+    expect(text).toMatch(/price .* to €200/);
+    expect(text).toMatch(/Total with tax/);
+    expect(quoteChanges(purchaseById(newer, "r1"), i.quotes, 1)).toEqual([]);
+  });
+  it("holds the choice back until it arrives or the day passes", () => {
+    const steps = (s: Purchasing, day: string) => purchaseSteps(s, day, "production-lead").map((x) => x.text);
+    expect(steps(asked, TODAY)).not.toContain("Choose a quote");
+    expect(steps(newer, TODAY)).toContain("Choose a quote");
+    expect(steps(asked, "2026-12-29")).toContain("Choose a quote");
+  });
+});
+
+describe("a wrong invoice", () => {
+  const input = (quantity: number, number = "F1") => ({ number, link: "", freight: 30, lines: [{ lineId: "l1", quantity, price: 48 }] });
+  const wrong = ok(bill(ok(get(fresh(), "A", 8)), "F1", 10));
+  it("is corrected with a reason, and both entries stay", () => {
+    expect(correctInvoice(wrong, "o1", "i1", input(8), " ", staff)).toMatch(/what was wrong/);
+    expect(correctInvoice(wrong, "o1", "i1", input(10), "Typo", staff)).toMatch(/Nothing is different/);
+    const s = ok(correctInvoice(wrong, "o1", "i1", input(8), "Eight were billed", staff));
+    expect(o1(s).invoices.map((i) => [i.id, i.replaces, i.cancelled?.reason])).toEqual([["i1", undefined, "Eight were billed"], ["i2", "i1", undefined]]);
+    expect(commitment(o1(s))).toMatchObject({ payable: 509.22, held: 0 });
+    expect(correctInvoice(s, "o1", "i1", input(7), "Again", staff)).toMatch(/already corrected/);
+    expect(addCredit(s, "o1", "i1", "C1", 5, staff)).toMatch(/already corrected/);
+    const seen = JSON.stringify(vendorView(s, purchaseById(s, "r2"), "v3"));
+    expect(seen).not.toMatch(/Eight were billed/);
+  });
+  it("counts nowhere after it is cancelled, and its number is free again", () => {
+    const s = ok(cancelInvoice(wrong, "o1", "i1", "Belongs to another order", staff));
+    expect([commitment(o1(s)).payable, liveInvoices(o1(s)).length, o1(s).invoices.length]).toEqual([0, 0, 1]);
+    expect(commitment(o1(ok(bill(s, "F1", 8)))).payable).toBe(509.22);
+  });
+  it("stays when a credit note belongs to it", () => {
+    const s = ok(addCredit(wrong, "o1", "i1", "C1", 118.08, staff));
+    expect(cancelInvoice(s, "o1", "i1", "Wrong", staff)).toMatch(/credit note/);
+  });
+  it("keeps its place, so another invoice does not take its goods", () => {
+    let s = ok(bill(ok(get(fresh(), "A", 5)), "F1", 5));
+    s = ok(bill(s, "F2", 5, 48, 0));
+    s = ok(correctInvoice(s, "o1", "i1", input(5, "F1-B"), "Wrong number", staff));
+    expect(liveInvoices(o1(s)).map((i) => [i.number, matchOf(o1(s), i).payable])).toEqual([["F1-B", 332.1], ["F2", 0]]);
+  });
+});
+
+describe("approving suppliers", () => {
+  it("stops quotes and orders from a refused one, with the reason on record", () => {
+    expect(decideVendor(S, "v1", false, "", staff)).toMatch(/Say why/);
+    const no = ok(decideVendor(S, "v1", false, "Two late deliveries", staff));
+    expect(award(no, "r1", pick("v1", 1, all), TODAY, staff)).toMatch(/not approved as a supplier: Two late deliveries/);
+    expect(compare(no, purchaseById(no, "r1"), TODAY)[0].warnings).toContain("Not approved as a supplier");
+    const yes = ok(decideVendor(no, "v1", true, "", staff));
+    expect([standingOf(vendorById(yes, "v1")), vendorById(yes, "v1").decisions!.length]).toEqual(["approved", 2]);
+    expect(decideVendor(yes, "v1", true, "", staff)).toMatch(/already approved/);
+  });
+  it("reads each document once, and a new one starts again", () => {
+    const d = vendorById(S, "v3").documents[0];
+    expect(reviewDocument(S, "v3", d.id, false, "", staff)).toMatch(/what is wrong/);
+    const back = ok(reviewDocument(S, "v3", d.id, false, "The page is missing", staff));
+    expect(reviewDocument(back, "v3", d.id, true, "", staff)).toMatch(/already checked/);
+    expect(decideVendor(back, "v3", true, "", staff)).toMatch(/was returned/);
+    const next = ok(addVendorDocument(back, "v3", { title: d.title, link: "https://example.com/new", until: null }));
+    expect(typeof decideVendor(next, "v3", true, "", staff)).toBe("object");
+  });
+});
+
+it("keeps budget lines without a new approval, and wants a day and a person for finished work", () => {
+  const coded = ok(savePurchase(S, "r1", { ...input(S, "r1"), codes: { l1: "venue", gone: "x" } }, staff));
+  expect(purchaseById(coded, "r1")).toMatchObject({ state: "approved", codes: { l1: "venue" } });
+  const service: Purchasing = { ...fresh(), purchases: S.purchases.map((p) => (p.id === "r2" ? { ...p, kind: "service" as const } : p)) };
+  const report = { note: "WR-1", carrier: "", link: "", remark: "", lines: [{ lineId: "l1", accepted: 10, damaged: 0, rejected: 0 }] };
+  expect(receive(service, "o1", report, staff)).toMatch(/day the work was finished/);
+  expect(receive(service, "o1", { ...report, day: "2026-12-22" }, staff)).toMatch(/who checked/);
+  const done = ok(receive(service, "o1", { ...report, day: "2026-12-22", checkedBy: "creative-lead" }, staff));
+  const seen = vendorView(done, purchaseById(done, "r2"), "v3").orders[0].receipts;
+  expect(seen).toMatchObject([{ note: "WR-1", day: "2026-12-22", lines: [{ accepted: 10 }] }]);
+  expect(JSON.stringify(seen)).not.toMatch(/creative-lead|production-lead/);
 });
