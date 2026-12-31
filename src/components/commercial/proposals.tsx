@@ -12,6 +12,7 @@ import { When } from "../cases/parts";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { amountText, CommercialPage, Places, ProposalBadge, salesHref, StageBadge, useCommercialData } from "./parts";
 
 export function ProposalsScreen() {
@@ -90,7 +91,7 @@ function VersionForm({ s, o, today, onClose }: Shared & { onClose: () => void })
       initial={{ link: "", lines: last?.lines ?? [], cash: last?.cash ?? null as number | null, contra: last?.contra ?? null as number | null, inKind: last?.inKind ?? null as number | null, validUntil: null as string | null }}>
       {(r, set) => (
         <>
-          <TextField label="Link to the presentation" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+          <FileField label="Link to the presentation" value={r.link} onChange={(link) => set({ link })} />
           {places.length ? (
             <fieldset className="checks stacked"><legend>What the sponsor gets</legend>{places.map((p) => {
               const left = stockOf(s, p.id, today, o.id).available;

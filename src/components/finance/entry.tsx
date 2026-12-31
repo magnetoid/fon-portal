@@ -13,6 +13,7 @@ import { When } from "../cases/parts";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { ExpenseForm } from "./expense-form";
 import { Counts, LedgerBadge, type FinanceData } from "./parts";
 
@@ -82,7 +83,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
                 <NumberField label={`Amount in ${o.currency}`} min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} />
                 <DateField label="Day" value={r.date} onSave={(date) => set({ date })} />
                 <TextField label="Bank reference" value={r.ref} onChange={(ref) => set({ ref })} />
-                <TextField label="Link to the bank's confirmation" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+                <FileField label="Link to the bank's confirmation" value={r.link} onChange={(link) => set({ link })} />
               </div>
               <label className="check"><input type="checkbox" checked={r.bad} onChange={(x) => set({ bad: x.target.checked })} /><span>The transfer failed</span></label>
               {r.bad ? <Area label="Why it failed" value={r.failed} onChange={(failed) => set({ failed })} /> : null}
@@ -90,7 +91,7 @@ export function EntryView({ d, o }: { d: FinanceData; o: Obligation }) {
           )}
         </FormModal>
       ) : null}
-      {typeof doing === "object" && "proof" in doing ? <FormModal title="Add the confirmation" initial={{ link: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => addPaymentLink(s, doing.proof, r.link, act))}>{(r, set) => <><p>It cannot be changed later.</p><TextField label="Link to the bank's confirmation" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /></>}</FormModal> : null}
+      {typeof doing === "object" && "proof" in doing ? <FormModal title="Add the confirmation" initial={{ link: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => addPaymentLink(s, doing.proof, r.link, act))}>{(r, set) => <><p>It cannot be changed later.</p><FileField label="Link to the bank's confirmation" value={r.link} onChange={(link) => set({ link })} /></>}</FormModal> : null}
       {typeof doing === "object" && "back" in doing ? (
         <FormModal title="Take money back" saveLabel="Record" initial={{ amount: doing.amount as number | null, date: d.today || null, reason: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => correctPayment(s, doing.back, r.amount, r.date, r.reason, d.today, act))}>
           {(r, set) => (

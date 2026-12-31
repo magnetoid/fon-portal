@@ -35,7 +35,7 @@ database() {
   for _ in $(seq 60); do dc exec -T db psql -U postgres -Atc "select to_regclass('auth.identities')" < /dev/null | grep -q identities && break; sleep 1; done
   for file in ../migrations/*.sql ../tests/test-only.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
   dc up -d rest gateway < /dev/null
-  run 'npx vitest run --config supabase/tests/vitest.config.mts access && npx vitest run --config supabase/tests/vitest.config.mts outside'
+  run 'npx vitest run --config supabase/tests/vitest.config.mts access && npx vitest run --config supabase/tests/vitest.config.mts outside && npx vitest run --config supabase/tests/vitest.config.mts files'
 }
 login() {
   dc up -d portal < /dev/null

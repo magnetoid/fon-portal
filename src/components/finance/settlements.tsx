@@ -16,6 +16,7 @@ import { FileLink } from "../purchases/parts";
 import { PrintButton } from "../print-button";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { FinancePage, LedgerBadge, MoneyTable, useFinanceData, type FinanceData } from "./parts";
 
 const SOURCES: { id: SaleStream; label: string }[] = [{ id: "tickets", label: "Tickets" }, { id: "bar", label: "Bar" }, { id: "merchandise", label: "Merchandise" }];
@@ -92,7 +93,7 @@ function SettlementPanel({ d, x, onEdit }: { d: FinanceData; x: Settlement; onEd
         </FormModal>
       ) : doing === "dispute" ? (
         <FormModal title={`Dispute with ${x.party}`} saveLabel="Record" initial={{ text: "", amount: null as number | null, link: "", ownerId: ownerOr("finance-lead") }} onClose={close} onSave={(r) => changeFinance((s, act) => openDispute(s, x.id, r, act))}>
-          {(r, set) => <><p>This part is not paid until the dispute is closed. The approved version stays as it is.</p><Area label="What is disputed" value={r.text} onChange={(t) => set({ text: t })} /><div className="record-fields two"><NumberField label={`Amount in ${x.currency}`} min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} /><SelectField label="Who settles it" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><TextField label="Link to the evidence" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /></div></>}
+          {(r, set) => <><p>This part is not paid until the dispute is closed. The approved version stays as it is.</p><Area label="What is disputed" value={r.text} onChange={(t) => set({ text: t })} /><div className="record-fields two"><NumberField label={`Amount in ${x.currency}`} min={0} step="0.01" value={r.amount} onChange={(amount) => set({ amount })} /><SelectField label="Who settles it" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><FileField label="Link to the evidence" value={r.link} onChange={(link) => set({ link })} /></div></>}
         </FormModal>
       ) : doing ? (
         <FormModal title="Close the dispute" saveLabel="Save the agreement" initial={{ text: "" }} onClose={close} onSave={(r) => changeFinance((s, act) => closeDispute(s, x.id, doing.close, r.text, act))}>

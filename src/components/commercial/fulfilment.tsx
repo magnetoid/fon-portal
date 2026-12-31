@@ -17,6 +17,7 @@ import { useDesk } from "../portal/desk";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { CommercialPage, salesHref, useCommercialData, type CommercialFunction } from "./parts";
 
 export function FulfilmentScreen() {
@@ -144,7 +145,7 @@ function BenefitRow({ o, b, live, canApprove }: { o: Opportunity; b: Benefit; li
         {open ? (
           <>
             {last && !last.checked && canApprove ? <button type="button" className="button button-small button-primary" onClick={() => setProblem(changeCommercial((s, act) => checkProof(s, o.id, b.id, last.n, act)))}>Show proof {last.n} to the sponsor</button> : null}
-            <form className="entry-row" onSubmit={(e) => { e.preventDefault(); const no = changeCommercial((s, act) => addProof(s, o.id, b.id, link, act)); setProblem(no); if (!no) setLink(""); }}><TextField label="Link to a photo or post" placeholder="https://" value={link} onChange={setLink} /><button className="button button-small">Add proof</button></form>
+            <form className="entry-row" onSubmit={(e) => { e.preventDefault(); const no = changeCommercial((s, act) => addProof(s, o.id, b.id, link, act)); setProblem(no); if (!no) setLink(""); }}><FileField label="Link to a photo or post" value={link} onChange={setLink} /><button className="button button-small">Add proof</button></form>
             <div className="entry-row">
               <DateField label="Deliver by" value={b.due} onSave={(due) => setProblem(changeCommercial((s, act) => editBenefit(s, o.id, b.id, { due, ownerId: b.ownerId }, act)))} />
               <SelectField label="Who delivers" value={b.ownerId} options={OPTIONS.people} onChange={(ownerId) => setProblem(changeCommercial((s, act) => editBenefit(s, o.id, b.id, { due: b.due, ownerId }, act)))} />

@@ -1005,3 +1005,11 @@ button.run-item:hover { border-color: currentColor; }
 .guest-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 6px clamp(20px, 2.4vw, 48px); background: #fff; border-bottom: 1px solid var(--line-soft); }
 .guest-name { flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 13px; }
 @media print { .guest-bar { display: none; } }
+
+/* A link that can also be an uploaded file. */
+.file-field { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.entry-row > .file-field { flex: 1 1 220px; }
+.file-field a { min-width: 0; overflow-wrap: anywhere; }
+.upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.upload progress { flex: 1 1 80px; min-width: 60px; max-width: 220px; accent-color: var(--brand); }
+.upload .field-error { flex-basis: 100%; margin: 0; }

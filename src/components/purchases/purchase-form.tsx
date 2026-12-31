@@ -10,6 +10,7 @@ import { CURRENT_PERSON_ID, type Department } from "@/data/work";
 import { Area, useArtistData } from "../artists/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useWorkspace } from "../workspace";
 
 const KINDS = [{ id: "goods", label: "Goods" }, { id: "service", label: "Service" }];
@@ -52,7 +53,7 @@ export function PurchaseForm({ purchase, scope, money, onSaved, onClose }: { pur
               <TextField label="Delivery place" value={r.site} onChange={(site) => set({ site })} />
               <DateField label="Needed by" value={r.needBy} onSave={(needBy) => set({ needBy })} />
               {money ? <NumberField label="Budget in EUR, before tax" min={0} value={r.budget} onChange={(budget) => set({ budget })} /> : null}
-              <TextField label="Link to drawings or a brief" type="url" value={r.link} onChange={(link) => set({ link })} />
+              <FileField label="Link to drawings or a brief" value={r.link} onChange={(link) => set({ link })} />
             </div>
             <section className="record-section" aria-label="Lines">
               <h2>Lines</h2>

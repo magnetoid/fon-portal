@@ -12,6 +12,7 @@ import { assetHref, PickFile, RefLine, Thumb } from "../media/parts";
 import { FileLink } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { MerchPage, useMerchData } from "./parts";
 
 const STATUS: Record<Product["status"], [string, string]> = { draft: ["Draft", ""], active: ["Active", "done"], archived: ["Archived", ""] };
@@ -50,7 +51,7 @@ export function ProductsScreen() {
                 <SelectField label="Status" value={r.status} options={Object.entries(STATUS).map(([id, [label]]) => ({ id, label }))} onChange={(status) => set({ status: status as Product["status"] })} />
                 {d.money ? <><NumberField label="Cost of one" min={0} step="0.01" value={r.cost} onChange={(cost) => set({ cost })} /><SelectField label="Currency of the cost" value={r.currency} options={CURRENCY} onChange={(currency) => set({ currency })} /></> : null}
                 <TextField label="Unit" value={r.unit} onChange={(unit) => set({ unit })} />
-                <TextField label="Link to the artwork" placeholder="https://" value={r.artwork} onChange={(artwork) => set({ artwork })} />
+                <FileField label="Link to the artwork" value={r.artwork} onChange={(artwork) => set({ artwork })} />
               </div>
               <h3>Sizes and colours</h3>
               {r.variants.map((v, i) => {

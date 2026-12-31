@@ -5,11 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { approvalState, APPROVAL_TYPES, askApproval, bookingById, CHANNELS, revoke, whyNot, type Approval, type Use } from "@/data/artists";
 import { changeArtists } from "@/data/artists-store";
+import { linkText } from "@/data/files";
 import { useAccess } from "@/data/settings-store";
 import { inEpisode, personName } from "@/data/work";
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useWorkspace } from "../workspace";
 import { ApprovalBadge, Area, ArtistsPage, bookingHref, usageText, useArtistData } from "./parts";
 
@@ -69,7 +71,7 @@ function AskForm({ a, artists, onClose }: { a?: Approval; artists: { id: string;
               {a ? null : <SelectField label="Artist" value={r.bookingId} options={artists} onChange={(bookingId) => set({ bookingId })} />}
               <TextField label="What to approve" value={r.title} onChange={(title) => set({ title })} />
               <SelectField label="Type" value={r.type} options={APPROVAL_TYPES} onChange={(type) => set({ type })} />
-              <TextField label="Link to the file" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+              <FileField label="Link to the file" value={r.link} onChange={(link) => set({ link })} />
               <TextField label="Countries" value={r.use.territory} onChange={(territory) => change({ territory })} />
               <DateField label="Used from" value={r.use.from} onSave={(from) => change({ from })} />
               <DateField label="Used until" value={r.use.until} onSave={(until) => change({ until })} />
@@ -112,7 +114,7 @@ function ApprovalView({ a, canEdit }: { a: Approval; canEdit: boolean }) {
           {a.versions.toReversed().map((v) => (
             <article key={v.n} className="revision">
               <p><b>Version {v.n}</b> {personName(v.by)} <When at={v.at} /></p>
-              <p><a href={v.link} target="_blank" rel="noopener noreferrer">{v.link.replace("https://", "")}</a></p><p><small>{usageText(v.use)}</small></p>
+              <p><a href={v.link} target="_blank" rel="noopener noreferrer">{linkText(v.link)}</a></p><p><small>{usageText(v.use)}</small></p>
               <p>{v.answer === "approved" ? "Approved by the artist" : v.answer === "changes" ? `Changes asked: ${v.note}` : "Waiting for the artist"}</p>
             </article>
           ))}

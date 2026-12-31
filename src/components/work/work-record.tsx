@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { linkText } from "@/data/files";
 import { rememberRecord } from "@/data/last-opened-store";
 import { mayChange, NOT_YOURS } from "@/data/me";
 import { safeLink, scopeLabel, tasksOf, type Department, type Priority, type Status, type WorkItem } from "@/data/work";
@@ -12,6 +13,7 @@ import { Icon } from "../icon";
 import { TaskFiles } from "../media/in-place";
 import { Comments } from "./comments";
 import { DateField, InlineText, OPTIONS, OwnerField, SelectField, StatusBadge } from "./fields";
+import { UploadButton } from "./file-field";
 import { History } from "./history";
 import { Modal } from "./modal";
 import { TakeIt } from "./take-it";
@@ -120,11 +122,13 @@ function ActionItems({ project, tasks }: { project: WorkItem; tasks: WorkItem[] 
 function Documents({ item }: { item: WorkItem }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  function add(event: FormEvent) {
-    event.preventDefault();
-    const link = safeLink(text);
+  const now = useRef(item);
+  // Somebody may add another link while a file is on its way.
+  now.current = item;
+  function add(typed: string) {
+    const link = safeLink(typed), { id, links } = now.current;
     if (!link) return setError("Paste a full link that starts with https://");
-    if (!item.links.includes(link)) updateWork(item.id, { links: [...item.links, link] });
+    if (!links.includes(link)) updateWork(id, { links: [...links, link] });
     setText("");
     setError("");
   }
@@ -135,16 +139,17 @@ function Documents({ item }: { item: WorkItem }) {
         <ul className="action-items">
           {item.links.map((link) => (
             <li key={link}>
-              <a href={link} target="_blank" rel="noopener noreferrer">{link.replace("https://", "")}</a>
-              <button type="button" className="text-button" aria-label={`Remove ${link}`} onClick={() => updateWork(item.id, { links: item.links.filter((l) => l !== link) })}>Remove</button>
+              <a href={link} target="_blank" rel="noopener noreferrer">{linkText(link)}</a>
+              <button type="button" className="text-button" aria-label={`Remove ${linkText(link)}`} onClick={() => updateWork(item.id, { links: item.links.filter((l) => l !== link) })}>Remove</button>
             </li>
           ))}
         </ul>
       ) : null}
-      <form className="add-line" onSubmit={add} noValidate>
+      <form className="add-line" onSubmit={(e) => { e.preventDefault(); add(text); }} noValidate>
         <input aria-label="Document link" aria-invalid={!!error} placeholder="Paste a file or Figma link…" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="button button-small" disabled={!text.trim()}>Add link</button>
       </form>
+      <UploadButton onLink={add} />
       {error ? <p role="alert" className="field-error">{error}</p> : null}
     </section>
   );

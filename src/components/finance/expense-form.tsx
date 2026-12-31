@@ -8,6 +8,7 @@ import { ownerOr } from "@/data/me";
 import { Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 
 /** Days are kept with a sign. The form shows a number and "before" or "after", which is easier to type. */
 type Row = { label: string; amount: number | null; when: "date" | "before" | "after"; days: number | null; date: string | null };
@@ -52,7 +53,7 @@ export function ExpenseForm({ title, id = null, initial, categories, onClose }: 
             <label className="check"><input type="checkbox" checked={r.invoiced} onChange={(e) => set({ invoiced: e.target.checked })} /><span>The invoice is here</span></label>
             <div className="record-fields two">
               <TextField label="Invoice number" value={r.ref} onChange={(ref) => set({ ref })} />
-              <TextField label="Link to the invoice or receipt" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+              <FileField label="Link to the invoice or receipt" value={r.link} onChange={(link) => set({ link })} />
             </div>
           </>
         );

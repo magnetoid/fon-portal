@@ -14,6 +14,7 @@ import { Area } from "../artists/parts";
 import { caseHref, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useWorkspace } from "../workspace";
 import { DocumentLink, OrderBadge, PapersBadge, Problem, PurchaseBadge, purchaseHref, PurchasesPage, StandingBadge, supplierHref } from "./parts";
 
@@ -121,7 +122,7 @@ function SupplierView({ s, v, today, canEdit, canApprove, onEdit }: { s: Purchas
       ) : null}
       {adding ? (
         <FormModal title="Add a document" initial={{ title: "", link: "", until: null as string | null }} onClose={() => setAdding(false)} onSave={(r) => changePurchasing((x) => addVendorDocument(x, v.id, r))}>
-          {(r, set) => <div className="record-fields two"><TextField label="Name" placeholder="Liability insurance" value={r.title} onChange={(title) => set({ title })} /><TextField label="Link" type="url" value={r.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={r.until} onSave={(until) => set({ until })} /></div>}
+          {(r, set) => <div className="record-fields two"><TextField label="Name" placeholder="Liability insurance" value={r.title} onChange={(title) => set({ title })} /><FileField label="Link" value={r.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={r.until} onSave={(until) => set({ until })} /></div>}
         </FormModal>
       ) : null}
     </div>

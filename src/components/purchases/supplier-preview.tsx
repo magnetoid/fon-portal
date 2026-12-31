@@ -9,6 +9,7 @@ import { When } from "../cases/parts";
 import { useDesk } from "../portal/desk";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { Changes, dateText, FileLink, Problem } from "./parts";
 import { QuoteLines } from "./quotes";
 
@@ -74,7 +75,7 @@ export function SupplierSide({ seen, purchaseId, vendorId, canEdit }: { seen: Se
                 <NumberField label="Days until delivery" min={0} value={r.leadDays} onChange={(leadDays) => set({ leadDays })} />
                 <DateField label="Quote valid until" value={r.validUntil} onSave={(validUntil) => set({ validUntil })} />
                 <TextField label="Payment terms" value={r.terms} onChange={(terms) => set({ terms })} />
-                <TextField label="Link to the signed quote" type="url" value={r.link} onChange={(link) => set({ link })} />
+                <FileField label="Link to the signed quote" value={r.link} onChange={(link) => set({ link })} />
               </div>
               <Area label="Substitutions or anything not included" value={r.note} onChange={(note) => set({ note })} />
             </>

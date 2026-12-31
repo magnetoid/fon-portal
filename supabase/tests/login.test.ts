@@ -1,5 +1,5 @@
 /** Uses the built portal the way a visitor does: opens pages, sends the real forms, keeps the cookies. */
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { real, realRecords, toRows } from "./outside-records";
 
@@ -26,7 +26,7 @@ class Visitor {
       const [pair, ...rest] = line.split("; "), at = pair.indexOf("=");
       if (rest.some((x) => x.toLowerCase() === "max-age=0")) this.cookies.delete(pair.slice(0, at)); else this.cookies.set(pair.slice(0, at), pair.slice(at + 1));
     }
-    return { status: r.status, to: r.headers.get("location"), cache: r.headers.get("cache-control"), text: await r.text() };
+    return { status: r.status, to: r.headers.get("location"), cache: r.headers.get("cache-control"), headers: r.headers, text: await r.text() };
   }
   /** Fills in the form of a page and sends it, without scripts, like a browser does. */
   async send(path: string, values: Record<string, string>, origin = PORTAL_URL, page = "") {
@@ -267,7 +267,7 @@ describe("people outside FoN", () => {
   const staff = new Visitor(), guest = new Visitor();
   const portal = async (v: Visitor, path = "") => { const r = await v.go(`/api/portal${path}`); return { status: r.status, cache: r.cache, page: JSON.parse(r.text) }; };
   const row = (kind: string, id: string, data: object) => ({ kind, id, scope_id: "s2-e03", data: { id, ...data } });
-  let mila = "", link = "";
+  let mila = "", link = "", lent: string[] = [];
 
   it("opens the portal with a personal link and an own password, and nothing else of FoN", async () => {
     expect((await staff.send("/login", { email: "mila@fon.test", password: next })).status === 303 || (await staff.send("/login", { email: "mila@fon.test", password })).status === 303).toBe(true);
@@ -313,10 +313,56 @@ describe("people outside FoN", () => {
     expect((await portal(again)).page.view.work.items.find((i: { id: string }) => i.id === item.id).revisions.at(-1).text).toBe("Sent from outside");
   });
 
+  const PIECE = 900 * 1024, fileAt = (id: string, name: string) => `https://fon.test/files/${id}/${name}`;
+  const put = (v: Visitor, id: string, at: number, bytes: Uint8Array<ArrayBuffer>, hash = createHash("sha256").update(bytes).digest("hex")) => v.go(`/api/files?id=${id}&at=${at}`, { method: "PUT", body: bytes, headers: { "Content-Type": "application/octet-stream", "X-Sha256": hash } });
+  const begin = async (v: Visitor, name: string, size: number) => JSON.parse((await v.go("/api/files", json({ name, size }))).text).id as string;
+  const send = async (v: Visitor, name: string, text: string) => { const bytes = new Uint8Array(Buffer.from(text, "latin1")), id = await begin(v, name, bytes.length); expect((await put(v, id, 0, bytes)).status).toBe(200); expect((await v.go("/api/files", json({ id }))).status).toBe(200); return id; };
+  const statuses = (id: string, ...who: Visitor[]) => Promise.all(who.map(async (v) => (await v.go(`/files/${id}/x`)).status));
+
+  it("takes a file in pieces, goes on after a break, and gives back exactly what came", async () => {
+    const whole = new Uint8Array(PIECE + 1000).map((_, i) => i % 251); whole.set(Buffer.from("%PDF-1.7\n"));
+    const nobody = new Visitor(), id = await begin(staff, "Plan & façade.pdf", whole.length);
+    expect((await put(staff, id, PIECE, whole.slice(PIECE))).status).toBe(409);
+    expect((await put(staff, id, 0, whole.slice(0, PIECE), "0".repeat(64))).status).toBe(409);
+    expect((await put(staff, id, 0, whole.slice(0, PIECE))).text).toBe(`{"have":${PIECE}}`);
+    expect([(await staff.go(`/api/files?id=${id}`)).text, (await staff.go("/api/files", json({ id }))).status, (await staff.go(`/files/${id}`)).status, (await put(guest, id, PIECE, whole.slice(PIECE))).status, (await put(nobody, id, 0, whole.slice(0, 9))).status]).toEqual([`{"have":${PIECE}}`, 409, 404, 404, 401]);
+    expect([(await put(staff, id, PIECE, whole.slice(PIECE))).status, (await staff.go("/api/files", json({ id }))).status, (await put(staff, id, 0, whole.slice(0, 9))).status]).toEqual([200, 200, 404]);
+    const r = await fetch(`${PORTAL_URL}/files/${id}/any`, { headers: { Cookie: [...staff.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } });
+    expect(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(whole))).toBe(true);
+    expect([r.headers.get("content-type"), r.headers.get("cache-control"), r.headers.get("x-content-type-options"), r.headers.get("content-disposition")]).toEqual(["application/pdf", "private, no-store", "nosniff", "inline; filename*=UTF-8''Plan%20%26%20fa%C3%A7ade.pdf"]);
+    const some = await staff.go(`/files/${id}/any`, { headers: { Range: "bytes=1-4" } });
+    expect([some.status, some.text, some.headers.get("content-range"), (await staff.go(`/files/${id}/any`, { headers: { Range: `bytes=${whole.length}-` } })).status]).toEqual([206, "PDF-", `bytes 1-4/${whole.length}`, 416]);
+    expect([await statuses(id, guest, nobody), (await staff.go("/files/..%2f..%2fetc%2fpasswd")).status, (await staff.go("/files/x")).status]).toEqual([[404, 307], 404, 404]);
+    expect((await staff.go("/api/files", json({ name: "a.html", size: 5 }))).status).toBe(422);
+    const fake = await begin(staff, "a.png", 6);
+    await put(staff, fake, 0, new Uint8Array(Buffer.from("<html>")));
+    expect((await staff.go("/api/files", json({ id: fake }))).text).toMatch(/does not fit its name/);
+    expect((await staff.go(`/files/${await send(staff, "list.csv", "a;b")}`)).headers.get("content-disposition")).toMatch(/^attachment/);
+  });
+
+  it("shows somebody outside only the files on their own page, and staff what they send", async () => {
+    const secret = await send(staff, "inside.pdf", "%PDF-1"), shared = await send(staff, "shared.pdf", "%PDF-2"), theirs = await send(guest, "photo.png", "\x89PNG1");
+    expect([await statuses(theirs, guest, staff), await statuses(shared, guest, staff)]).toEqual([[200, 404], [404, 200]]);
+    const saved = async () => JSON.parse((await staff.go("/api/business")).text).find((x: { id: string }) => x.id === `case:${ref}`);
+    const c = await saved(), doc = (n: number, id: string, open: boolean) => ({ id: `d9${n}`, title: `Paper ${n}`, link: fileAt(id, "x.pdf"), shared: open });
+    const kept = await staff.go("/api/business", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify([{ kind: "case", version: c.version, record: { ...c.record, documents: [...c.record.documents, doc(1, secret, false), doc(2, shared, true)] } }]) });
+    expect(kept.status, kept.text).toBe(200);
+    expect([await statuses(secret, guest, staff), await statuses(shared, guest, staff)]).toEqual([[404, 200], [200, 200]]);
+    const item = (await portal(guest)).page.view.work.items.find((i: { state: string }) => i.state === "submitted");
+    const answer = (id: string) => guest.go("/api/portal", json({ access: open, do: "send", input: { itemId: item.id, seen: item.revisions.length, text: "", link: fileAt(id, "photo.png") } }));
+    expect((await answer(secret)).status).toBe(403);
+    const sent = await answer(theirs);
+    expect(sent.status, sent.text).toBe(200);
+    expect(await statuses(theirs, guest, staff)).toEqual([200, 200]);
+    lent = [shared, theirs];
+  });
+
   it("closes at once when the access ends", async () => {
     const [saved] = await admin(`${REST_URL}/business_records?kind=eq.access&id=eq.${open}`, "GET");
     await admin(`${REST_URL}/business_records?kind=eq.access&id=eq.${open}`, "PATCH", { data: { ...saved.data, ended: { reason: "Done", by: mila, at: new Date().toISOString() } } });
     expect((await portal(guest)).page).toEqual({ name: "", places: [], view: null });
+    for (const id of lent) expect(await statuses(id, guest, staff)).toEqual([403, 200]);
+    expect((await guest.go("/api/files", json({ name: "a.pdf", size: 5 }))).status).toBe(403);
     expect((await staff.go("/api/portal/link", json({ access: open }))).status).toBe(422);
   });
 });

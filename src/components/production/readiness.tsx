@@ -11,6 +11,7 @@ import { Area } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, Person, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { LocalHeroPapers } from "../portal/local-hero-papers";
 import { Badge, dayText, ProductionPage, stateColour, useProductionData, type ProductionData } from "./parts";
 
@@ -122,7 +123,7 @@ function RequirementView({ r, d, onEdit }: { r: Requirement; d: ProductionData; 
       </section>
       {form === "send" ? (
         <FormModal title={r.title} saveLabel="Send for review" initial={{ link: "", until: null as string | null }} onClose={() => setForm(null)} onSave={(x) => changeProduction((s, act) => sendEvidence(s, r.id, r.evidence.length, x, act))}>
-          {(x, set) => <div className="record-fields two"><TextField label="Link to the document" type="url" value={x.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={x.until} onSave={(until) => set({ until })} /></div>}
+          {(x, set) => <div className="record-fields two"><FileField label="Link to the document" value={x.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={x.until} onSave={(until) => set({ until })} /></div>}
         </FormModal>
       ) : form ? (
         <FormModal title={form === "return" ? "Ask for changes" : "Mark as not needed"} initial={{ text: "" }} onClose={() => setForm(null)} onSave={(x) => changeProduction((s, act) => (form === "return" ? reviewEvidence(s, r.id, last!.n, false, x.text, d.today, act) : waive(s, r.id, x.text, act)))}>

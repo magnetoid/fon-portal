@@ -21,6 +21,7 @@ import { dateText, FileLink, Problem } from "../purchases/parts";
 import { SupplierSide } from "../purchases/supplier-preview";
 import { FormModal } from "../settings/form-modal";
 import { DateField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useDesk } from "./desk";
 
 type Confirm = (key: string) => Answer;
@@ -127,7 +128,7 @@ function PapersPanel({ vendorId, papers, open }: { vendorId: string; papers: Non
       {open ? <div className="inline-actions"><button type="button" className="button button-small" onClick={() => setAdding(true)}>Add a document</button></div> : null}
       {adding ? (
         <FormModal title="Add a document" initial={{ title: "", link: "", until: null as string | null }} onClose={() => setAdding(false)} onSave={(r) => send("paper", vendorId, r)}>
-          {(r, set) => <div className="record-fields two"><TextField label="Name" placeholder="Liability insurance" value={r.title} onChange={(title) => set({ title })} /><TextField label="Link" type="url" value={r.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={r.until} onSave={(until) => set({ until })} /></div>}
+          {(r, set) => <div className="record-fields two"><TextField label="Name" placeholder="Liability insurance" value={r.title} onChange={(title) => set({ title })} /><FileField label="Link" value={r.link} onChange={(link) => set({ link })} /><DateField label="Valid until" value={r.until} onSave={(until) => set({ until })} /></div>}
         </FormModal>
       ) : null}
     </Panel>
@@ -164,7 +165,7 @@ function Apply({ accessId, saved, questions, person }: { accessId: string; saved
       <p>You apply as {person.name}, {person.email}.</p>
       <div className="record-fields two">
         <TextField label="Phone" type="tel" value={draft.phone} onChange={(phone) => set({ phone })} />
-        <TextField label="Portfolio link" placeholder="https://" value={draft.portfolio} onChange={(portfolio) => set({ portfolio })} />
+        <FileField label="Portfolio link" value={draft.portfolio} onChange={(portfolio) => set({ portfolio })} />
       </div>
       <TextField label="When can you work?" value={draft.availability} onChange={(availability) => set({ availability })} />
       <Area label="Experience" value={draft.experience} onChange={(experience) => set({ experience })} />

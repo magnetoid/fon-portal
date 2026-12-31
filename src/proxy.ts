@@ -23,9 +23,9 @@ export async function proxy(request: NextRequest) {
   // Next.js takes a full address here and sends the visitor only the path, so the name of the container stays inside.
   const go = (to: string) => answer(NextResponse.redirect(new URL(to, request.url)));
 
-  // People outside FoN have one page, and staff have their own way to look at it.
+  // People outside FoN have one page and the files on it, and staff have their own way to look at it.
   if (who.state === "guest") {
-    if (pathname === "/my-portal" || pathname === "/api/portal") return answer(NextResponse.next({ request }));
+    if (["/my-portal", "/api/portal", "/api/files"].includes(pathname) || pathname.startsWith("/files/")) return answer(NextResponse.next({ request }));
     return pathname.startsWith("/api/") ? answer(NextResponse.json({ error: "Sign in first." }, { status: 401 })) : go("/my-portal");
   }
   if (who.state === "in" && pathname === "/my-portal") return go("/portal");

@@ -52,7 +52,8 @@ services:
     working_dir: /app
     volumes: ["../..:/app:ro", "modules:/app/node_modules:ro"]
     command: ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
-    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", NEXT_TELEMETRY_DISABLED: "1" }
+    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", FILES_DIR: /data, NEXT_TELEMETRY_DISABLED: "1" }
+    tmpfs: ["/data:size=64m"]
     ports: ["127.0.0.1:${PORTAL_PORT:-0}:3000"]
     mem_limit: 1g
     cpus: 2

@@ -9,6 +9,7 @@ import type { Booking } from "@/data/artists";
 import { useArtists } from "@/data/artists-store";
 import { benefitDone, type Opportunity } from "@/data/commercial";
 import { useCommercial } from "@/data/commercial-store";
+import { linkText } from "@/data/files";
 import { useHiring } from "@/data/people-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
@@ -16,6 +17,7 @@ import { personName, scopeLabel } from "@/data/work";
 import { useWorkspace } from "../workspace";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { OutsidePreview } from "./outside-preview";
 import { caseHref, DueText, Progress, StateBadge, When } from "./parts";
 import { TabRow } from "../tab-row";
@@ -160,7 +162,7 @@ function Item({ c, item, run, hidden }: { c: Case; item: CaseItem; run: Run; hid
           <article key={r.n} className="revision">
             <p><b>Version {r.n}</b> {authorName(c, r.by)} <When at={r.at} /> <small>Receipt {receiptOf(c, item, r.n)}</small></p>
             {r.text ? <p>{r.text}</p> : null}
-            {r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer">{r.link.replace("https://", "")}</a> : null}
+            {r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer">{linkText(r.link)}</a> : null}
             {r.decisions.filter(() => item.side === "them" || r.decisions.length > 1).map((d) => <p key={d.at + d.kind} className="quiet">{d.kind === "accepted" ? "Accepted" : "Changes asked"} by {personName(d.by)} <When at={d.at} />{d.note ? `: ${d.note}` : ""}</p>)}
           </article>
         ))}
@@ -205,7 +207,7 @@ export function SendForm({ label, seen, onSend }: { label: string; seen: number;
     }}>
       <label className="field"><span>{label}</span><textarea rows={2} placeholder="Short note" value={text} onChange={(e) => { start(); setText(e.target.value); }} /></label>
       <div className="entry-row">
-        <TextField label="Link to the file" placeholder="https://" value={link} onChange={(v) => { start(); setLink(v); }} />
+        <FileField label="Link to the file" value={link} onChange={(v) => { start(); setLink(v); }} />
         <button className="button button-small" disabled={!text.trim() && !link.trim()}>Send</button>
       </div>
       {problem ? <p role="alert" className="field-error">{problem}</p> : null}
@@ -262,7 +264,7 @@ function Documents({ c, run }: { c: Case; run: Run }) {
       }}>
         <div className="entry-row">
           <TextField label="Name" value={title} onChange={setTitle} />
-          <TextField label="Link" placeholder="https://" value={link} onChange={setLink} />
+          <FileField label="Link" value={link} onChange={setLink} />
           <button className="button button-small">Add</button>
         </div>
       </form>

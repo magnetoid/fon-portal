@@ -17,6 +17,7 @@ import { useMedia } from "@/data/media-store";
 import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
 import { InlineText, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { Embed } from "./embed";
 import { PageComments, type About } from "./page-comments";
 import { PageSharing } from "./page-share";
@@ -203,7 +204,7 @@ function LinkedBlock({ scope, block: b, onChange }: { scope: string; block: Bloc
       {url && b.type === "image" && failed === url ? <a href={url} target="_blank" rel="noreferrer"><small>The image could not be shown</small> {b.text || url}</a> : null}
       {url && b.type === "link" ? <Embed url={url} name={b.text} size={b.preview} /> : null}
       <div className="entry-row">
-        <TextField label={b.type === "image" ? "Image address" : "Address"} type="url" placeholder="https://" value={b.url ?? ""} onChange={(v) => onChange({ url: v })} />
+        <FileField label={b.type === "image" ? "Image address" : "Address"} value={b.url ?? ""} onChange={(v) => onChange({ url: v })} />
         <TextField label={b.type === "image" ? "What the image shows" : "Name"} value={b.text} onChange={(text) => onChange({ text })} />
         {b.type === "link" && embedOf(b.url ?? "") ? <SelectField label="Preview" value={b.preview ?? ""} options={PREVIEW_SIZES} onChange={(v) => onChange({ preview: (v || undefined) as PreviewSize | undefined })} /> : null}
       </div>

@@ -11,6 +11,7 @@ import { Area } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { dateText, FileLink, OrderBadge, purchaseHref } from "./parts";
 
 export function OrdersPanel({ s, p, canEdit, money }: { s: Purchasing; p: Purchase; canEdit: boolean; money: boolean }) {
@@ -122,7 +123,7 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
             );
           })}
           <Area label="What is wrong with damaged or rejected items. The supplier reads this" value={r.remark} onChange={(remark) => set({ remark })} />
-          <div className="stacked"><TextField label="Link to photos or a signed note" type="url" value={r.link} onChange={(link) => set({ link })} /></div>
+          <div className="stacked"><FileField label="Link to photos or a signed note" value={r.link} onChange={(link) => set({ link })} /></div>
         </>
       )}
     </FormModal>
@@ -156,7 +157,7 @@ function OrderForm({ o, form, service, onClose }: { o: Order; form: Form; servic
       {(r, set) => (
         <>
           <p className="quiet">Copy what the invoice says, also when it is wrong. Prices are in {o.currency}, {tax}, as in the order.</p>
-          <div className="record-fields two stacked"><TextField label="Invoice number" value={r.number} onChange={(number) => set({ number })} /><TextField label="Link to the invoice" type="url" value={r.link} onChange={(link) => set({ link })} /></div>
+          <div className="record-fields two stacked"><TextField label="Invoice number" value={r.number} onChange={(number) => set({ number })} /><FileField label="Link to the invoice" value={r.link} onChange={(link) => set({ link })} /></div>
           {r.lines.map((l, i) => <fieldset key={l.lineId} className="cost stacked"><legend>{v.lines[i].item}, {lineState(o, l.lineId).accepted} accepted</legend><div className="entry-row"><NumberField label="Invoiced" min={0} value={l.quantity || null} onChange={(n) => set({ lines: r.lines.with(i, { ...l, quantity: n ?? 0 }) })} /><NumberField label="Price" min={0} step="any" value={l.price} onChange={(n) => set({ lines: r.lines.with(i, { ...l, price: n ?? 0 }) })} /></div></fieldset>)}
           <NumberField label="Invoiced freight" min={0} step="any" value={r.freight || null} onChange={(n) => set({ freight: n ?? 0 })} />
           <p className="stacked">Total with tax: <b>{amount(amounts({ ...v, lines: r.lines, freight: r.freight }).total, o.currency)}</b></p>

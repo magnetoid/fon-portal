@@ -15,6 +15,7 @@ import { PrintButton } from "../print-button";
 import { FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { CommercialPage, useCommercialData } from "./parts";
 
 const GROUPS = WORK_LIST.map((g) => g.group);
@@ -90,7 +91,7 @@ export function WorksheetScreen() {
               <h3>Only for staff</h3>
               <div className="record-fields two">
                 <SelectField label="Our owner" value={r.ownerId} empty="Nobody yet" options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
-                <TextField label="Drive link" type="url" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+                <FileField label="Drive link" value={r.link} onChange={(link) => set({ link })} />
               </div>
               <Area label="Staff note" rows={2} value={r.remark} onChange={(remark) => set({ remark })} />
               <p><button type="button" className="text-button" onClick={() => { if (window.confirm(`Remove “${row.work}” from the worksheet? Annexes that are already frozen keep it.`)) { changeCommercial((s) => removeRow(s, scope, row.id)); setRow(null); } }}>Remove this line</button></p>

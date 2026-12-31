@@ -16,6 +16,7 @@ import { caseHref, When } from "../cases/parts";
 import { useDesk } from "../portal/desk";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useWorkspace } from "../workspace";
 import { StageBadge } from "./parts";
 
@@ -219,7 +220,7 @@ function ApplyForm({ v, onClose }: { v: Vacancy; onClose: () => void }) {
             <TextField label="Name" value={r.name} onChange={(name) => set({ name })} />
             <TextField label="Email" type="email" value={r.email} onChange={(email) => set({ email })} />
             <TextField label="Phone" type="tel" value={r.phone} onChange={(phone) => set({ phone })} />
-            <TextField label="Portfolio link" placeholder="https://" value={r.portfolio} onChange={(portfolio) => set({ portfolio })} />
+            <FileField label="Portfolio link" value={r.portfolio} onChange={(portfolio) => set({ portfolio })} />
           </div>
           <div className="stacked"><TextField label="When can you work?" value={r.availability} onChange={(availability) => set({ availability })} /></div>
           <Area label="Experience" value={r.experience} onChange={(experience) => set({ experience })} />

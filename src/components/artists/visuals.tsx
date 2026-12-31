@@ -10,6 +10,7 @@ import { CURRENT_PERSON_ID, inEpisode, personName, scopeLabel } from "@/data/wor
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { FileField } from "../work/file-field";
 import { useWorkspace } from "../workspace";
 import { ArtistsPage, bookingHref, useArtistData } from "./parts";
 
@@ -83,7 +84,7 @@ export function VisualsScreen() {
               <div className="record-fields two">
                 <TextField label="Track or cue" value={r.title} onChange={(title) => set({ title })} />
                 {cue.id ? null : <SelectField label="Set" value={r.bookingId} options={sets.map((b) => ({ id: b.id, label: `${b.artist}, ${b.slot.stage}` }))} onChange={(bookingId) => set({ bookingId })} />}
-                <TextField label="Link to the file" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
+                <FileField label="Link to the file" value={r.link} onChange={(link) => set({ link })} />
                 <SelectField label="Operator" value={r.operatorId} options={OPTIONS.people} onChange={(operatorId) => set({ operatorId })} />
                 <NumberField label="Starts, minutes into the set" min={0} value={r.offset ?? null} onChange={(offset) => set({ offset })} />
                 <TextField label="File format" placeholder="HAP, 3840 × 1080" value={r.format ?? ""} onChange={(format) => set({ format })} />
