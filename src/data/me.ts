@@ -10,7 +10,7 @@ export type Me = {
   id: string; name: string; title: string; isAdmin: boolean;
   /** The company and the events this person belongs to, each with their role there. */
   events: { id: string; name: string; role: string }[];
-  colleagues: { id: string; name: string }[];
+  colleagues: { id: string; name: string; /** The id of their team in Settings, or empty. */ team?: string }[];
   /** Exceptions to the roles that count for this person. Missing in what a device remembered before they existed. */
   grants?: Grants;
 };
@@ -22,10 +22,17 @@ export function signInAs(next: Me | null) {
 }
 
 export const isSignedIn = () => !!me;
+export const colleagues = () => me?.colleagues ?? [];
+/** After an administrator changed somebody, so names, teams and owners are right without a reload. */
+export function keepColleague({ active, ...person }: Me["colleagues"][number] & { active: boolean }) {
+  if (me) signInAs({ ...me, colleagues: [...me.colleagues.filter((c) => c.id !== person.id), ...(active ? [person] : [])].sort((a, b) => a.name.localeCompare(b.name)) });
+}
 export const maySee = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope);
 
 /** Its owner, the person who made it, and people with full access in its event. Work that is only in this browser stays open to its user. */
 export const mayChange = (item: WorkItem) => !me || me.isAdmin || item.creatorId === undefined || me.id === item.creatorId || me.id === item.ownerId || me.events.some((e) => e.id === item.scope && e.role === "full");
+/** Anybody in the event may take work that has no owner, and only that. */
+export const mayTake = (item: WorkItem) => !item.ownerId && item.status !== "done" && maySee(item.scope);
 /** Administrators, and people with full access in this place. */
 export const mayRun = (scope: string) => !me || me.isAdmin || me.events.some((e) => e.id === scope && e.role === "full");
 /** A page or date is deleted by whoever made it and by those who run its event. */

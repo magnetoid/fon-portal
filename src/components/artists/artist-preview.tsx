@@ -21,6 +21,7 @@ export function ArtistPreview({ s, b, money, canEdit }: { s: Artists; b: Booking
       <p className="quiet">Preview for staff. Anything you answer here is recorded as sent by {b.artist}.</p>
       <h2>{seen.artist}</h2>
       <p>{seen.code}{seen.set ? ` · ${seen.set}` : ""} · Your FoN contact: {seen.contact}</p>
+      <Moved from={seen.moved} />
       {seen.ended ? <p className="returned stacked">This booking has ended.</p> : null}
       <fieldset className="plain" disabled={!canEdit || seen.ended}>
         <h3>Offer</h3>
@@ -31,6 +32,9 @@ export function ArtistPreview({ s, b, money, canEdit }: { s: Artists; b: Booking
     </section>
   );
 }
+
+/** An agreed offer still names the old time, so say which one counts. */
+export const Moved = ({ from }: { from: string }) => (from ? <p className="returned stacked">Your set has moved. The time above is the current one. In the agreed offer it was {from}.</p> : null);
 
 export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen["offer"]> }) {
   const today = useToday();

@@ -126,3 +126,92 @@ it("lets somebody who may not change a task read it and comment on it", async ()
   await userEvent.click(screen.getByRole("button", { name: "Post comment" }));
   expect(screen.getByText("Shall I help?")).toBeTruthy();
 });
+
+describe("daily work", () => {
+  const pick = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
+  const add = (id: string, more: object = {}) => setWork([...getWork(), { ...createItem(id, { type: "task", title: id, scope: "s2-e03" }), ...more }]);
+
+  it("offers people after @ in a comment, and marks the comment a mention leads to", async () => {
+    search = "record=identity-1";
+    show(<WorkRecord />);
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Write a comment");
+    await userEvent.type(box, "Please look @finan{Enter}");
+    expect(box.value).toBe("Please look @Finance lead ");
+    await userEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    const { id } = getWork().find((i) => i.id === "identity-1")!.comments.at(-1)!;
+    cleanup();
+    location.hash = `comment-${id}`;
+    show(<WorkRecord />);
+    expect(document.querySelector("[aria-current=true]")!.textContent).toContain("Please look @Finance lead");
+    location.hash = "";
+  });
+
+  it("changes a task in the table", async () => {
+    search = "type=task";
+    show(<ProjectsTasks />);
+    await userEvent.click(screen.getByRole("button", { name: "Table" }));
+    await pick("Status of Brief the illustrator", "in-progress");
+    await pick("Owner of Brief the illustrator", "Finance lead");
+    await pick("Priority of Brief the illustrator", "Urgent");
+    expect(getWork().find((i) => i.id === "identity-3")).toMatchObject({ status: "in-progress", ownerId: "finance-lead", priority: "Urgent" });
+  });
+
+  it("shows work of my team that nobody has taken, and lets me take it", async () => {
+    add("Draw the map", { department: "Creative" }); add("Pay the deposit", { department: "Finance" });
+    show(<MyWork />);
+    const free = region("Nobody has taken it");
+    expect(free.queryByText("Pay the deposit")).toBeNull();
+    await userEvent.click(free.getByRole("button", { name: "Take it: Draw the map" }));
+    expect(getWork().find((i) => i.id === "Draw the map")!.ownerId).toBe("creative-lead");
+    expect(free.queryByRole("button", { name: "Take it: Draw the map" })).toBeNull();
+    await pick("Owner", "No owner");
+    expect(screen.getByText("Pay the deposit")).toBeTruthy();
+  });
+
+  it("puts tasks in order, warns when the first one is late, and refuses a circle", async () => {
+    add("Order the print", { due: "2020-01-01", ownerId: "creative-lead" });
+    search = "record=identity-3";
+    show(<WorkRecord />);
+    await pick("Add a task that has to be done first", "Order the print");
+    expect(region("Order of work").getByText("This is late")).toBeTruthy();
+    cleanup(); search = "record=Order the print";
+    show(<WorkRecord />);
+    expect(region("Order of work").getByText("Brief the illustrator")).toBeTruthy();
+    expect(within(screen.getByLabelText("Add a task that has to be done first")).queryByText("Brief the illustrator")).toBeNull();
+    cleanup(); search = "";
+    show(<MyWork />);
+    expect(region("Late, and others wait for it").getByText("Order the print")).toBeTruthy();
+  });
+
+  it("keeps the history of a task", async () => {
+    search = "record=identity-3";
+    show(<WorkRecord />);
+    await pick("Status", "done");
+    await userEvent.click(screen.getByText("History"));
+    expect(await screen.findByText("Status: Backlog → Done")).toBeTruthy();
+  });
+
+  it("reads the history of shared work from the server", async () => {
+    signInAs({ id: "ana", name: "Ana", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "full" }], colleagues: [{ id: "ana", name: "Ana" }] });
+    setWork([...getWork(), createItem("ours", { type: "task", title: "Call the venue", scope: "s2-e03", creatorId: "ana" })]);
+    const asked: string[] = [], before = globalThis.fetch;
+    globalThis.fetch = async (to) => { asked.push(String(to)); return Response.json([{ id: "1", at: "2026-12-26T10:00:00Z", by: "Ben Real", made: true, changes: [] }]); };
+    search = "record=ours";
+    render(<WorkRecord />);
+    await userEvent.click(screen.getByText("History"));
+    expect(await screen.findByText("Ben Real")).toBeTruthy();
+    expect(asked).toContain("/api/work/history?id=ours");
+    globalThis.fetch = before;
+  });
+
+  it("lets somebody in the event take free work, and change nothing else", async () => {
+    signInAs({ id: "ana", name: "Ana", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "creative" }], colleagues: [{ id: "ana", name: "Ana" }] });
+    add("theirs", { creatorId: "ben" });
+    search = "record=theirs";
+    render(<WorkRecord />);
+    expect(screen.getByLabelText<HTMLInputElement>("Status").matches(":disabled")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Take it: theirs" }));
+    expect(getWork().find((i) => i.id === "theirs")!.ownerId).toBe("ana");
+    expect(screen.getByLabelText<HTMLInputElement>("Status").matches(":disabled")).toBe(false);
+  });
+});

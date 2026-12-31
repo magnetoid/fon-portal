@@ -5,7 +5,7 @@ import { useState } from "react";
 import { episodeChoices } from "@/data/dashboard";
 import { scopesOf } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
-import { CURRENT_PERSON_ID, DEPARTMENTS, filterWork, type Sort, type Status, type WorkType } from "@/data/work";
+import { CURRENT_PERSON_ID, DEPARTMENTS, filterWork, NO_OWNER, type Sort, type Status, type WorkType } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
 import { Icon, type IconName } from "../icon";
 import { MonthView } from "../shared/calendar";
@@ -74,7 +74,7 @@ export function ProjectsTasks() {
         <div className="view-options">
           <SelectField label="Department" value={filters.department} options={OPTIONS.department} empty="All" onChange={(department) => setFilters({ ...filters, department })} />
           <SelectField label="Status" value={filters.status} options={OPTIONS.status} empty="All" onChange={(status) => setFilters({ ...filters, status })} />
-          <SelectField label="Owner" value={filters.ownerId} options={OPTIONS.people} empty="All" onChange={(ownerId) => setFilters({ ...filters, ownerId })} />
+          <SelectField label="Owner" value={filters.ownerId} options={[{ id: NO_OWNER, label: "No owner" }, ...OPTIONS.people]} empty="All" onChange={(ownerId) => setFilters({ ...filters, ownerId })} />
           <SelectField label="Sort" value={sort} options={[{ id: "title", label: "Title" }, { id: "due-first", label: "Earliest due" }, { id: "due-last", label: "Latest due" }]} onChange={(v) => setSort(v as Sort)} />
         </div>
       ) : null}

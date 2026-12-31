@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { isSignedIn } from "@/data/me";
+import { isSignedIn, keepColleague } from "@/data/me";
 import { changesOf, checkRealPerson, newRealPerson, toUser, type Access, type RealPerson } from "@/data/people-access";
 import { PRESETS } from "@/data/settings";
 import { useSettings } from "@/data/settings-store";
+import { useWork } from "@/data/work-store";
 import { SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 import { FormModal } from "./form-modal";
+import { HandOver, HandOverButton, openWorkOf } from "./hand-over";
 import { UsersView } from "./people-views";
 import { RightsTable, RolesView } from "./roles-view";
 
@@ -50,6 +52,8 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
   const { teams } = useSettings();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<RealPerson | null>(null);
+  const [leaving, setLeaving] = useState<RealPerson | null>(null);
+  const work = useWork();
   const found = people.filter((p) => `${p.name} ${p.email} ${p.title}`.toLowerCase().includes(query.trim().toLowerCase()));
   const where = (p: RealPerson) => (p.isAdmin ? "Administrator, every place" : places.filter((s) => p.places[s.id]).map((s) => `${s.label}: ${roleName(p.places[s.id])}`).join(", ") || "No places yet");
   async function save(p: RealPerson): Promise<string | void> {
@@ -57,6 +61,12 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
     const wrong = checkRealPerson(p);
     if (wrong) return wrong;
     const { status, problem } = await put("/api/people", input);
+    if (!problem) {
+      keepColleague({ id: p.id, name: input.name, team: p.team, active: p.active });
+      const before = people.find((x) => x.id === p.id);
+      const left = before && ((before.active && !p.active) || (!!before.team && before.team !== p.team) || (!p.isAdmin && places.some((s) => (before.isAdmin || before.places[s.id]) && !p.places[s.id])));
+      if (left && openWorkOf(work, p.id).length) setLeaving(p);
+    }
     if (!problem || status === 409) await again();
     return status === 409 ? "Somebody else changed this person. Nothing was saved. Close this and open them again." : problem;
   }
@@ -72,6 +82,7 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
           <li key={p.id}>
             <div><b>{p.name}</b><small>{p.email}{p.title ? ` · ${p.title}` : ""}</small><small>{where(p)}</small></div>
             <span className={p.active && p.joined ? "badge badge-done" : "badge"}>{!p.active ? "Switched off" : p.joined ? "Active" : "Has not signed in yet"}</span>
+            <HandOverButton items={work} person={p} onOpen={() => setLeaving(p)} />
             <button type="button" className="button button-small" aria-label={`Manage ${p.name}`} onClick={() => setEditing(p)}>Manage</button>
           </li>
         ))}
@@ -105,6 +116,7 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
           )}
         </FormModal>
       ) : null}
+      {leaving && !editing ? <HandOver key={leaving.id} person={leaving} people={people.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name, mayOpen: (scope) => x.isAdmin || !!x.places[scope] }))} onClose={() => setLeaving(null)} /> : null}
     </section>
   );
 }

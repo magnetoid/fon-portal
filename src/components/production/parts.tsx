@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { conflicts, timetable, type Item } from "@/data/production";
 import { resetProduction, useProduction } from "@/data/production-store";
@@ -30,7 +31,7 @@ export function useProductionData(fn: ProductionFunction) {
   const { episodes } = useSetup();
   const s = useProduction();
   const { s: artists, cases, today } = useArtistData();
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(useSearchParams()?.get("episode") ?? "");
   const open = episodes.filter((e) => e.status === "active" && may(fn, e.id, "read"));
   const episode = open.find((e) => e.id === episodeId) ?? open.find((e) => e.id === chosen) ?? open.find((e) => !e.illustrative) ?? open[0];
   const scope = episode?.id ?? "";

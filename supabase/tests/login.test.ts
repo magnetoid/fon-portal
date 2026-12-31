@@ -93,7 +93,7 @@ describe("signing in", () => {
     expect(page.cache).toMatch(/no-store/);
     const person = JSON.parse((await v.go("/api/me")).text);
     expect(person).toMatchObject({ name: "Mila Test", title: "", isAdmin: false, events: [{ id: "s2-e03", name: "Lis Be Freaks", role: "creative" }] });
-    expect(person.colleagues).toContainEqual({ id: person.id, name: "Mila Test" });
+    expect(person.colleagues).toContainEqual({ id: person.id, name: "Mila Test", team: "" });
     expect(JSON.stringify(person)).not.toContain("@");
     expect(await v.go("/api/events")).toMatchObject({ status: 200, text: "[]" });
     const event = { id: "s2-e03", code: "S2/E03", name: "Lis Be Freaks", archived: false, version: 0, details: { city: "Lisbon" }, plan: {} };
@@ -113,7 +113,8 @@ describe("signing in", () => {
     const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
     expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
     expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
-    for (const path of ["/api/work", "/api/business", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
+    expect(JSON.parse((await v.go("/api/work/history?id=t-1")).text)).toMatchObject([{ by: expect.any(String), made: true, changes: [] }]);
+    for (const path of ["/api/work", "/api/work/history?id=t-1", "/api/business", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
     const json = (method: string, body: object) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const fact = { id: "f-1", scope: "s2-e03", access: "staff", rights: "internal", owner: "Mila", source: "Venue", reviewBy: null, title: "Doors", text: "At ten", version: 1, released: null };
     const record = { kind: "knowledge", recordId: "f-1", scope: "s2-e03", version: 0, data: fact };

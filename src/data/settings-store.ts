@@ -1,10 +1,10 @@
 "use client";
 
 /** Keeps the settings in this browser. For somebody who is signed in, settings-sync.ts also keeps most of them in the database. */
-import { accessOf } from "./me";
+import { accessOf, colleagues, isSignedIn } from "./me";
 import { createSavedState, watched } from "./saved-state";
 import { settingsEntries } from "./shared-records";
-import type { Scope } from "./work";
+import { CURRENT_PERSON_ID, type Scope } from "./work";
 import { fillIn, FUNCTIONS, SAMPLE_SETTINGS, simulateDue, testValues, type EmailRule, type Right, type Settings } from "./settings";
 
 const isSettings = (saved: unknown) => {
@@ -18,6 +18,12 @@ export const useSettings = store.use;
 export function useAccess(roleId: string) {
   const { grants } = store.use();
   return (name: string, scope: Scope, right: Right) => accessOf(grants, scope, roleId, FUNCTIONS.find((f) => f.name === name)!, right).allowed;
+}
+/** Real people when somebody is signed in, the samples otherwise. */
+export function useTeams() {
+  const { teams, users } = store.use();
+  const people = isSignedIn() ? colleagues().map((c) => ({ id: c.id, name: c.name, teamId: c.team ?? "" })) : users;
+  return { teams, members: (teamId: string) => people.filter((p) => p.teamId === teamId), mine: teams.find((t) => t.id === people.find((p) => p.id === CURRENT_PERSON_ID)?.teamId) };
 }
 /** For settings-sync.ts: all settings, a change that came from the database, and which record a person changed. */
 export const getSettings = store.get;

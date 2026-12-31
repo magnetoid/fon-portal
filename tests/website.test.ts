@@ -180,3 +180,20 @@ it("answers only when the public facts cover the question, and never guesses fro
   expect(say("lis-be-freaks", "Where can I buy tickets?").text).toContain("no tickets for Lis Be Freaks");
   for (const [slug, text] of [["lis-be-freaks", "Is there a step-free entrance?"], ["harbour-night", "May I bring my dog?"], ["harbour-night", "How much is parking?"]]) expect(say(slug, text)).toMatchObject({ source: null, topic: "Question without an answer" });
 });
+
+it("tells visitors that an event is sold out, postponed or cancelled", () => {
+  const id = event(S, "Harbour Night").id, now = Date.parse("2027-04-01T12:00:00Z");
+  const told = (news: EventContent["news"]) => ok(publish(edit(S, id, { news }), "events", id, "News", a, act));
+  const say = (s: Website, q: string) => answer(s, "harbour-night", q).text;
+  const out = told("sold-out"), later = told("postponed"), off = told("cancelled");
+  expect(say(out, "tickets")).toBe("Harbour Night is sold out.");
+  expect(countdown(event(out, "Harbour Night").draft, now)).not.toBeNull();
+  expect(say(off, "tickets")).toMatch(/is cancelled/);
+  expect(say(later, "What time are the doors?")).toMatch(/postponed/);
+  for (const s of [later, off]) { expect(countdown(event(s, "Harbour Night").draft, now)).toBeNull(); expect(say(s, "tickets")).not.toContain("https://"); }
+  // The day after: a cancelled event never happened, a postponed one is still to come.
+  const c = (s: Website) => stageOf({ ...event(s, "Harbour Night").draft, end: "2027-04-11" }, "2027-04-12");
+  expect([c(out), c(later), c(off)]).toEqual(["past", "event", "concept"]);
+  // Taking it away again is a change too.
+  expect(isChanged(event(edit(out, id, { news: undefined }), "Harbour Night"), SAMPLE_MEDIA)).toBe(true);
+});

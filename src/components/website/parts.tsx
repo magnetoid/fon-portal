@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { problemWith, versionOf, type Ref } from "@/data/media";
 import { useMedia } from "@/data/media-store";
-import { dateLine, placeLine, type Listed } from "@/data/website";
+import { dateLine, newsLabel, placeLine, type Listed } from "@/data/website";
 import { useToday } from "@/data/work-store";
 
 export const eventHref = (slug: string) => `/website/events/${slug}`;
@@ -77,7 +77,7 @@ export function EventCards({ events, label }: { events: Listed[]; label: string 
     <ul className="site-cards">{events.map((e, i) => (
       <li key={e.id}><Link href={eventHref(e.c.slug)}>
         <SitePicture r={e.c.picture} alt={e.c.alt} look={i} />
-        <div><small>{e.stage === "concept" ? "Concept that did not open" : label || `Season ${e.c.season}`}</small><h3>{e.c.name}</h3><p>{e.stage === "concept" ? e.c.summary : `${dateLine(e.c)} · ${placeLine(e.c)}`}</p></div>
+        <div><small>{newsLabel(e.c) || (e.stage === "concept" ? "Concept that did not open" : label || `Season ${e.c.season}`)}</small><h3>{e.c.name}</h3><p>{e.stage === "concept" ? e.c.summary : `${dateLine(e.c)} · ${placeLine(e.c)}`}</p></div>
       </Link></li>
     ))}</ul>
   );

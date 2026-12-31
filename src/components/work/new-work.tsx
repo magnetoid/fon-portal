@@ -5,7 +5,7 @@ import { type Department, type NewWork, type Priority, type Status, type WorkTyp
 import { addWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
-import { DateField, OPTIONS, SelectField } from "./fields";
+import { DateField, OPTIONS, OwnerField, SelectField } from "./fields";
 import { Modal } from "./modal";
 
 /** The form for a new project or task. It starts in the episode picked in the top bar. */
@@ -42,7 +42,7 @@ export function NewWorkForm({ type, status = "backlog", scope, onClose }: { type
         </div>
         <div className="record-fields">
           <SelectField label="Status" value={work.status!} options={OPTIONS.status} onChange={(v) => set({ status: v as Status })} />
-          <SelectField label="Owner" value={work.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => set({ ownerId: v || null })} />
+          <OwnerField value={work.ownerId ?? null} onChange={(ownerId) => set({ ownerId })} />
           <SelectField label="Priority" value={work.priority!} options={OPTIONS.priority} onChange={(v) => set({ priority: v as Priority })} />
           <DateField label="Due date" value={work.due!} onSave={(due) => set({ due })} />
           <SelectField label="Department" value={work.department!} options={OPTIONS.department} onChange={(v) => set({ department: v as Department })} />

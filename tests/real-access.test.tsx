@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettingsScreen } from "@/components/settings/settings-screen";
@@ -6,6 +6,8 @@ import { WorkspaceProvider } from "@/components/workspace";
 import { signInAs, type Me } from "@/data/me";
 import { changesOf, isPersonInput, isRightChanges, newRealPerson, toGrants, type Access, type PersonInput, type RightChange } from "@/data/people-access";
 import { resetSettings } from "@/data/settings-store";
+import { createItem } from "@/data/work";
+import { getWork, setWork } from "@/data/work-store";
 
 let view = "users";
 vi.mock("next/navigation", () => ({ usePathname: () => "/settings", useSearchParams: () => new URLSearchParams({ view }) }));
@@ -94,4 +96,21 @@ it("turns rights into changes and back, and refuses what is not one", () => {
   expect(bad.map(isRightChanges)).toEqual(bad.map(() => false));
   const { joined: _j, ...p } = { ...newRealPerson(), name: "B", email: "b@fon.test" };
   expect([p, { ...p, email: "b" }, { ...p, places: { company: "owner" } }, { ...p, places: { "../x": "full" } }].map((x) => isPersonInput(x as PersonInput))).toEqual([true, false, false, false]);
+});
+
+it("lists real people in their teams, and asks who takes over when one is switched off", async () => {
+  me.colleagues = [{ id: ANA, name: "Ana", team: "creative" }, { id: BEN, name: "Ben", team: "finance" }];
+  open("teams");
+  const row = (await screen.findByText("Ben")).closest("li, tr")!;
+  expect(row.textContent).toContain("Finance");
+  expect(screen.queryByText(/Marketing lead/)).toBeNull();
+  cleanup();
+  open("users");
+  await screen.findByText("ben@fon.test");
+  act(() => setWork([...getWork(), { ...createItem("ours", { type: "task", title: "Call the venue", scope: "s2-e03" }), ownerId: BEN }]));
+  await click("Manage Ben");
+  await userEvent.click(screen.getByLabelText("Active")); await click("Save user");
+  const form = within(await screen.findByRole("dialog", { name: "Open work of Ben" }));
+  await userEvent.selectOptions(form.getByLabelText("Give everything to"), "Ana"); await click("Hand over");
+  expect(getWork().find((i) => i.id === "ours")!.ownerId).toBe(ANA);
 });

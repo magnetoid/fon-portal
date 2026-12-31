@@ -30,7 +30,7 @@ export function useActivity() {
   return [
     ...messages.filter((m) => m.authorId !== CURRENT_PERSON_ID && visible.has(m.roomId) && (named(m.text) || mine.has(m.parentId ?? "") || visible.get(m.roomId)!.kind === "dm"))
       .map((m) => ({ id: m.id, at: m.at, who: m.authorId, text: m.text, where: roomName(visible.get(m.roomId)!), href: roomHref(m.roomId, m.parentId ?? undefined), forMe: named(m.text) || mine.has(m.parentId ?? ""), isNew: m.at > cleared && m.at > (read[m.roomId] ?? "") })),
-    ...seen.flatMap((i) => i.comments.map((c) => ({ id: c.id, at: c.at, who: c.authorId, text: c.text, where: i.title, href: { pathname: "/projects-tasks", query: { record: i.id } }, forMe: c.authorId !== CURRENT_PERSON_ID && named(c.text), isNew: c.at > cleared }))),
+    ...seen.flatMap((i) => i.comments.map((c) => ({ id: c.id, at: c.at, who: c.authorId, text: c.text, where: i.title, href: { pathname: "/projects-tasks", query: { record: i.id }, hash: `comment-${c.id}` }, forMe: c.authorId !== CURRENT_PERSON_ID && named(c.text), isNew: c.at > cleared }))),
     ...commentsFor(comments, CURRENT_PERSON_ID).flatMap((c) => {
       const page = pages.find((p) => p.id === c.pageId && inEpisode(p, episodeId));
       return page ? [{ id: c.id, at: c.at, who: c.authorId, text: c.text, where: page.title, href: { pathname: "/pages", query: { page: page.id }, hash: `comment-${c.parentId ?? c.id}` }, forMe: true, isNew: c.at > cleared }] : [];

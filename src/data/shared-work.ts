@@ -4,7 +4,7 @@ import type { Episode } from "./setup";
 import { createItem, DEPARTMENTS, isSample, PRIORITIES, safeLink, STATUSES, type Comment, type WorkItem } from "./work";
 
 /** `ownerId` is a real person. A sample role that was chosen as the owner travels in the details. */
-type Details = Pick<WorkItem, "department" | "priority" | "brief" | "links" | "template"> & { role?: string };
+type Details = Pick<WorkItem, "department" | "priority" | "brief" | "links" | "template" | "after"> & { role?: string };
 export type WorkInput = Pick<WorkItem, "id" | "type" | "title" | "scope" | "projectId" | "status" | "due" | "ownerId"> & { version: number; details: Details };
 export type SavedWork = WorkInput & { creatorId: string; comments: Comment[] };
 
@@ -20,9 +20,9 @@ export function isSharedWork(item: WorkItem, all: WorkItem[], episodes: Episode[
 }
 
 export function toWorkInput(i: WorkItem, version: number): WorkInput {
-  const { id, type, title, scope, projectId, status, due, ownerId, department, priority, brief, links, template } = i;
+  const { id, type, title, scope, projectId, status, due, ownerId, department, priority, brief, links, template, after } = i;
   const real = isUuid(ownerId);
-  return { id, type, title, scope, projectId, status, due, ownerId: real ? ownerId : null, version, details: { department, priority, brief, links, ...(template ? { template } : {}), ...(ownerId && !real ? { role: ownerId } : {}) } };
+  return { id, type, title, scope, projectId, status, due, ownerId: real ? ownerId : null, version, details: { department, priority, brief, links, ...(template ? { template } : {}), ...(after?.length ? { after } : {}), ...(ownerId && !real ? { role: ownerId } : {}) } };
 }
 export function toWorkItem(s: SavedWork): WorkItem {
   const { version: _seen, details: { role, ...details }, ...rest } = s;
@@ -42,7 +42,8 @@ function isDetails(d: unknown): d is Details {
     && Array.isArray(d.links) && d.links.length <= 100 && d.links.every((l) => isText(l, 2000) && safeLink(l) === l)
     && (d.role === undefined || isId(d.role))
     && (t === undefined || (isRecord(t) && isText(t.id, 200) && Number.isInteger(t.version) && isDay(t.due)))
-    && Object.keys(d).every((k) => ["department", "priority", "brief", "links", "role", "template"].includes(k));
+    && (d.after === undefined || (Array.isArray(d.after) && d.after.length <= 50 && d.after.every(isId)))
+    && Object.keys(d).every((k) => ["department", "priority", "brief", "links", "role", "template", "after"].includes(k));
 }
 export function isWorkInput(x: unknown): x is WorkInput {
   return isRecord(x) && isId(x.id) && (x.type === "project" || x.type === "task") && isText(x.title, 500) && !!x.title.trim()

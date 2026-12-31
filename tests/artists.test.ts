@@ -157,6 +157,14 @@ it("shows the artist one booking and nothing from the staff", () => {
   expect(artistView(ok(saveDraft(S, "b3", terms)), bookingById(S, "b3")).offer).toBeNull();
   expect(JSON.stringify(artistView(S, bookingById(S, "b1")))).not.toMatch(/Kilo|2800/);
 });
+it("shows the artist the new time after an agreed set moves", () => {
+  const b = bookingById(S, "b1"), before = artistView(S, b);
+  const s = ok(editBooking(S, "b1", { slot: { ...b.slot, end: "2027-03-14T01:30" } }, staff));
+  const after = artistView(s, bookingById(s, "b1"));
+  expect(before.moved).toBe("");
+  expect(after.set).toContain("01:30");
+  expect(after.moved).toBe(before.set);
+});
 it("tells the owner what waits", () => {
   expect(artistSteps(S, SAMPLE_CASES, TODAY, "").map((x) => `${x.artist}: ${x.text}`)).toEqual(["Kilo Waves: Answer the counteroffer"]);
 });

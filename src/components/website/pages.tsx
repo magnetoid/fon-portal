@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { articles, bySlug, dateLine, listed, longDate, placeLine, playlist, published, type PageContent, type PostContent } from "@/data/website";
+import { articles, bySlug, dateLine, listed, longDate, newsLabel, placeLine, playlist, published, type PageContent, type PostContent } from "@/data/website";
 import { useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
 import { EventView } from "./event-view";
@@ -59,7 +59,7 @@ export function Events() {
   return (
     <div className="site-body">
       <Heading kicker="Across all seasons" title="Events"><p>Everything that is coming, and the seasons behind us.</p></Heading>
-      <section aria-label="Coming up"><h2>Coming up</h2>{coming.length ? <ul className="site-list">{coming.map((e) => <li key={e.id}><Link href={`/website/events/${e.c.slug}`}><h3>{e.c.name}</h3><p>{dateLine(e.c)}<br />{placeLine(e.c)}</p><span aria-hidden="true">→</span></Link></li>)}</ul> : <p className="site-note">No event is announced right now.</p>}</section>
+      <section aria-label="Coming up"><h2>Coming up</h2>{coming.length ? <ul className="site-list">{coming.map((e) => <li key={e.id}><Link href={`/website/events/${e.c.slug}`}><h3>{e.c.name}</h3><p>{newsLabel(e.c) && e.c.news !== "postponed" ? <><b>{newsLabel(e.c)}</b><br /></> : null}{dateLine(e.c)}<br />{placeLine(e.c)}</p><span aria-hidden="true">→</span></Link></li>)}</ul> : <p className="site-note">No event is announced right now.</p>}</section>
       <section aria-label="Seasons and archive"><h2>Seasons and archive</h2><ul className="site-links">{s.seasons.filter((x) => [...coming, ...old].some((e) => e.c.season === x.n)).map((x) => <li key={x.n}><Link href={`/website/archive/season-${x.n}`}>Season {x.n} · {x.title}</Link></li>)}</ul></section>
     </div>
   );
@@ -74,7 +74,7 @@ export function SeasonPage({ slug }: { slug: string }) {
 export function EventPage({ slug }: { slug: string }) {
   const { s, today } = useSite();
   const e = bySlug(s, slug, today);
-  return e ? <EventView c={e.c}>{e.stage === "event" ? <NewsForm key={e.id} scope={e.scope} place={`${e.c.name} page`} /> : null}</EventView> : <Missing />;
+  return e ? <EventView c={e.c}>{e.stage === "event" && e.c.news !== "cancelled" ? <NewsForm key={e.id} scope={e.scope} place={`${e.c.name} page`} /> : null}</EventView> : <Missing />;
 }
 
 export function ReliveView({ c }: { c: PageContent }) {

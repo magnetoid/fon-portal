@@ -15,7 +15,7 @@ import { addVendorDocument } from "@/data/purchases";
 import { changePurchasing } from "@/data/purchases-store";
 import { formatDate } from "@/data/work";
 import { useToday } from "@/data/work-store";
-import { ApprovalAnswer, OfferAnswer } from "../artists/artist-preview";
+import { ApprovalAnswer, Moved, OfferAnswer } from "../artists/artist-preview";
 import { Area } from "../artists/parts";
 import { Outside } from "../cases/outside-preview";
 import { DueText, ProgressBar, When } from "../cases/parts";
@@ -135,7 +135,7 @@ function PortalPage({ d, view, contactId, today }: { d: Data; view: PortalView; 
         ) : null}
         {artist ? (
           <>
-            {artist.money ? <Panel id="offer" title="Offer"><p>{artist.code}{artist.set ? ` · ${artist.set}` : ""}</p><fieldset className="plain" disabled={view.closed}>{artist.offer ? <OfferAnswer key={artist.offer.n} id={artist.id} offer={artist.offer} /> : <p className="quiet">Nothing yet.</p>}</fieldset></Panel> : null}
+            {artist.money ? <Panel id="offer" title="Offer"><p>{artist.code}{artist.set ? ` · ${artist.set}` : ""}</p><Moved from={artist.moved} /><fieldset className="plain" disabled={view.closed}>{artist.offer ? <OfferAnswer key={artist.offer.n} id={artist.id} offer={artist.offer} /> : <p className="quiet">Nothing yet.</p>}</fieldset></Panel> : null}
             {artist.sheet ? <Panel id="sheet" title={`Day sheet, version ${artist.sheet.n}`}><p className="day-sheet">{artist.sheet.text}</p><p className="stacked"><PrintButton about={view.event.name} /></p>{view.closed ? null : <ReadIt what="this day sheet" at={artist.sheet.confirmed} onConfirm={() => confirm(artist.sheet!.key)} />}</Panel> : null}
             {artist.press ? <Panel id="approvals" title="For your approval"><fieldset className="plain" disabled={view.closed}>{artist.approvals.length ? artist.approvals.map((a) => <ApprovalAnswer key={`${a.id} ${a.n}`} a={a} />) : <p className="quiet">Nothing right now.</p>}</fieldset></Panel> : null}
             <Payments list={artist.paid} />

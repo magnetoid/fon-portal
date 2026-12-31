@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { mayChange, NOT_YOURS } from "@/data/me";
-import { CURRENT_PERSON_ID, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
+import { CURRENT_PERSON_ID, NO_OWNER, personName, scopeLabel, workQueue, type DueFilter, type Status, type WorkItem } from "@/data/work";
 import { updateWork, useToday, useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import { useCases } from "@/data/cases-store";
@@ -24,10 +24,13 @@ import { PurchaseSteps, usePurchaseSteps } from "../purchases/my-steps";
 import { Mentions, useMentions } from "../shared/activity";
 import { useWorkspace } from "../workspace";
 import { Comments } from "./comments";
-import { DateField, OPTIONS, SelectField, StatusBadge } from "./fields";
+import { DateField, OPTIONS, OwnerField, SelectField, StatusBadge } from "./fields";
 import { NewWorkForm } from "./new-work";
 import { SampleNote } from "./sample-note";
 import { Due } from "./views";
+import { TakeIt } from "./take-it";
+import { TeamWork } from "./team-work";
+import { HeldUp, WaitNote } from "./waits";
 import { recordHref } from "./work-record";
 
 const DUE_FILTERS: { id: DueFilter; label: string }[] = [
@@ -92,12 +95,13 @@ export function MyWork() {
       </div>
       <div className="view-options">
         <SelectField label="Due date" value={due} options={DUE_FILTERS} onChange={(v) => setDue(v as DueFilter)} />
-        <SelectField label="Owner" value={ownerId} empty="All owners" options={OPTIONS.people.map((p) => (p.id === CURRENT_PERSON_ID ? { ...p, label: `Me (${p.label})` } : p))} onChange={setOwnerId} />
+        <SelectField label="Owner" value={ownerId} empty="All owners" options={[{ id: NO_OWNER, label: "No owner" }, ...OPTIONS.people.map((p) => (p.id === CURRENT_PERSON_ID ? { ...p, label: `Me (${p.label})` } : p))]} onChange={setOwnerId} />
         <label className="field field-wide"><span>Search</span><input type="search" placeholder="Find an assignment…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} /> Show completed</label>
       </div>
       {mine && mentioned ? <p className="queue-more"><a href="#mentions">{mentioned} new {mentioned === 1 ? "mention" : "mentions"} of you</a></p> : null}
       {waiting ? <p className="queue-more"><a href="#also-waiting">{waiting} more {waiting === 1 ? "thing waits" : "things wait"} in other parts of the portal</a></p> : null}
+      <HeldUp items={items} episodeId={episodeId} today={today} ownerId={ownerId} />
       <div className="queue">
         <div>
           {groups.map((group) => (
@@ -111,6 +115,7 @@ export function MyWork() {
                         <span>
                           <b>{task.title}</b>{" "}
                           <small>{scopeLabel(scopes, task.scope)} · {task.department} · {personName(task.ownerId)}</small>
+                          <WaitNote item={task} all={items} today={today} />
                         </span>
                         <span className="queue-state"><StatusBadge status={task.status} /> <Due item={task} today={today} /></span>
                       </button>
@@ -120,6 +125,7 @@ export function MyWork() {
               ) : <p className="empty">Nothing here.</p>}
             </section>
           ))}
+          {mine ? <TeamWork items={items} episodeId={episodeId} today={today} /> : null}
         </div>
         <aside aria-label="Assignment details">
           {selected ? <Details key={selected.id} task={selected} /> : <p className="quiet">Select an assignment to see its details.</p>}
@@ -161,8 +167,9 @@ function Details({ task }: { task: WorkItem }) {
       <p className="quiet">{scopeLabel(scopes, task.scope)} · {task.department}</p>
       <h2 className="details-title">{task.title}</h2>
       {mine ? null : <p className="quiet">{NOT_YOURS} You can add a comment.</p>}
+      <TakeIt item={task} />
       <fieldset className="bare" disabled={!mine}><div className="details-fields">
-        <SelectField label="Owner" value={task.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => updateWork(task.id, { ownerId: v || null })} />
+        <OwnerField value={task.ownerId} onChange={(ownerId) => updateWork(task.id, { ownerId })} />
         <DateField label="Due" value={task.due} onSave={(due) => updateWork(task.id, { due })} />
         <SelectField label="Status" value={task.status} options={OPTIONS.status} onChange={(v) => updateWork(task.id, { status: v as Status })} />
       </div></fieldset>

@@ -64,6 +64,8 @@ export type WorkItem = {
   links: string[];
   /** Set on generated tasks. `due` is the deadline the generator gave, so a changed deadline can be recognised. */
   template?: { id: string; version: number; due: string | null };
+  /** Tasks that have to be done first. Missing when it waits for nothing. */
+  after?: string[];
   /** Who made it. Missing on sample work and where sign-in is off. */
   creatorId?: string;
 };
@@ -147,7 +149,8 @@ const PAST = new WeakMap<ScopeOption[], ScopeOption[]>();
 export const pastOf = (scopes: ScopeOption[]) => PAST.get(scopes) ?? [];
 export const withPast = (scopes: ScopeOption[], past: ScopeOption[]) => { PAST.set(scopes, past); return scopes; };
 export const scopeLabel = (scopes: ScopeOption[], id: Scope) => [...scopes, ...pastOf(scopes)].find((s) => s.id === id)?.label ?? "Unknown episode";
-export const personName = (id: string | null) => PEOPLE.find((p) => p.id === id)?.name ?? "No owner";
+/** Somebody who was switched off is not on the list any more, but their work still has an owner. */
+export const personName = (id: string | null) => (id ? PEOPLE.find((p) => p.id === id)?.name ?? "Former colleague" : "No owner");
 
 export const inEpisode = (item: { scope: Scope }, episodeId: string) =>
   episodeId === "all" || item.scope === (episodeId === "global" ? "company" : episodeId);
@@ -171,11 +174,13 @@ export function sortWork(items: WorkItem[], sort: Sort): WorkItem[] {
 }
 
 export type WorkFilter = { type: WorkType; episodeId: string; scopes: ScopeOption[]; query?: string; ownerId?: string; department?: string; status?: string; sort?: Sort };
+/** An owner filter for work that nobody has taken yet. */
+export const NO_OWNER = "none";
 /** Empty filters mean "all". */
 export function filterWork(items: WorkItem[], f: WorkFilter): WorkItem[] {
   const found = items.filter((item) =>
     item.type === f.type && inEpisode(item, f.episodeId) && matches(item, f.query ?? "", f.scopes) &&
-    (!f.ownerId || item.ownerId === f.ownerId) &&
+    (!f.ownerId || (f.ownerId === NO_OWNER ? !item.ownerId : item.ownerId === f.ownerId)) &&
     (!f.department || item.department === f.department) &&
     (!f.status || item.status === f.status));
   return sortWork(found, f.sort ?? "title");

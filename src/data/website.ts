@@ -20,11 +20,17 @@ export type PageContent = { kicker: string; title: string; text: string; picture
 export type SetTime = { id: string; artist: string; stage: string; start: string; end: string };
 export type Faq = { id: string; q: string; a: string };
 export type EventContent = {
-  name: string; slug: string; season: number; kind: "event" | "past" | "concept"; summary: string;
+  name: string; slug: string; season: number; kind: "event" | "past" | "concept"; /** Missing while everything goes as planned. */ news?: News; summary: string;
   start: string | null; end: string | null; /** For old events when only the month is known. */ when: string; doors: string; zone: string;
   city: string; venue: string; tickets: string; access: string; picture: Ref | null; alt: string; film: Ref | null;
   sets: SetTime[]; /** The released timetable that the sets come from. Zero when they were typed in. */ from: number; faq: Faq[];
 };
+/** What visitors have to know first. */
+export type News = "sold-out" | "postponed" | "cancelled";
+export const NEWS: { id: News; label: string }[] = [{ id: "sold-out", label: "Sold out" }, { id: "postponed", label: "Postponed" }, { id: "cancelled", label: "Cancelled" }];
+export const newsLabel = (c: EventContent) => (c.kind === "event" ? NEWS.find((n) => n.id === c.news)?.label ?? "" : "");
+/** Tickets, dates and times only count while the event goes on as planned. */
+export const isOff = (c: EventContent) => c.kind === "event" && (c.news === "postponed" || c.news === "cancelled");
 export type PostContent = { slug: string; title: string; text: string; summary: string; picture: Ref | null; alt: string; issue: number };
 export type Release<C> = { n: number; content: C; note: string; /** The older release that was put back. */ restored: number | null } & Act;
 export type Doc<C> = { id: string; /** Empty for an event that the portal does not run. */ scope: Scope; ownerId: string; draft: C; releases: Release<C>[]; live: number | null; log: ({ text: string } & Act)[] };
@@ -54,8 +60,8 @@ export const nameOf = (list: List, d: AnyDoc) => (list === "pages" ? PAGES.find(
 /** The only way from a record to a public page. Drafts never pass. */
 export const published = <C>(d: Doc<C> | undefined): C | null => d?.releases.find((r) => r.n === d.live)?.content ?? null;
 export type Stage = EventContent["kind"];
-/** An event is over the day after its last day, also when nobody changed the page. */
-export const stageOf = (c: EventContent, today: string): Stage => { const last = c.end || c.start; return c.kind === "event" && last && today && last < today ? "past" : c.kind; };
+/** An event is over the day after its last day, also when nobody changed the page. A cancelled one never took place, and a postponed one still will. */
+export const stageOf = (c: EventContent, today: string): Stage => { const last = c.end || c.start; if (c.kind !== "event" || !last || !today || last >= today) return c.kind; return c.news === "cancelled" ? "concept" : c.news === "postponed" ? "event" : "past"; };
 export type Listed = { id: string; scope: Scope; n: number; c: EventContent; stage: Stage };
 export function listed(s: Website, today: string): Listed[] {
   return s.events.flatMap((d) => { const c = published(d); return c ? [{ id: d.id, scope: d.scope, n: d.live!, c, stage: stageOf(c, today) }] : []; })
@@ -67,11 +73,11 @@ export const articles = (s: Website) => s.posts.flatMap((d) => { const c = publi
 export const playlist = (s: Website, today: string) => s.recordings.flatMap((r) => { const e = r.verified && listed(s, today).find((x) => x.id === r.eventId && x.stage === "past"); return e ? [{ ...r, event: e.c.name }] : []; });
 
 export const longDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-export const dateLine = (c: EventContent) => (!c.start ? c.when || "Date to be announced" : c.end && c.end !== c.start ? `${longDate(c.start)} to ${longDate(c.end)}` : longDate(c.start));
+export const dateLine = (c: EventContent) => (c.kind === "event" && c.news === "postponed" ? "Postponed, new date to be announced" : !c.start ? c.when || "Date to be announced" : c.end && c.end !== c.start ? `${longDate(c.start)} to ${longDate(c.end)}` : longDate(c.start));
 export const placeLine = (c: EventContent) => [c.venue, c.city].filter(Boolean).join(", ") || "Place to be announced";
 /** Days, hours and minutes to a real future start, or nothing. `now` is 0 while it is not known. */
 export function countdown(c: EventContent, now: number): { days: number; hours: number; minutes: number } | null {
-  if (c.kind !== "event" || !c.start || !now) return null;
+  if (c.kind !== "event" || isOff(c) || !c.start || !now) return null;
   const left = Math.floor((momentOf(`${c.start}T${c.doors || "00:00"}`, c.zone) - now) / 60_000);
   return left > 0 ? { days: Math.floor(left / 1440), hours: Math.floor(left / 60) % 24, minutes: left % 60 } : null;
 }
@@ -87,10 +93,14 @@ export function factsOf(e: Listed): Knowledge[] {
   const { c, n } = e;
   const fact = (key: string, title: string, text: string): Knowledge => ({ id: `page-${e.id}-${key}`, scope: e.scope || "company", access: "public", rights: "cleared", owner: "", source: `Public page of ${c.name}`, reviewBy: null, title, text, version: n, released: { title, text, version: n } });
   const over = e.stage !== "event";
+  if (isOff(c)) {
+    const text = c.news === "cancelled" ? `${c.name} is cancelled.` : `${c.name} is postponed. The new date is not announced yet.`;
+    return [fact("date", "Date, time, place, doors, lineup, artists and who is playing", text), fact("tickets", "Buy tickets", `${text} There are no tickets on sale.`), ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, f.a))];
+  }
   return [
     ...c.sets.map((x) => fact(`set-${x.id}`, `Set time of ${x.artist}`, x.start ? `${x.artist} plays at ${x.start.slice(11)}${x.stage ? `, ${x.stage}` : ""}, on the night of ${longDate(showDay(x.start))}.` : `${x.artist} plays at ${c.name}. The set time is not public yet.`)),
     fact("date", "Date, time and place", `${c.name}: ${dateLine(c)}. ${placeLine(c)}.${c.doors ? ` Doors open at ${c.doors}.` : ""}`),
-    fact("tickets", "Buy tickets", e.stage === "concept" ? `${c.name} did not open.` : over ? `${c.name} is over.` : c.tickets ? `Buy tickets for ${c.name} here: ${c.tickets}` : `There are no tickets for ${c.name} on sale yet.`),
+    fact("tickets", "Buy tickets", e.stage === "concept" ? `${c.name} did not open.` : over ? `${c.name} is over.` : c.news === "sold-out" ? `${c.name} is sold out.` : c.tickets ? `Buy tickets for ${c.name} here: ${c.tickets}` : `There are no tickets for ${c.name} on sale yet.`),
     ...(c.sets.length ? [fact("lineup", "Lineup, artists and who is playing", `${lineup(c).join(", ")}.`)] : over ? [] : [fact("lineup", "Lineup, artists and who is playing", `The lineup of ${c.name} is not announced yet.`)]),
     ...(c.access ? [fact("access", "Access and entrance", c.access)] : []),
     ...c.faq.map((f) => fact(`faq-${f.id}`, f.q, f.a)),
@@ -157,11 +167,11 @@ const fixed = <C extends Content>(content: C, m: Media): C => {
   return { ...content, picture: fix(content.picture), ...("film" in content ? { film: fix(content.film) } : {}) };
 };
 export const isChanged = (d: AnyDoc, m: Media) => JSON.stringify(fixed(d.draft, m)) !== JSON.stringify(published(d));
-const LABELS: Record<string, string> = { kicker: "Line above the title", title: "Title", text: "Text", picture: "Picture", alt: "Picture description", film: "Film", menu: "Menu", name: "Name", slug: "Address", season: "Season", kind: "Kind", summary: "Summary", start: "First day", end: "Last day", when: "Month", doors: "Doors", zone: "Time zone", city: "City", venue: "Venue", tickets: "Ticket link", access: "Access", sets: "Lineup and times", faq: "Questions", issue: "Version of the text" };
+const LABELS: Record<string, string> = { kicker: "Line above the title", title: "Title", text: "Text", picture: "Picture", alt: "Picture description", film: "Film", menu: "Menu", name: "Name", slug: "Address", season: "Season", kind: "Kind", news: "Sold out, postponed or cancelled", summary: "Summary", start: "First day", end: "Last day", when: "Month", doors: "Doors", zone: "Time zone", city: "City", venue: "Venue", tickets: "Ticket link", access: "Access", sets: "Lineup and times", faq: "Questions", issue: "Version of the text" };
 export function changesOf(d: AnyDoc, m: Media): string[] {
   const now = published(d) as Record<string, unknown> | null;
   const next = fixed(d.draft, m) as unknown as Record<string, unknown>;
-  return now ? Object.keys(LABELS).filter((k) => k in next && JSON.stringify(now[k]) !== JSON.stringify(next[k])).map((k) => LABELS[k]) : [];
+  return now ? Object.keys(LABELS).filter((k) => (k in next || k in now) && JSON.stringify(now[k]) !== JSON.stringify(next[k])).map((k) => LABELS[k]) : [];
 }
 const trimmed = <T>(value: T): T => (typeof value === "string" ? value.trim() : Array.isArray(value) ? value.map(trimmed) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimmed(v)])) : value) as T;
 /** A draft may be unfinished. Only an address that people may already know cannot change. */

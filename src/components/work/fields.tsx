@@ -28,6 +28,12 @@ export function SelectField({ label, value, options, empty, onChange }: {
   );
 }
 
+/** The owner of a task. Somebody who was switched off still shows, so the task never looks free by mistake. */
+export function OwnerField({ value, onChange, label = "Owner" }: { value: string | null; onChange: (ownerId: string | null) => void; label?: string }) {
+  const people = OPTIONS.people;
+  return <SelectField label={label} value={value ?? ""} empty="No owner" options={value && !people.some((p) => p.id === value) ? [{ id: value, label: personName(value) }, ...people] : people} onChange={(v) => onChange(v || null)} />;
+}
+
 /** A labelled one-line text, number or email box. */
 export function TextField({ label, onChange, ...input }: { label: string; onChange: (value: string) => void } & Omit<ComponentProps<"input">, "onChange">) {
   return (

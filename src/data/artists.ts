@@ -355,8 +355,10 @@ export function passCue(s: Artists, id: string, act: Act): R {
 /** One booking only. Notes, holds, other artists and drafts never appear. */
 export function artistView(s: Artists, b: Booking) {
   const last = b.offers.findLast((o) => o.answer !== "replaced");
+  // An agreed set can still move. The offer keeps the words they agreed to, so the time comes from the booking.
+  const agreed = deal(b), slot = agreed ? b.slot : last?.slot ?? b.slot;
   return {
-    code: b.code, artist: b.artist, contact: personName(b.ownerId), ended: !!b.ended, set: b.offers.length ? slotText(last?.slot ?? b.slot) : "",
+    code: b.code, artist: b.artist, contact: personName(b.ownerId), ended: !!b.ended, set: b.offers.length ? slotText(slot) : "", moved: agreed && slotText(agreed.slot) !== slotText(b.slot) ? slotText(agreed.slot) : "",
     offer: last ? { n: last.n, from: last.from, terms: last.terms, letter: last.letter, comment: last.comment, answer: last.answer, agreed: b.dealN === last.n } : null,
     approvals: s.approvals.filter((a) => a.bookingId === b.id && !a.revoked).map((a) => { const v = a.versions.at(-1)!; return { id: a.id, title: a.title, type: a.type, n: v.n, link: v.link, use: v.use, answer: v.answer, note: v.note }; }),
   };

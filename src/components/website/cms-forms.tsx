@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { assetById, versionOf, type Ref } from "@/data/media";
 import { useMedia } from "@/data/media-store";
-import { MENU, saveDraft, slugOf, type Doc, type EventContent, type Faq, type PageContent, type Post, type SetTime } from "@/data/website";
+import { MENU, NEWS, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
 import { changeWebsite, useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
 import { Area } from "../artists/parts";
@@ -100,7 +100,7 @@ export function EventForm({ d, initial = d!.draft, scope = d!.scope, onAdd, onCl
                 <DateField label="Last day, if it is another" value={r.end} onSave={(end) => set({ end })} />
                 {r.kind === "event" ? <TextField label="Doors open" type="time" value={r.doors} onChange={(doors) => set({ doors })} /> : <TextField label="Month, when the day is not known" value={r.when} onChange={(when) => set({ when })} />}
               </div>
-              {r.kind === "event" ? <><TextField label="Ticket link of this event" type="url" placeholder="https://" value={r.tickets} onChange={(tickets) => set({ tickets })} /><p className="quiet">Without a link, the page says “Explore events”. The countdown shows only before a real date.</p><Area label="Access and entrance" rows={2} value={r.access} onChange={(access) => set({ access })} /></> : null}
+              {r.kind === "event" ? <><SelectField label="What visitors have to know first" value={r.news ?? ""} empty="Goes on as planned" options={NEWS} onChange={(news) => set({ news: (news || undefined) as News | undefined })} />{r.news ? <p className="quiet">{r.news === "sold-out" ? "The page says it is sold out and has no ticket button." : "The page and the assistant say so, without tickets, times or a countdown."} Take this away when it is no longer true.</p> : null}<TextField label="Ticket link of this event" type="url" placeholder="https://" value={r.tickets} onChange={(tickets) => set({ tickets })} /><p className="quiet">Without a link, the page says “Explore events”. The countdown shows only before a real date.</p><Area label="Access and entrance" rows={2} value={r.access} onChange={(access) => set({ access })} /></> : null}
               {field("picture", "Picture")}
               <Alt value={r.alt} onChange={(alt) => set({ alt })} />
               {field("film", "Film behind the title")}

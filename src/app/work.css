@@ -945,3 +945,24 @@ button.run-item:hover { border-color: currentColor; }
 .janus dd { margin: 2px 0 0; color: var(--ink-soft); }
 @media (max-width: 1100px) { .chat.janus { grid-template-columns: 200px minmax(0, 1fr); } .janus > aside { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); max-height: 180px; } }
 @media (max-width: 760px) { .chat.janus { grid-template-columns: minmax(0, 1fr); } .janus-talk { max-height: 60vh; } }
+
+/* Daily work */
+.wait-note, .rows .wait-note, .queue li .wait-note { display: block; margin-top: 4px; color: #8c1f1f; font-size: 12px; }
+.action-items li > div { flex: 1; min-width: 0; }
+.action-items li > div small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 12px; }
+.edit-table .field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.edit-table .field { position: relative; margin: 0; }
+.edit-table td :is(select, input) { min-width: 112px; padding-block: 7px; font-size: 12.5px; }
+.table-scroll .work-table.edit-table { min-width: 940px; }
+.queue .rows { margin: 0; }
+.queue .rows li { padding: 12px 15px; }
+.queue li .take-it { width: auto; padding: 6px 11px; border: 1px solid var(--line); }
+.held-up { margin-bottom: 18px; }
+.held-up li > small { flex: 1; }
+.comments .asked { margin-inline: -10px; padding: 8px 10px; border-radius: 6px; background: var(--brand-tint); }
+.record-section .writer { display: block; }
+.history > summary { cursor: pointer; font-size: 16px; font-weight: 600; }
+.month :is(.entry-schedule, .entry-shift) { background: #e6eefb; }
+.month .entry-post { background: #f3e8fa; }
+.month .entry-delivery { background: #e9f3ea; }
+.month .entry-payment { background: #fdeee2; }

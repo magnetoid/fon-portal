@@ -55,6 +55,7 @@ it("sends work and gets the same back, with a real owner or a sample role", () =
     expect(input.ownerId).toBe(ownerId === ANA ? ANA : null);
     expect(toWorkItem({ ...input, creatorId: ANA, comments: [] })).toEqual(item);
   }
+  expect(isWorkInput(toWorkInput({ ...createItem("t2", { type: "task", title: "Call", scope: LIS }), after: ["t1"] }, 0))).toBe(true);
   const good = toWorkInput(createItem("t1", { type: "task", title: "Call", scope: LIS }), 0), d = good.details;
   const bad = [{ ...good, title: " " }, { ...good, id: "../x" }, { ...good, status: "later" }, { ...good, due: "2027-02-31" }, { ...good, ownerId: "marketing-lead" }, { ...good, type: "project", projectId: "p" },
     { ...good, details: { ...d, links: ["javascript:alert(1)"] } }, { ...good, details: { ...d, secret: 1 } }, null, []];

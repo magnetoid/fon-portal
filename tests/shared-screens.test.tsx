@@ -103,3 +103,20 @@ it("fills in a mention without sending", async () => {
   await userEvent.type(box, "Hi @prod{Enter}");
   expect(box.value).toBe("Hi @Production lead ");
 });
+
+it("shows the timetable, shifts, posts, deliveries and payments, each on its own when chosen", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T12:00:00Z") });
+  show(<CalendarScreen />);
+  const seen = new Set<string>();
+  for (const [name, kind] of [["Stage timetable", "schedule"], ["Crew shifts", "shift"], ["Posts and ads", "post"], ["Deliveries", "delivery"], ["Payments", "payment"]]) {
+    await userEvent.selectOptions(screen.getByLabelText("Show"), name);
+    for (let i = 0; i < 7 && !seen.has(kind); i++) {
+      if (document.querySelector(`.month .entry-${kind}`)) seen.add(kind);
+      else await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    }
+    expect(document.querySelector(".month .entry-work")).toBeNull();
+    while (!document.querySelector(".month [aria-current]")) await userEvent.click(screen.getByRole("button", { name: /previous/i }));
+  }
+  expect([...seen].sort()).toEqual(["delivery", "payment", "post", "schedule", "shift"]);
+  vi.useRealTimers();
+});

@@ -105,6 +105,8 @@ export function newTasks(work: WorkItem[], e: Episode, picks: Pick[]): WorkItem[
     added.push(createItem(id, {
       type: "task", title: d.name, scope: e.id, department: pick.department, ownerId: pick.ownerId, due, projectId,
       brief: d.category.steps.map((s, n) => `${n + 1}. ${s}`).join("\n"), template: { id: d.id, version: CATALOGUE_VERSION, due },
+      // Some of these may be created later, or never. Only the ones that exist count.
+      ...(d.after.length ? { after: d.after.map((x) => taskId(e.id, x)) } : {}),
     }));
     known.add(id);
   }

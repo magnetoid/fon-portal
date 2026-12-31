@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { ADMIN_ID, canOpen, checkUser, PRESETS, type Team, type User } from "@/data/settings";
-import { saveRecord, useSettings } from "@/data/settings-store";
+import { saveRecord, useSettings, useTeams } from "@/data/settings-store";
+import { useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import type { ScopeOption } from "@/data/work";
 import { SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
+import { HandOver, HandOverButton, openWorkOf } from "./hand-over";
 
 const has = (query: string, ...texts: string[]) => texts.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 
@@ -20,6 +22,8 @@ export function UsersView() {
   const scopes = useScopes();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<User | null>(null);
+  const [leaving, setLeaving] = useState<User | null>(null);
+  const work = useWork();
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name ?? "No team";
   const found = users.filter((u) => has(query, u.name, u.email, u.title, teamName(u.teamId)));
   return (
@@ -34,6 +38,7 @@ export function UsersView() {
           <li key={u.id}>
             <div><b>{u.name}</b><small>{teamName(u.teamId)} · {PRESETS.find((p) => p.id === u.presetId)?.label} · {placesOf(u, scopes)}</small></div>
             <span className={u.active ? "badge badge-done" : "badge"}>{u.active ? "Active" : "Switched off"}</span>
+            <HandOverButton items={work} person={u} onOpen={() => setLeaving(u)} />
             <button type="button" className="button button-small" aria-label={`Manage ${u.name}`} onClick={() => setEditing(u)}>Manage</button>
           </li>
         ))}
@@ -45,7 +50,14 @@ export function UsersView() {
           initial={editing}
           saveLabel="Save user"
           onClose={() => setEditing(null)}
-          onSave={(user) => checkUser(user, users) || saveRecord("users", { ...user, name: user.name.trim() })}
+          onSave={(user) => {
+            const wrong = checkUser(user, users);
+            if (wrong) return wrong;
+            const next = { ...user, name: user.name.trim() }, before = users.find((u) => u.id === user.id);
+            saveRecord("users", next);
+            const left = before && ((before.active && !next.active) || (!!before.teamId && before.teamId !== next.teamId) || before.scopes.some((s) => !next.scopes.includes(s)));
+            if (left && openWorkOf(work, next.id).length) setLeaving(next);
+          }}
         >
           {(user, set) => (
             <>
@@ -69,12 +81,13 @@ export function UsersView() {
           )}
         </FormModal>
       ) : null}
+      {leaving && !editing ? <HandOver key={leaving.id} person={leaving} people={users.filter((u) => u.active && u.id !== ADMIN_ID).map((u) => ({ id: u.id, name: u.name, mayOpen: (scope) => canOpen(u, scope) }))} onClose={() => setLeaving(null)} /> : null}
     </section>
   );
 }
 
 export function TeamsView() {
-  const { users, teams } = useSettings();
+  const { teams, members: membersOf } = useTeams();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Team | null>(null);
   const found = teams.filter((t) => has(query, t.name, t.description));
@@ -87,7 +100,7 @@ export function TeamsView() {
       <input type="search" aria-label="Search teams" placeholder="Search teams…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <ul className="rows">
         {found.map((t) => {
-          const members = users.filter((u) => u.teamId === t.id).map((u) => u.name);
+          const members = membersOf(t.id).map((u) => u.name);
           return (
             <li key={t.id}>
               <div><b>{t.name}</b><small>{members.join(", ") || "Nobody yet"}</small></div>

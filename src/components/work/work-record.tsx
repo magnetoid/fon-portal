@@ -11,8 +11,11 @@ import { useScopes } from "@/data/setup-store";
 import { Icon } from "../icon";
 import { TaskFiles } from "../media/in-place";
 import { Comments } from "./comments";
-import { DateField, InlineText, OPTIONS, SelectField, StatusBadge } from "./fields";
+import { DateField, InlineText, OPTIONS, OwnerField, SelectField, StatusBadge } from "./fields";
+import { History } from "./history";
 import { Modal } from "./modal";
+import { TakeIt } from "./take-it";
+import { Waits } from "./waits";
 
 export const recordHref = (id: string) => ({ query: { record: id } });
 
@@ -51,12 +54,13 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
       </p>
       <h1 className="sr-only">{item.title}</h1>
       {mine ? null : <p className="quiet">{NOT_YOURS} You can add a comment.</p>}
+      <TakeIt item={item} />
       <fieldset className="bare" disabled={!mine}>
       <div className="record-title"><InlineText label="Title" required value={item.title} onSave={(title) => { setOldTitle(item.title); change({ title }); }} /></div>
       {oldTitle ? <p role="status" className="quiet">Title changed. <button type="button" className="text-button" onClick={() => { change({ title: oldTitle }); setOldTitle(""); }}>Undo</button></p> : null}
       <div className="record-fields">
         <SelectField label="Status" value={item.status} options={OPTIONS.status} onChange={(v) => change({ status: v as Status })} />
-        <SelectField label="Owner" value={item.ownerId ?? ""} options={OPTIONS.people} empty="No owner" onChange={(v) => change({ ownerId: v || null })} />
+        <OwnerField value={item.ownerId} onChange={(ownerId) => change({ ownerId })} />
         <SelectField label="Priority" value={item.priority} options={OPTIONS.priority} onChange={(v) => change({ priority: v as Priority })} />
         <DateField label="Due date" value={item.due} onSave={(due) => change({ due })} />
         <SelectField label="Department" value={item.department} options={OPTIONS.department} onChange={(v) => change({ department: v as Department })} />
@@ -68,9 +72,11 @@ function Record({ item, items }: { item: WorkItem; items: WorkItem[] }) {
       </section>
       </fieldset>
       {item.type === "project" ? <ActionItems project={item} tasks={tasksOf(items, item.id)} /> : null}
+      {item.type === "task" ? <Waits item={item} all={items} mine={mine} /> : null}
       <TaskFiles item={item} />
       <fieldset className="bare" disabled={!mine}><Documents item={item} /></fieldset>
-      <Comments item={item} />
+      <Comments item={item} linked />
+      <History item={item} />
     </article>
   );
 }

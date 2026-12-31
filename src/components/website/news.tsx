@@ -25,7 +25,7 @@ type Letter = { to: string; subject: string; text: string; link: string };
 function useComing() {
   const s = useWebsite();
   const today = useToday();
-  return listed(s, today).filter((e) => e.stage === "event" && e.scope).map((e) => ({ id: e.scope, label: e.c.name }));
+  return listed(s, today).filter((e) => e.stage === "event" && e.scope && e.c.news !== "cancelled").map((e) => ({ id: e.scope, label: e.c.name }));
 }
 
 /** No email leaves this sample. Staff see what it would say. A visitor never learns if an address is known. */

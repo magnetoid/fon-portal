@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { WorkspaceProvider } from "@/components/workspace";
 import { resetSettings } from "@/data/settings-store";
+import { getWork, resetWork } from "@/data/work-store";
 
 let view = "";
 vi.mock("next/navigation", () => ({ usePathname: () => "/settings", useSearchParams: () => new URLSearchParams({ view }) }));
@@ -73,4 +74,21 @@ it("adds a user, and names the missing field first", async () => {
   await userEvent.type(screen.getByLabelText("Name"), "Sam Sample");
   await click("Save user");
   expect(within(screen.getByRole("list")).getByText("Sam Sample")).toBeTruthy();
+});
+
+it("offers to hand over the open work of somebody who is switched off", async () => {
+  resetWork();
+  open("users");
+  const mine = () => getWork().filter((i) => i.ownerId === "commercial-lead" && i.status !== "done");
+  expect(mine().length).toBeGreaterThan(1);
+  await click("Manage Commercial lead");
+  await userEvent.click(screen.getByLabelText("Active")); await click("Save user");
+  const form = within(await screen.findByRole("dialog", { name: /Open work of Commercial lead/ }));
+  await userEvent.selectOptions(form.getByLabelText("Give everything to"), "Creative lead");
+  await userEvent.selectOptions(form.getByLabelText("New owner of Request commercial terms"), "No owner, so the team can take it");
+  await click("Hand over");
+  expect(mine()).toEqual([]);
+  expect(getWork().find((i) => i.title === "Request commercial terms")!.ownerId).toBeNull();
+  expect(getWork().find((i) => i.title === "Record the go / no-go decision")!.ownerId).toBe("creative-lead");
+  resetWork();
 });

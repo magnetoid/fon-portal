@@ -333,7 +333,7 @@ function artistSide(d: Sources, a: Access) {
   const sheet = sheetOf(d, a);
   const read = sheet && d.portal.confirmed.find((c) => c.accessId === a.id && c.key === sheet.key)?.at;
   if (sheet && !read) todo.push({ id: "sheet", text: `Confirm day sheet version ${sheet.n}`, due: null, place: "sheet" });
-  return { todo, artist: { sheet: sheet ? { ...sheet, confirmed: read ?? "" } : null, id: a.ref, code: seen.code, set: seen.set, money, press, offer, approvals, paid: money ? paid(d.finance, `artist:${a.ref}`) : [] } };
+  return { todo, artist: { sheet: sheet ? { ...sheet, confirmed: read ?? "" } : null, id: a.ref, code: seen.code, set: seen.set, moved: seen.moved, money, press, offer, approvals, paid: money ? paid(d.finance, `artist:${a.ref}`) : [] } };
 }
 /** Their own agreement, and for a Local Hero the days on site. Names of artists stay out of the times, because they may not be public yet. */
 function scopeSide(d: Sources, a: Access) {

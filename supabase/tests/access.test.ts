@@ -208,6 +208,29 @@ describe("work", () => {
     expect([(await one("p1")).scope_id, (await one("t1")).scope_id]).toEqual(["club", "club"]);
   });
 
+  it("lets anybody in the event take work without an owner, and nothing more", async () => {
+    await save("ben", "free");
+    for (const more of [{ work_title: "Other" }, { work_status: "done" }, { work_due: "2027-01-01" }, { work_owner: id.ben }, { work_scope: "lisbon" }, { new_details: { priority: "Urgent" } }])
+      expect((await save("ana", "free", { work_owner: id.ana, seen_version: 1, ...more })).status, JSON.stringify(more)).toBe(403);
+    expect(await save("ana", "free", { work_owner: id.ana, seen_version: 1 })).toEqual({ status: 200, data: 2 });
+    // Now it is hers. Nobody else may take it, also not with an old copy.
+    await save("ben", "role", { new_details: { role: "creative-lead" } });
+    expect((await save("ana", "role", { work_owner: id.ana, new_details: { role: "creative-lead" }, seen_version: 1 })).status).toBe(403);
+    await save("boss", "far", { work_scope: "lisbon" });
+    expect((await save("ben", "far", { work_scope: "lisbon", work_owner: id.ben, seen_version: 1 })).status).toBe(403);
+    expect((await save("stranger", "free", { work_owner: id.ana, seen_version: 2 })).status).toBe(401);
+  });
+
+  it("shows the history of a task to those who see the task", async () => {
+    const history = async (who: string, on_work: string) => (await must("rpc/work_history", key[who], "POST", { on_work }) as { who: string; before: { owner_id: string | null } | null; after: { owner_id: string | null } }[]).map((l) => [l.who, l.before?.owner_id ?? null, l.after.owner_id]);
+    expect(await history("ana", "free")).toEqual([["ana", null, id.ana], ["ben", null, null]]);
+    expect(await history("ben", "stage")).toEqual([]);
+    expect(await history("stranger", "free")).toEqual([]);
+    expect((await rest("rpc/work_history", token({ role: "anon" }), "POST", { on_work: "free" })).status).toBeGreaterThanOrEqual(400);
+    // t2 was in Lisbon for a while. Ben sees only what was written in the club.
+    expect((await history("ben", "t2")).length).toBeLessThan((await history("boss", "t2")).length);
+  });
+
   it("gives work only to people who can open it, in an event that exists", async () => {
     expect((await save("ana", "l1", { work_scope: "lisbon", work_owner: id.ben })).status).toBe(422);
     expect((await save("ana", "l1", { work_scope: "lisbon", work_owner: id.boss })).status).toBe(200);
@@ -473,7 +496,7 @@ describe("what people can reach", () => {
   });
 
   it("tells staff the names of colleagues, and nothing more", async () => {
-    expect(await must("rpc/colleagues", key.ana, "POST")).toEqual(["ana", "ben", "boss"].map((name) => ({ id: id[name], name })));
+    expect(await must("rpc/colleagues", key.ana, "POST")).toEqual(["ana", "ben", "boss"].map((name) => ({ id: id[name], name, team: expect.any(String) })));
     expect(await must("rpc/colleagues", key.stranger, "POST")).toEqual([]);
     expect((await rest("rpc/colleagues", token({ role: "anon" }), "POST")).status).toBeGreaterThanOrEqual(400);
   });
