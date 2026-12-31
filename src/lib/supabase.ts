@@ -29,10 +29,12 @@ export function connect(cookies: Cookies, headers: Record<string, string> = {}):
 export type Me = { id: string; name: string; title: string; isAdmin: boolean };
 
 /** Who is signed in, asked from Supabase every time, so a person who is switched off is out at once. */
-export async function whoIs(client: SupabaseClient): Promise<{ state: "in"; me: Me } | { state: "out" | "no-access" | "down" }> {
+export async function whoIs(client: SupabaseClient): Promise<{ state: "in"; me: Me } | { state: "guest"; id: string } | { state: "out" | "no-access" | "down" }> {
   const { data, error } = await client.auth.getUser();
   if (error && (!error.status || error.status >= 500) && error.name !== "AuthSessionMissingError") return { state: "down" };
   if (!data.user) return { state: "out" };
+  // Somebody outside FoN. Only the database gives this mark, and it never opens anything for staff.
+  if (data.user.app_metadata.guest === true) return { state: "guest", id: data.user.id };
   const found = await client.from("people").select("id,name,title,is_admin").eq("user_id", data.user.id).eq("active", true).maybeSingle();
   if (found.error) return { state: "down" };
   return found.data ? { state: "in", me: { id: found.data.id, name: found.data.name, title: found.data.title, isAdmin: found.data.is_admin } } : { state: "no-access" };

@@ -16,6 +16,7 @@ import { answerOffer, apply, makeOffer, moveTo, newVacancy, saveVacancy, type Hi
 import { acceptBudget, addPaymentLink, addPayout, approveExpense, approveSettlement, assignBalance, calculate, closeEpisode, correctPayment, emptyExpense, EMPTY_FINANCE, importSales, linkTo, openDispute, openPoints, recordPayment, reopenEpisode, SALE_COLUMNS, saveExpense, saveSettlement, setRate, SETTLEMENT_CHECKS, TYPE_COLUMN, type Finance, type Sale } from "@/data/finance";
 import { addHold, approveFix, balance, changeCondition, closeMerchandise, closeShift, emptyProduct, EMPTY_MERCHANDISE, explainShift, financeSales, importTill, openPoints as stockPoints, planTransfer, proposeFix, receiveGoods, receiveTransfer, reopenMerchandise, returnByHand, reverseMovement, reviewShift, saveCount, saveMatch, savePlace as saveStand, saveProduct, sellByHand, sendTransfer, setLevels, setPrice, settleMissing, shiftResult, startCount, TILL_COLUMNS, type Merchandise, type Shift } from "@/data/merchandise";
 import { addEvent, addPost, addRecording, checkRecording, emptyEvent, EMPTY_WEBSITE, PAGES, planPost, publish, restore, saveDraft as saveDraftPage, saveSeason, setOwner, takeOffline, type Around, type EventContent, type Website } from "@/data/website";
+import { EMPTY_PORTAL } from "@/data/portal-sample";
 import { SAMPLE_WEBSITE } from "@/data/website-sample";
 import { answerVisitor, toWebsite, type PublicSite } from "@/data/public-site";
 import { WEB_KINDS } from "@/data/shared-website";
@@ -1319,7 +1320,7 @@ describe("finance and merchandise", () => {
   const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
   const allow = (who: string, fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "wharf", person_id: id[who], preset_id: null, function_name: fn, right, allowed: true })));
   const forget = (who: string) => must(`grants?person_id=eq.${id[who]}`, SERVICE, "DELETE");
-  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE };
+  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL };
   // What everybody has, and its versions.
   let g: Growth = EMPTY;
   const versions = new Map<string, number>(), used = new Set<string>();

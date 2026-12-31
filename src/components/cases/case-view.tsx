@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { acceptedRevision, addDocument, addItem, authorName, blockers, caseType, decide, editItem, finish, flagBlock, isPrivate, itemState, moveStage, nextSteps, receiptOf, reopen, say, shareDocument, submit, waitsFor, waive, type Act, type Case, type CaseItem, type Result, type Side } from "@/data/cases";
 import { changeCase } from "@/data/cases-store";
+import { after, type Answer } from "@/data/portal-actions";
 import type { Booking } from "@/data/artists";
 import { useArtists } from "@/data/artists-store";
 import { benefitDone, type Opportunity } from "@/data/commercial";
@@ -186,7 +187,7 @@ function Item({ c, item, run, hidden }: { c: Case; item: CaseItem; run: Run; hid
 }
 
 /** Remembers how many versions there were when the writing began, so the same form sent from two tabs makes one version. */
-export function SendForm({ label, seen, onSend }: { label: string; seen: number; onSend: (seen: number, input: { text: string; link: string }) => string }) {
+export function SendForm({ label, seen, onSend }: { label: string; seen: number; onSend: (seen: number, input: { text: string; link: string }) => Answer }) {
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const [problem, setProblem] = useState("");
@@ -195,11 +196,12 @@ export function SendForm({ label, seen, onSend }: { label: string; seen: number;
   return (
     <form className="send-form" onSubmit={(event) => {
       event.preventDefault();
-      const failed = onSend(began ?? seen, { text, link });
-      setProblem(failed);
-      // After a refusal the sender has been told about the newer version and may send again on purpose.
-      setBegan(null);
-      if (!failed) { setText(""); setLink(""); }
+      after(onSend(began ?? seen, { text, link }), (failed) => {
+        setProblem(failed);
+        // After a refusal the sender has been told about the newer version and may send again on purpose.
+        setBegan(null);
+        if (!failed) { setText(""); setLink(""); }
+      });
     }}>
       <label className="field"><span>{label}</span><textarea rows={2} placeholder="Short note" value={text} onChange={(e) => { start(); setText(e.target.value); }} /></label>
       <div className="entry-row">

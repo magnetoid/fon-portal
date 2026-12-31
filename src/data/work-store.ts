@@ -87,9 +87,9 @@ export function moveDeadlines(moves: { item: WorkItem; to: string | null }[]) {
 }
 
 /** Today's date where the user is. Empty while the page is rendered on the server. */
-export const useToday = () => useSyncExternalStore(noSubscription, localToday, () => "");
+export const useToday = () => useSyncExternalStore(noSubscription, todayHere, () => "");
 const noSubscription = () => () => {};
-function localToday() {
+export function todayHere() {
   const now = new Date();
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }

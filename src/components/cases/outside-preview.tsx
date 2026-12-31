@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { flagBlock, outsideView, PARTY, say, submit, type Case, type OutsideView } from "@/data/cases";
+import { outsideView, type Case, type OutsideView } from "@/data/cases";
 import { openItems } from "@/data/portal";
-import { changeCase } from "@/data/cases-store";
+import { after, type Answer } from "@/data/portal-actions";
+import { useDesk } from "../portal/desk";
 import { SelectField } from "../work/fields";
 import { SendForm } from "./case-view";
 import { DueText, StateBadge, When } from "./parts";
@@ -11,19 +12,21 @@ import { DueText, StateBadge, When } from "./parts";
 /** Draws only what `outsideView` returns. The sending forms let staff rehearse the other side. */
 export function OutsidePreview({ c }: { c: Case }) {
   const view = outsideView(c);
-  const send = (itemId: string) => (seen: number, input: { text: string; link: string }) => changeCase(c.id, (x, a) => submit(x, itemId, seen, input, a), PARTY);
   return (
     <section className="panel outside" aria-label="What they see">
       <p className="quiet">Preview for staff. Anything you send here is recorded as sent by {c.party}.</p>
       <h2>{view.party}</h2>
       <p>{view.code} · {view.stage} · Your FoN contact: {view.contact}</p>
-      <Outside view={view} onSend={send} onSay={(text) => changeCase(c.id, (x, a) => say(x, "messages", text, a), PARTY)} onStuck={(itemId, text) => changeCase(c.id, (x, a) => flagBlock(x, itemId, text, a), PARTY)} />
+      <Outside id={c.id} view={view} />
     </section>
   );
 }
 
 /** Used here and in the external portal. `talks` is false for a person who may not read the messages. */
-export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: OutsideView; talks?: boolean; onSend: (itemId: string) => Parameters<typeof SendForm>[0]["onSend"]; onSay: (text: string) => string; onStuck: (itemId: string, text: string) => string }) {
+export function Outside({ id, view, talks = true }: { id: string; view: OutsideView; talks?: boolean }) {
+  const { send } = useDesk();
+  const onSend = (itemId: string): OnSend => (seen, input) => send("send", id, { itemId, seen, ...input });
+  const [problem, setProblem] = useState("");
   const [text, setText] = useState("");
   const [about, setAbout] = useState("");
   const todo = openItems(view);
@@ -37,7 +40,7 @@ export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: 
           <p>{i.criteria}</p>
           {i.state === "returned" ? <p className="returned">{i.revisions.at(-1)?.note}</p> : null}
           <SendForm label={i.revisions.length ? "Send the corrected version" : "Your answer"} seen={i.revisions.length} onSend={onSend(i.id)} />
-          <Stuck title={i.title} text={i.stuck} onSave={(text) => onStuck(i.id, text)} />
+          <Stuck title={i.title} text={i.stuck} onSave={(text) => send("stuck", id, { itemId: i.id, text })} />
         </article>
       )) : <p className="quiet">Nothing right now.</p>}
       <h3>Everything else</h3>
@@ -57,9 +60,10 @@ export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: 
       {view.documents.length ? <ul className="rows">{view.documents.map((d) => <li key={d.id}><a href={d.link} target="_blank" rel="noopener noreferrer">{d.title}</a></li>)}</ul> : <p className="quiet">None yet.</p>}
       <h3>Messages</h3>
       <ul className="comments">{view.messages.map((m) => <li key={m.id}><b>{m.from}</b> <When at={m.at} /><p>{m.text}</p></li>)}</ul>
-      {view.closed ? null : <form className="send-form" onSubmit={(event) => { event.preventDefault(); if (!onSay(about ? `About “${about}”: ${text}` : text)) { setText(""); setAbout(""); } }}>
+      {view.closed ? null : <form className="send-form" onSubmit={(event) => { event.preventDefault(); after(send("say", id, { text: about ? `About “${about}”: ${text}` : text }), (no) => { setProblem(no); if (!no) { setText(""); setAbout(""); } }); }}>
         <SelectField label="About" value={about} empty="Anything" options={view.items.map((i) => ({ id: i.title, label: i.title }))} onChange={setAbout} />
         <textarea rows={2} aria-label="Write to FoN" value={text} onChange={(e) => setText(e.target.value)} />
+        {problem ? <p role="alert" className="field-error">{problem}</p> : null}
         <button className="button button-small" disabled={!text.trim()}>Send to FoN</button>
       </form>}
       </> : null}
@@ -67,8 +71,9 @@ export function Outside({ view, talks = true, onSend, onSay, onStuck }: { view: 
   );
 }
 
+type OnSend = Parameters<typeof SendForm>[0]["onSend"];
 /** Earlier versions stay readable. A correction becomes a new version, also after FoN accepted one. */
-function Sent({ item: i, open, onSend }: { item: OutsideView["items"][number]; open: boolean; onSend: Parameters<typeof SendForm>[0]["onSend"] }) {
+function Sent({ item: i, open, onSend }: { item: OutsideView["items"][number]; open: boolean; onSend: OnSend }) {
   if (i.side !== "them" || !i.revisions.length) return null;
   const valid = i.revisions.findLast((r) => r.answer === "accepted");
   const earlier = i.revisions.slice(0, -1).toReversed();
@@ -81,14 +86,14 @@ function Sent({ item: i, open, onSend }: { item: OutsideView["items"][number]; o
   );
 }
 
-function Stuck({ title, text, onSave }: { title: string; text: string; onSave: (text: string) => string }) {
+function Stuck({ title, text, onSave }: { title: string; text: string; onSave: (text: string) => Answer }) {
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState("");
-  if (text) return <p className="returned">You told FoN what stops you: {text} <button type="button" className="text-button" onClick={() => onSave("")}>It is solved</button></p>;
+  if (text) return <p className="returned">You told FoN what stops you: {text} <button type="button" className="text-button" onClick={() => after(onSave(""), setProblem)}>It is solved</button>{problem ? <span role="alert"> {problem}</span> : null}</p>;
   return (
     <details className="stacked">
       <summary>Something stops me</summary>
-      <form className="send-form" onSubmit={(e) => { e.preventDefault(); const no = reason.trim() ? onSave(reason) : "Say what stops you."; setProblem(no); if (!no) setReason(""); }}>
+      <form className="send-form" onSubmit={(e) => { e.preventDefault(); after(reason.trim() ? onSave(reason) : "Say what stops you.", (no) => { setProblem(no); if (!no) setReason(""); }); }}>
         <textarea rows={2} aria-label={`What stops you: ${title}`} value={reason} onChange={(e) => setReason(e.target.value)} />
         {problem ? <p role="alert" className="field-error">{problem}</p> : null}
         <button className="button button-small">Tell FoN</button>

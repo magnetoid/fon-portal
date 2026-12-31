@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { mayUseCase } from "@/data/cases-store";
 import { arrivalList, arrivalOf, CASE_OF, contactOf, endAccess, invite, inviteAgain, planOf, PORTAL_ROLES, recordOf, recordsFor, roleLabel, SECTIONS, setSections, STATE_LABEL, stateOf, writeArrival, type Access, type InviteInput, type Role, type Section, type State } from "@/data/portal";
+import { isSignedIn } from "@/data/me";
+import { isSharedId } from "@/data/numbering";
 import { changePortal, resetPortal, usePortalData } from "@/data/portal-store";
 import type { Right } from "@/data/settings";
 import { useAccess, useSettings } from "@/data/settings-store";
@@ -16,12 +18,13 @@ import { When } from "../cases/parts";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { SelectField, TextField } from "../work/fields";
+import { LinkDialog } from "./link-dialog";
 import { useWorkspace } from "../workspace";
 
 const COLOUR: Record<State, string> = { invited: "review", expired: "blocked", active: "done", ended: "" };
 const STATES = (Object.keys(STATE_LABEL) as State[]).map((id) => ({ id, label: STATE_LABEL[id] }));
 type Data = ReturnType<typeof usePortalData>;
-type Form = { kind: "new" } | { kind: "end" | "parts"; access: Access } | null;
+type Form = { kind: "new" } | { kind: "end" | "parts" | "link"; access: Access } | null;
 
 export function AccessScreen() {
   const query = useSearchParams();
@@ -76,6 +79,7 @@ export function AccessScreen() {
                   <td>{a.ended ? "–" : (
                     <div className="row-actions">
                       <Link href={`/portal?open=${a.id}${now === "active" ? "" : `&invitation=${last.n}`}`} onClick={() => { setRoleId(a.role); setGuestId(a.contactId); }}>{now === "active" ? "See their portal" : "See the invitation"}</Link>
+                      {edit && now !== "expired" && isSignedIn() && isSharedId(a.id) ? <button type="button" className="text-button" onClick={() => setForm({ kind: "link", access: a })}>{now === "active" ? "New password link" : "Get the link"}</button> : null}
                       {edit && now !== "active" ? <button type="button" className="text-button" onClick={() => setProblem(changePortal(d, (x, act) => inviteAgain(x.portal, a.id, today, act)))}>New invitation</button> : null}
                       {edit && a.role === "artist" ? <button type="button" className="text-button" onClick={() => setForm({ kind: "parts", access: a })}>Choose parts</button> : null}
                       {edit ? <button type="button" className="text-button" onClick={() => setForm({ kind: "end", access: a })}>End access</button> : null}
@@ -89,6 +93,7 @@ export function AccessScreen() {
       ) : <p className="empty">Nobody matches.</p>}
       {events.map((e) => <ArrivalPanel key={e.id} d={d} scope={e.id} label={e.label} />)}
       {form?.kind === "new" ? <InviteForm d={d} scope={shown} today={today} may={may} onClose={() => setForm(null)} /> : null}
+      {form?.kind === "link" ? <LinkDialog access={form.access} name={contactOf(d.portal, form.access).name} onClose={() => setForm(null)} /> : null}
       {form?.kind === "end" ? (
         <FormModal title={`End access for ${contactOf(d.portal, form.access).name}`} saveLabel="End access" initial={{ reason: "" }} onClose={() => setForm(null)} onSave={(r) => changePortal(d, (x, act) => endAccess(x.portal, form.access.id, r.reason, act))}>
           {(r, set) => <><p>They can no longer open this work, also not from an old link. What they sent stays in the record. Their other access stays.</p><Area label="Why it ends" value={r.reason} onChange={(reason) => set({ reason })} /></>}
@@ -100,7 +105,7 @@ export function AccessScreen() {
         </FormModal>
       ) : null}
       <p className="sample-note">
-        Sample people with invented names, saved in this browser only. No email is sent, and the preview protects nothing until there is a login.{" "}
+        {isSignedIn() ? "No email is sent yet. Get the link of each invitation and send it yourself. People without a link are samples in this browser only." : "Sample people with invented names, saved in this browser only. No email is sent, and the preview protects nothing until there is a login."}{" "}
         <button type="button" className="text-button" onClick={() => window.confirm("Remove your changes to outside access and bring back the samples?") && resetPortal()}>Reset outside access</button>
       </p>
     </div>

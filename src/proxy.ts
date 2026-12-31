@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { connect, pageAfter, settings, whoIs } from "@/lib/supabase";
 
-/** Pages for people without a sign-in: the website and what its visitors send, a shared page, and signing in. */
-const isOpen = (path: string) => path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/set-password" || path === "/api/website/apply" || path === "/api/website/questions";
+/** Pages for people without a sign-in: the website and what its visitors send, a shared page, a personal invitation, and signing in. */
+const isOpen = (path: string) => path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/set-password" || path === "/welcome" || path === "/api/website/apply" || path === "/api/website/questions";
 
 export async function proxy(request: NextRequest) {
   if (!settings()) return NextResponse.next();
@@ -23,6 +23,12 @@ export async function proxy(request: NextRequest) {
   // Next.js takes a full address here and sends the visitor only the path, so the name of the container stays inside.
   const go = (to: string) => answer(NextResponse.redirect(new URL(to, request.url)));
 
+  // People outside FoN have one page, and staff have their own way to look at it.
+  if (who.state === "guest") {
+    if (pathname === "/my-portal" || pathname === "/api/portal") return answer(NextResponse.next({ request }));
+    return pathname.startsWith("/api/") ? answer(NextResponse.json({ error: "Sign in first." }, { status: 401 })) : go("/my-portal");
+  }
+  if (who.state === "in" && pathname === "/my-portal") return go("/portal");
   if (pathname === "/login") return who.state === "in" ? go(pageAfter(request.nextUrl.searchParams.get("next"))) : answer(NextResponse.next({ request }));
   if (who.state === "in") return answer(NextResponse.next({ request }));
   if (who.state === "down") return answer(new NextResponse("Sign-in does not answer right now. Try again in a minute.", { status: 503, headers: { "Retry-After": "60" } }));

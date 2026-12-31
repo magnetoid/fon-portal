@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { setPassword, signIn } from "@/app/login/actions";
 import { Logo } from "./logo";
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, children }: { title: string; children: ReactNode }) {
   return <main id="content" tabIndex={-1} className="sign-in"><Logo large /><h1>{title}</h1>{children}</main>;
 }
 
@@ -20,7 +20,7 @@ export function SignInForm({ next, noAccess }: { next: string; noAccess: boolean
         {error ? <p role="alert" className="field-error">{error}</p> : null}
         <button className="button button-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
-      <p>Forgot your password? Ask an administrator for a new link.</p>
+      <p>Forgot your password? Ask an administrator for a new link, or your FoN contact if you do not work at FoN.</p>
     </Page>
   );
 }

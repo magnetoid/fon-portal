@@ -1,7 +1,7 @@
 /**
  * Who is signed in, and what they may see. Empty where sign-in is off: then the sample person works, with every event.
  * This only tidies the screens. The database checks every right itself.
- * Never call signInAs on the server: one server answers many people at once.
+ * Never call signInAs on the server: one server answers many people at once. asOwner is the one way around it.
  */
 import { accessFor, type Access, type Grants, type PortalFunction, type Right } from "./settings";
 import { setCurrentPerson, type WorkItem } from "./work";
@@ -19,6 +19,16 @@ let me: Me | null = null;
 export function signInAs(next: Me | null) {
   me = next;
   setCurrentPerson(next, next?.colleagues ?? []);
+}
+
+/**
+ * Only for lib/outside.ts, which runs the rules for somebody outside on the server: with real names, ids that nobody else can get, and an owner for what is new.
+ * `run` may never wait for anything, because everybody else on this server would be that person in the meantime.
+ */
+export function asOwner<T>(id: string, names: Me["colleagues"], run: () => T extends Promise<unknown> ? never : T): T {
+  const before = me;
+  signInAs({ id, name: names.find((n) => n.id === id)?.name ?? "", title: "", isAdmin: false, events: [], colleagues: names });
+  try { return run(); } finally { signInAs(before); }
 }
 
 export const isSignedIn = () => !!me;

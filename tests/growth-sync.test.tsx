@@ -20,6 +20,8 @@ import { signInAs, type Me } from "@/data/me";
 import { EMPTY_FINANCE } from "@/data/finance";
 import { EMPTY_MERCHANDISE } from "@/data/merchandise";
 import { SAMPLE_WEBSITE } from "@/data/website-sample";
+import { EMPTY_PORTAL } from "@/data/portal-sample";
+import { isPortalKind } from "@/data/shared-portal";
 import { isWebKind } from "@/data/shared-website";
 import { isSharedId } from "@/data/numbering";
 import { EMPTY_PRODUCTION } from "@/data/production-sample";
@@ -31,7 +33,7 @@ import { isMoneyKind } from "@/data/shared-money";
 
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }, { id: "company", name: "Company", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
-const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: SAMPLE_WEBSITE };
+const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: SAMPLE_WEBSITE, portal: EMPTY_PORTAL };
 let db: Map<string, SavedBusiness>, puts: BusinessInput[][], refuse: string, offline: boolean, who: string, stop: () => void;
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const begin = async (id = ANA) => { stop(); who = id; signInAs(person(id)); stop = syncBusiness(id); await tick(); };
@@ -78,7 +80,7 @@ it("accepts everything the screens make, and refuses other fields, links and peo
     marketing: ok(rule(ok(setModel(ok(saveAccount(SAMPLE_MARKETING, { id: "", name: "FoN", channel: "Instagram", kind: "social", ownerId: ANA, formats: "", inboxId: ANA, covers: "", currency: "", zone: "" })), LIS, "even", 14, act)), LIS, "T-1", SAMPLE_MARKETING.promoters[0].id, "First", act)),
   };
   // The website goes through the same checks in website-sync.test.tsx.
-  const all = entries(more).filter((e) => !isWebKind(e.kind)).map((e) => {
+  const all = entries(more).filter((e) => !isWebKind(e.kind) && !isPortalKind(e.kind)).map((e) => {
     const r = JSON.parse(JSON.stringify(toBusinessInput(e, 0)).replace(/"([a-z]\d+)"(?!:)/g, (_m, x: string) => `"${real(x)}"`)) as BusinessInput, x = r.record as Record<string, string>;
     if (r.kind === "opportunity") x.code = `S-${x.id.slice(1).toUpperCase()}`;
     if (r.kind === "ruling" || r.kind === "count") x.id = "zabcdef";
@@ -87,7 +89,7 @@ it("accepts everything the screens make, and refuses other fields, links and peo
   expect(all.filter((e) => !isBusinessInput(e)).map((e) => JSON.stringify(e))).toEqual([]);
   const seen = new Set(all.map((e) => e.kind));
   // Finance and merchandise go through the same checks in supabase/tests/access.test.ts.
-  expect(GROWTH_KINDS.filter((k) => !isMoneyKind(k) && !isWebKind(k) && !seen.has(k))).toEqual([]);
+  expect(GROWTH_KINDS.filter((k) => !isMoneyKind(k) && !isWebKind(k) && !isPortalKind(k) && !seen.has(k))).toEqual([]);
   const one = (kind: string) => JSON.parse(JSON.stringify(all.find((e) => e.kind === kind)!)) as BusinessInput;
   for (const [kind, change] of [["company", { more: 1 }], ["contact", { key: "secret" }], ["page", { url: "javascript:alert(1)" }], ["placement", { state: "maybe" }], ["sheet", { rows: [{ id: "w1" }] }], ["desk", { from: 99 }], ["campaign", { ceiling: -1 }]] as const) { const e = one(kind); expect(isBusinessInput({ ...e, record: { ...e.record, ...change } }), kind).toBe(false); }
 });

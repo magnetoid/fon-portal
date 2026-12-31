@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { PARTY } from "@/data/cases";
 import { useCases } from "@/data/cases-store";
-import { addSlot, answerOffer, appById, apply, book, candidateOf, candidateView, CONTRACTS, currentOffer, endEngagement, feeText, isOpen, jobSlug, makeOffer, moveTo, newVacancy, offerText, PER, placesHeld, publicJob, removeSlot, review, saveVacancy, slotOf, STAGES, vacancyOf, write, type Application, type Hiring, type Per, type Stage, type Vacancy } from "@/data/hiring";
+import { addSlot, appById, apply, book, candidateOf, candidateView, CONTRACTS, currentOffer, endEngagement, feeText, isOpen, jobSlug, makeOffer, moveTo, newVacancy, offerText, PER, placesHeld, publicJob, removeSlot, review, saveVacancy, slotOf, STAGES, vacancyOf, write, type Application, type Hiring, type Per, type Stage, type Vacancy } from "@/data/hiring";
 import { changeBoth, changeHiring, useHiring, usePeopleAccess } from "@/data/people-store";
+import { after } from "@/data/portal-actions";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, formatDate, inEpisode, personName, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { caseHref, When } from "../cases/parts";
+import { useDesk } from "../portal/desk";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
@@ -328,15 +330,16 @@ function CandidatePreview({ h, a, money, onProblem }: { h: Hiring; a: Applicatio
 }
 /** Draws only what `candidateView` returns. Used here and in the external portal. */
 export function CandidateSide({ seen, id, money, onProblem }: { seen: ReturnType<typeof candidateView>; id: string; money: boolean; onProblem: (text: string) => void }) {
+  const { send } = useDesk();
   const [change, setChange] = useState("");
   const [text, setText] = useState("");
-  const answer = (kind: "accepted" | "declined" | "change") => onProblem(changeBoth((x, cases, act) => answerOffer(x, cases, id, seen.offer!.n, kind, change, act), PARTY));
+  const answer = (kind: "accepted" | "declined" | "change") => after(send("offer", id, { n: seen.offer!.n, kind, change }), onProblem);
   return (
     <div className="revision">
       <p><b>{seen.job.title}</b> <span className="badge">{seen.status}</span></p><p>{seen.code} · {dates(seen.job.start, seen.job.end)}</p>
       <ol className="progress-steps" aria-label="How far your application is">{seen.steps.map((x) => <li key={x.label} className={x.state} aria-current={x.state === "now" ? "step" : undefined}>{x.label}<span className="sr-only">{x.state === "done" ? ", done" : x.state === "now" ? ", now" : ", later"}</span></li>)}</ol>
       {seen.interview ? <p>Your interview: <b><When at={seen.interview} /></b></p> : null}
-      {seen.times.length ? <div className="chips">{seen.times.map((t) => <button key={t.id} type="button" className="toggle" onClick={() => onProblem(changeHiring((x, act) => book(x, id, t.id, act), PARTY))}><When at={t.at} /></button>)}</div> : null}
+      {seen.times.length ? <div className="chips">{seen.times.map((t) => <button key={t.id} type="button" className="toggle" onClick={() => after(send("book", id, { slotId: t.id }), onProblem)}><When at={t.at} /></button>)}</div> : null}
       {seen.offer ? (money ? (
         <>
           <p>{seen.offer.text}</p>
@@ -350,8 +353,8 @@ export function CandidateSide({ seen, id, money, onProblem }: { seen: ReturnType
       ) : <p>The offer is hidden, because your role cannot see financial details.</p>) : null}
       {seen.messages.length || seen.mayWrite ? <p><b>Messages</b></p> : null}
       {seen.messages.length ? <ul className="comments">{seen.messages.map((m) => <li key={m.id}><b>{m.us ? "You" : "FoN"}</b> <When at={m.at} /><p>{m.text}</p></li>)}</ul> : null}
-      {seen.mayWrite ? <form className="send-form" onSubmit={(e) => { e.preventDefault(); const no = changeHiring((x, act) => write(x, id, text, act), PARTY); onProblem(no); if (!no) setText(""); }}><textarea rows={2} aria-label="Write to the hiring team" value={text} onChange={(e) => setText(e.target.value)} /><button className="button button-small" disabled={!text.trim()}>Send to FoN</button></form> : null}
-      {seen.canWithdraw ? <p><button type="button" className="text-button" onClick={() => window.confirm("Withdraw this application?") && onProblem(changeHiring((x, act) => moveTo(x, id, "withdrawn", act), PARTY))}>Withdraw application</button></p> : null}
+      {seen.mayWrite ? <form className="send-form" onSubmit={(e) => { e.preventDefault(); after(send("write", id, { text }), (no) => { onProblem(no); if (!no) setText(""); }); }}><textarea rows={2} aria-label="Write to the hiring team" value={text} onChange={(e) => setText(e.target.value)} /><button className="button button-small" disabled={!text.trim()}>Send to FoN</button></form> : null}
+      {seen.canWithdraw ? <p><button type="button" className="text-button" onClick={() => window.confirm("Withdraw this application?") && after(send("withdraw", id, {}), onProblem)}>Withdraw application</button></p> : null}
     </div>
   );
 }

@@ -22,8 +22,8 @@ stop() { dc --profile tools rm -sf db auth rest gateway portal > /dev/null 2>&1 
 trap stop EXIT
 [ "$what" != stop ] || exit 0
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-body="$(printf '{"alg":"HS256","typ":"JWT"}' | b64).$(printf '{"role":"anon","exp":4102444800}' | b64)"
-export PORTAL_KEY="$body.$(printf %s "$body" | openssl dgst -sha256 -hmac "$(. "$secrets"; printf %s "$JWT_SECRET")" -binary | b64)"
+pass() { local body; body="$(printf '{"alg":"HS256","typ":"JWT"}' | b64).$(printf '{"role":"%s","exp":4102444800}' "$1" | b64)"; printf %s "$body.$(printf %s "$body" | openssl dgst -sha256 -hmac "$(. "$secrets"; printf %s "$JWT_SECRET")" -binary | b64)"; }
+PORTAL_KEY="$(pass anon)" OUTSIDE_KEY="$(pass fon_outside)"; export PORTAL_KEY OUTSIDE_KEY
 [ "$what" != serve ] || export PORTAL_PORT=3430
 run 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.lock; }'
 
@@ -35,7 +35,7 @@ database() {
   for _ in $(seq 60); do dc exec -T db psql -U postgres -Atc "select to_regclass('auth.identities')" < /dev/null | grep -q identities && break; sleep 1; done
   for file in ../migrations/*.sql ../tests/test-only.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
   dc up -d rest gateway < /dev/null
-  run 'npx vitest run --config supabase/tests/vitest.config.mts access'
+  run 'npx vitest run --config supabase/tests/vitest.config.mts access && npx vitest run --config supabase/tests/vitest.config.mts outside'
 }
 login() {
   dc up -d portal < /dev/null

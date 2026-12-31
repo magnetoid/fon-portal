@@ -1,6 +1,7 @@
 /** Uses the built portal the way a visitor does: opens pages, sends the real forms, keeps the cookies. */
 import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { real, realRecords, toRows } from "./outside-records";
 
 const { AUTH_URL, REST_URL, PORTAL_URL, JWT_SECRET } = process.env as Record<string, string>;
 const part = (x: object) => Buffer.from(JSON.stringify(x)).toString("base64url");
@@ -28,8 +29,9 @@ class Visitor {
     return { status: r.status, to: r.headers.get("location"), cache: r.headers.get("cache-control"), text: await r.text() };
   }
   /** Fills in the form of a page and sends it, without scripts, like a browser does. */
-  async send(path: string, values: Record<string, string>, origin = PORTAL_URL) {
-    const { text } = await this.go(path);
+  async send(path: string, values: Record<string, string>, origin = PORTAL_URL, page = "") {
+    // `page` is the answer to the step before, for a form with two steps.
+    const text = page || (await this.go(path)).text;
     const form = new FormData();
     for (const [tag] of text.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) form.set(/name="([^"]*)"/.exec(tag)![1], (/value="([^"]*)"/.exec(tag)?.[1] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
     for (const [k, v] of Object.entries(values)) form.set(k, v);
@@ -257,5 +259,64 @@ describe("leaving", () => {
     expect((await v.go("/login?why=no-access")).status).toBe(200);
     await admin(`${REST_URL}/people?email=eq.mila@fon.test`, "PATCH", { active: true });
     expect((await v.go("/budget")).status).toBe(200);
+  });
+});
+
+describe("people outside FoN", () => {
+  const mail = "partner@outside.test", json = (body: object) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), STEM = "mnpq", ref = real("c1", STEM), open = "emnpqaa";
+  const staff = new Visitor(), guest = new Visitor();
+  const portal = async (v: Visitor, path = "") => { const r = await v.go(`/api/portal${path}`); return { status: r.status, cache: r.cache, page: JSON.parse(r.text) }; };
+  const row = (kind: string, id: string, data: object) => ({ kind, id, scope_id: "s2-e03", data: { id, ...data } });
+  let mila = "", link = "";
+
+  it("opens the portal with a personal link and an own password, and nothing else of FoN", async () => {
+    expect((await staff.send("/login", { email: "mila@fon.test", password: next })).status === 303 || (await staff.send("/login", { email: "mila@fon.test", password })).status === 303).toBe(true);
+    mila = JSON.parse((await staff.go("/api/me")).text).id;
+    await admin(`${REST_URL}/scopes`, "POST", { id: "s2-away", name: "Away" });
+    await admin(`${REST_URL}/business_records`, "POST", toRows(realRecords(mila, "s2-e03", "s2-away", STEM), "s2-e03").filter((x) => x.kind === "case"));
+    const until = new Date(Date.now() + 6 * 86_400_000).toISOString().slice(0, 10), at = new Date().toISOString();
+    const access = (id: string, contactId: string, to: string) => row("access", id, { contactId, role: "partner", scope: "s2-e03", ref: to, sections: [], invitations: [{ n: 1, by: mila, at, until }], activated: null, ended: null });
+    await admin(`${REST_URL}/business_records`, "POST", [row("outsider", "kmnpqaa", { name: "Pat Outside", email: mail }), access(open, "kmnpqaa", ref), row("outsider", "kmnpqab", { name: "Other", email: "other@outside.test" }), access("emnpqab", "kmnpqab", ref)]);
+    const nobody = new Visitor();
+    expect([(await nobody.go("/my-portal")).to, (await nobody.go("/api/portal")).status, (await nobody.go("/api/portal/link", json({ access: open }))).status, (await nobody.go("/welcome")).status]).toEqual(["/login?next=%2Fmy-portal", 401, 401, 200]);
+    const made = await staff.go("/api/portal/link", json({ access: open }));
+    expect(made.status, made.text).toBe(200);
+    link = JSON.parse(made.text).key;
+    const wrong = await guest.send("/welcome", { link, email: "somebody@else.test" }), short = await guest.send("/welcome", { link: "x", email: mail });
+    expect([alert(wrong.text), alert(short.text)]).toEqual([expect.stringMatching(/does not work with this email/), expect.stringMatching(/not complete/)]);
+    expect(wrong.text + short.text).not.toMatch(/Harbour Arts|Pat Outside|Mila/);
+    const first = await guest.send("/welcome", { link, email: mail });
+    expect(first.text).toContain("Harbour Arts Collective");
+    const uneven = await guest.send("/welcome", { link, email: mail, password, again: next }, PORTAL_URL, first.text);
+    expect(alert(uneven.text)).toMatch(/not the same/);
+    expect(await guest.send("/welcome", { link, email: mail, password, again: password }, PORTAL_URL, uneven.text)).toMatchObject({ status: 303, to: `/my-portal?open=${open}` });
+    expect(guest.lastSet.every((x) => /HttpOnly/i.test(x) && /; Secure/i.test(x))).toBe(true);
+    expect(alert((await new Visitor().send("/welcome", { link, email: mail })).text)).toMatch(/does not work/);
+    const mine = await guest.go("/my-portal");
+    expect([mine.status, mine.text.includes("Projects &amp; Tasks")]).toEqual([200, false]);
+    for (const path of ["/", "/budget", "/portal", "/outside-access", "/login", "/settings"]) expect((await guest.go(path)).to, path).toBe("/my-portal");
+    for (const path of ["/api/me", "/api/business", "/api/people", "/api/events", "/api/portal/link", "/api/portal/other"]) expect((await guest.go(path)).status, path).toBe(401);
+  });
+
+  it("sends an answer that staff read, and shows nobody else's work", async () => {
+    const { status, cache, page } = await portal(guest);
+    expect([status, cache, page.name, page.view.title, page.places.length]).toEqual([200, "private, no-store", "Pat Outside", "Harbour Arts Collective", 1]);
+    expect((await portal(guest, "?open=emnpqab")).page.view).toBeNull();
+    const item = page.view.work.items.find((i: { state: string }) => i.state === "returned"), send = (input: object, to = open, what = "send") => guest.go("/api/portal", json({ access: to, do: what, input }));
+    const words = { itemId: item.id, seen: item.revisions.length, text: "Sent from outside", link: "" }, sent = await send(words);
+    expect([sent.status, JSON.parse(sent.text).view.work.items.find((i: { id: string }) => i.id === item.id).state]).toEqual([200, "submitted"]);
+    expect([(await send(words)).status, (await send(words, "emnpqab")).status, (await send({ ...words, more: 1 })).status, (await send({}, open, "constructor")).status, (await guest.go("/api/portal", json({}))).status]).toEqual([422, 422, 422, 422, 400]);
+    expect((await staff.go("/api/business")).text).toContain("Sent from outside");
+    expect([(await staff.go("/my-portal")).to, (await portal(staff)).status]).toEqual(["/portal", 401]);
+    const again = new Visitor();
+    expect(await again.send("/login?next=%2Fbudget", { email: mail, password })).toMatchObject({ status: 303, to: "/my-portal" });
+    expect((await portal(again)).page.view.work.items.find((i: { id: string }) => i.id === item.id).revisions.at(-1).text).toBe("Sent from outside");
+  });
+
+  it("closes at once when the access ends", async () => {
+    const [saved] = await admin(`${REST_URL}/business_records?kind=eq.access&id=eq.${open}`, "GET");
+    await admin(`${REST_URL}/business_records?kind=eq.access&id=eq.${open}`, "PATCH", { data: { ...saved.data, ended: { reason: "Done", by: mila, at: new Date().toISOString() } } });
+    expect((await portal(guest)).page).toEqual({ name: "", places: [], view: null });
+    expect((await staff.go("/api/portal/link", json({ access: open }))).status).toBe(422);
   });
 });

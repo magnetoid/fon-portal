@@ -16,7 +16,7 @@ export function Frame({ children }: { children: ReactNode }) {
   useKeeper();
   if (path === "/website" || path.startsWith("/website/")) return children;
   // A reader outside, and anybody who is not signed in, gets the page alone, without menus or search.
-  if (path === "/shared-page" || path === "/login" || path === "/set-password") return children;
+  if (path === "/shared-page" || path === "/login" || path === "/set-password" || path === "/welcome" || path === "/my-portal") return children;
   return (
     <>
       <SideMenu />

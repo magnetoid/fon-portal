@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { money as amount } from "@/data/artists";
-import { accountOf, addProof, answerProof, benefitDone, benefitState, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, PLACE_STATES, placeProgress, placeRows, placesCsv, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement, type PlaceState } from "@/data/commercial";
+import { accountOf, addProof, benefitDone, benefitState, caseOf, checkProof, editBenefit, endDeal, isSigned, paymentState, PLACE_STATES, placeProgress, placeRows, placesCsv, savePlacement, sponsorView, stockOf, waiveBenefit, type Benefit, type Commercial, type Opportunity, type Placement, type PlaceState } from "@/data/commercial";
 import { changeCommercial, changeCommercialAndCases } from "@/data/commercial-store";
-import { PARTY, type Case } from "@/data/cases";
+import type { Case } from "@/data/cases";
 import { useAllCases } from "@/data/cases-store";
 import { downloadCsv } from "@/data/csv";
+import { after } from "@/data/portal-actions";
 import { personName, scopeLabel } from "@/data/work";
 import { Area } from "../artists/parts";
 import { caseHref, DueText, ProgressBar, When } from "../cases/parts";
+import { useDesk } from "../portal/desk";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
@@ -170,6 +172,7 @@ function SponsorPreview({ s, o, live }: { s: Commercial; o: Opportunity; live: b
 
 /** Draws only what `sponsorView` returns. Used here and in the external portal. */
 export function Benefits({ seen, id, live }: { seen: Pick<ReturnType<typeof sponsorView>, "benefits">; id: string; live: boolean }) {
+  const { send } = useDesk();
   const [asking, setAsking] = useState("");
   const [problem, setProblem] = useState("");
   return (
@@ -177,12 +180,12 @@ export function Benefits({ seen, id, live }: { seen: Pick<ReturnType<typeof spon
       <ProgressBar {...placeProgress(seen.benefits)} />
       <ul className="rows">{seen.benefits.map((b) => {
         const last = b.proofs.at(-1);
-        const answer = (kind: "accepted" | "changes", note: string) => changeCommercial((x, act) => answerProof(x, id, b.id, last!.n, kind, note, act), PARTY);
+        const answer = (kind: "accepted" | "changes", note: string) => send("proof", id, { benefitId: b.id, n: last!.n, kind, note });
         return (
           <li key={b.id}>
             <div><b>{b.quantity} × {b.title}</b><small>{b.instead ? `Agreed instead: ${b.instead}` : b.done ? "Delivered and accepted" : last ? (last.answer === "changes" ? `You asked: ${last.note}` : "Please look at the proof") : <DueText due={b.due} />}</small>{last ? <><FileLink link={last.link}>Open proof {last.n}</FileLink><small>Checked by {last.checkedBy}, <When at={last.at} />{last.answer === "accepted" ? <> · You accepted it{last.answeredAt ? <>, <When at={last.answeredAt} /></> : null}</> : null}</small></> : null}
               {b.proofs.length > 1 ? <details className="finance-more"><summary>Earlier proofs</summary><ul className="rows">{b.proofs.slice(0, -1).toReversed().map((p) => <li key={p.n}><div><FileLink link={p.link}>Proof {p.n}</FileLink><small>Checked by {p.checkedBy}, <When at={p.at} /></small>{p.answer === "changes" ? <small>You asked: {p.note}{p.answeredAt ? <> · <When at={p.answeredAt} /></> : null}</small> : null}</div></li>)}</ul></details> : null}</div>
-            {live && !b.done && last && !last.answer ? <span className="inline-actions"><button type="button" className="button button-small" onClick={() => setProblem(answer("accepted", ""))}>Accept</button><button type="button" className="text-button" onClick={() => setAsking(b.id)}>Ask for a change</button></span> : null}
+            {live && !b.done && last && !last.answer ? <span className="inline-actions"><button type="button" className="button button-small" onClick={() => after(answer("accepted", ""), setProblem)}>Accept</button><button type="button" className="text-button" onClick={() => setAsking(b.id)}>Ask for a change</button></span> : null}
             {asking === b.id ? <FormModal title={`Change to ${b.title}`} saveLabel="Send" initial={{ note: "" }} onClose={() => setAsking("")} onSave={(r) => answer("changes", r.note)}>{(r, set) => <Area label="What should change" value={r.note} onChange={(note) => set({ note })} />}</FormModal> : null}
           </li>
         );

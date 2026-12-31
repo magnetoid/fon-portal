@@ -1,5 +1,5 @@
 /**
- * Sponsors, partners, consent, marketing, the audience, press, visitor service, finance, merchandise and the website between the portal and its database:
+ * Sponsors, partners, consent, marketing, the audience, press, visitor service, finance, merchandise, the website and access from outside between the portal and its database:
  * which records are shared, what is sent, and what may change in it. What visitors see and send goes through public-site.ts.
  */
 import { MONEY } from "./artists";
@@ -16,13 +16,15 @@ import type { Conversation, Service } from "./service";
 import type { Finance } from "./finance";
 import type { Merchandise } from "./merchandise";
 import { isGrouped, isMoneyKind, madeSignedIn, MONEY_CHECKS, MONEY_LISTS, moneyId, moneyNeeds, moneyRules, packMoney, packRows, unpackMoney, unpackRows, type MoneyNeed } from "./shared-money";
+import type { Portal } from "./portal";
+import { isPortalKind, PORTAL_CHECKS, PORTAL_KINDS, PORTAL_LISTS, portalId, portalNeeds, portalRules, type PortalNeed } from "./shared-portal";
 import { isWebKind, WEB_CHECKS, WEB_KINDS, WEB_LISTS, webId, webMade, webNeeds, webRules, type WebNeed } from "./shared-website";
 import { isRecord, isUuid } from "./shared-work";
 import type { Website } from "./website";
 import { SAMPLE_WEBSITE } from "./website-sample";
 import type { Sheet } from "./worksheet";
 
-export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service; finance: Finance; merchandise: Merchandise; website: Website };
+export type Growth = { commercial: Commercial; consent: Consent; marketing: Marketing; audience: Audience; press: Press; service: Service; finance: Finance; merchandise: Merchandise; website: Website; portal: Portal };
 type Part = keyof Growth;
 /** Where each kind is kept, in the order in which they are saved. */
 const LISTS = {
@@ -34,7 +36,7 @@ const LISTS = {
   message: ["audience", "messages"], run: ["audience", "runs"], journey: ["audience", "journeys"],
   outlet: ["press", "outlets"], journalist: ["press", "journalists"], story: ["press", "releases"], pitch: ["press", "pitches"], coverage: ["press", "coverage"], voice: ["press", "voice"],
   conversation: ["service", "conversations"], example: ["service", "examples"], desk: ["service", "hours"],
-  ...MONEY_LISTS, ...WEB_LISTS,
+  ...MONEY_LISTS, ...WEB_LISTS, ...PORTAL_LISTS,
 } as const satisfies Record<string, readonly [Part, string]>;
 export type GrowthKind = keyof typeof LISTS;
 export const GROWTH_KINDS = Object.keys(LISTS) as GrowthKind[];
@@ -57,6 +59,7 @@ export function growthId(kind: GrowthKind, record: object): string {
   const r = record as Any;
   if (isMoneyKind(kind)) return moneyId(kind, r);
   if (isWebKind(kind)) return webId(kind, r);
+  if (isPortalKind(kind)) return portalId(kind, r);
   if (kind === "report") return `r-${r.placementId}`;
   if (kind === "model") return `m-${r.scope}-${r.n}`;
   if (kind === "wording") return `w-${r.channel}-${r.n}`;
@@ -104,7 +107,7 @@ function fromEntry(kind: GrowthKind, wire: GrowthRecord): object[] {
   if (isMoneyKind(kind)) { const row = unpackMoney(kind, wire), here = [row ?? wire]; if (row) pair(wire, here); return here; }
   if (kind === "model") { const { rule, ...model } = rest; const here = [{ ...model, id: rule }]; pair(wire, here); return here; }
   if (kind === "buyer") { const { ended, ...buyer } = rest; const here = [{ ...buyer, id, removed: ended }]; pair(wire, here); return here; }
-  if (kind === "wording" || kind === "desk" || kind === "season") { const here = [rest]; pair(wire, here); return here; }
+  if (kind === "wording" || kind === "desk" || kind === "season" || kind === "arrival") { const here = [rest]; pair(wire, here); return here; }
   // Samples without a number keep having none.
   return [id.startsWith("sample-") ? rest : wire];
 }
@@ -136,14 +139,15 @@ function withPages(s: Growth): Growth {
 /** The record that one belongs to. Without it, it means nothing. */
 const OWNER: Partial<Record<GrowthKind, [GrowthKind, string]>> = {
   opportunity: ["company", "accountId"], profile: ["contact", "id"], merge: ["contact", "keep"], bounce: ["contact", "contactId"], pause: ["contact", "contactId"], buyer: ["contact", "contactId"], touchpoint: ["stage", "stageId"], placement: ["campaign", "campaignId"], message: ["campaign", "campaignId"],
-  report: ["placement", "placementId"], choice: ["placement", "placementId"], touch: ["placement", "placementId"], ruling: ["promoter", "promoterId"], run: ["message", "messageId"], journalist: ["outlet", "outletId"], pitch: ["journalist", "journalistId"],
+  report: ["placement", "placementId"], choice: ["placement", "placementId"], touch: ["placement", "placementId"], ruling: ["promoter", "promoterId"], run: ["message", "messageId"], journalist: ["outlet", "outletId"], pitch: ["journalist", "journalistId"], access: ["outsider", "contactId"], reading: ["access", "accessId"],
 };
 export const ownerOf = (kind: GrowthKind, record: object): [GrowthKind, string] | null => { const up = OWNER[kind]; return up ? [up[0], String((record as Any)[up[1]])] : null; };
-export type Need = [GrowthKind | "case" | MoneyNeed[0] | WebNeed[0], string];
+export type Need = [GrowthKind | "case" | MoneyNeed[0] | WebNeed[0] | PortalNeed[0], string];
 /** Everything that has to be saved before this record. */
 export function growthNeeds(kind: GrowthKind, record: object): Need[] {
   if (isMoneyKind(kind)) return moneyNeeds(kind, record as Any);
   if (isWebKind(kind)) return webNeeds(kind, record as Any);
+  if (isPortalKind(kind)) return portalNeeds(kind, record as Any);
   const r = record as Any, up = ownerOf(kind, record), rows = (x: unknown) => (x ?? []) as Any[];
   const more = (): Need[] => {
     if (kind === "opportunity") { const o = record as Opportunity; return [...[...o.proposals.flatMap((p) => p.lines), ...(o.deal?.benefits ?? [])].map((l): Need => ["place", l.placementId]), ...(o.deal ? [["case", o.deal.caseId] as Need] : [])]; }
@@ -185,7 +189,7 @@ export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolea
   if (FOR_ALL.includes(kind)) return true;
   const { find, own } = lookIn(s), known = own.get(record), r = record as Any;
   if (known !== undefined) return known;
-  const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : isWebKind(kind) ? webMade(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
+  const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : isWebKind(kind) ? webMade(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" || kind === "arrival" ? isUuid(r.by) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
   const is = made && growthNeeds(kind, record).every(([k, id]) => {
     if (k === "wording") return true;
     if (!isSharedId(id)) return false;
@@ -199,6 +203,7 @@ export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolea
 export function growthScope(s: Growth, kind: GrowthKind, record: object): string {
   const r = record as Any;
   if (typeof r.scope === "string") return r.scope || "company";
+  if (kind === "reading") return String((lookIn(s).find("access", String(r.accessId)) as Any | undefined)?.scope ?? "");
   if (kind === "level") return String((lookIn(s).find("location", String(r.placeId)) as Any | undefined)?.scope ?? "");
   if (kind !== "touchpoint") return "company";
   return String((lookIn(s).find("stage", String(r.stageId)) as Any | undefined)?.scope ?? "");
@@ -221,7 +226,7 @@ export function shownGrowth(all: Growth, signedIn: boolean): Growth {
   const real = new Set<string>(),
     // Finance counts what the stands sold, so their samples step aside together.
     key = (kind: GrowthKind, x: object) => `${isMoneyKind(kind) ? "money" : LISTS[kind][0]} ${growthScope(all, kind, x)}`;
-  const scoped = GROWTH_KINDS.filter((k) => ![...COMPANY_WIDE, ...FOLLOWS, ...FOR_ALL, ...WEB_KINDS, "agreement", "join"].includes(k));
+  const scoped = GROWTH_KINDS.filter((k) => ![...COMPANY_WIDE, ...FOLLOWS, ...FOR_ALL, ...WEB_KINDS, "outsider", "agreement", "join"].includes(k));
   if (signedIn) for (const kind of scoped) for (const x of growthList(all, kind)) if (isOwnGrowth(all, kind, x)) real.add(key(kind, x));
   const keep = (kind: GrowthKind, ok: (x: object) => boolean) => {
     const before = growthList(all, kind), left = before.filter((x) => !wasRemoved(x) && ok(x));
@@ -250,7 +255,9 @@ export function shownGrowth(all: Growth, signedIn: boolean): Growth {
     // A sample article goes together with its sample text.
     const texts = new Set(kept.get("story")!.map((x) => growthId("story", x)));
     keep("sitepost", (x) => isOwnGrowth(all, "sitepost", x) || (!posts && texts.has(String((x as Any).pressId))));
-  } else [...COMPANY_WIDE, ...FOLLOWS, ...WEB_KINDS].forEach((kind) => keep(kind, () => true));
+    // A sample person outside goes together with their last sample access.
+    keep("outsider", (x) => isOwnGrowth(all, "outsider", x) || used.has(`outsider ${growthId("outsider", x)}`));
+  } else [...COMPANY_WIDE, ...FOLLOWS, ...WEB_KINDS, "outsider" as const].forEach((kind) => keep(kind, () => true));
   for (const kind of ["stage", "touchpoint"] as const) if (kept.get(kind)!.some((x) => (x as Any).order !== undefined)) kept.set(kind, kept.get(kind)!.toSorted(byOrder));
   return withLists(all, kept);
 }
@@ -307,6 +314,7 @@ const review = oneOf(["", "asked", "approved", "changes"]);
 const label = text(200);
 
 export const GROWTH_CHECKS: Record<GrowthKind, Check> = {
+  ...PORTAL_CHECKS,
   ...MONEY_CHECKS, ...WEB_CHECKS,
   company: shape({ ...company, removed }),
   join: shape({ id, keep: id, other: shape(company), moved: list(id), names: list(text(), 200), filled: list(oneOf(["parent", "domain", "contact", "email"]), 4), why: LONG, ...act, undone: orNull(shape({ why: LONG, ...act })) }),
@@ -408,6 +416,7 @@ export function whyGrowthNotSaved(kind: GrowthKind, before: unknown, after: unkn
 
   if (isMoneyKind(kind)) moneyRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
   else if (isWebKind(kind)) webRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
+  else if (isPortalKind(kind)) portalRules(kind, before, after, { need, kept, numbered, once, answer, mine, stamp, renewed, only, made });
   else if (kind === "join" || kind === "merge") { const x = after as Join; only("undone"); made(); stamp((before as Join | null)?.undone, x.undone); }
   else if (kind === "bounce") { const x = after as { lifted: By }; only("lifted"); made(); stamp((before as typeof x | null)?.lifted, x.lifted); }
   else if (["import", "choice", "model", "count"].includes(kind)) { only(); made(); }

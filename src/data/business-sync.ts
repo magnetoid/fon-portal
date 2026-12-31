@@ -12,6 +12,7 @@ import { createRecordSync, keepApart } from "./record-sync";
 import { getEpisodes } from "./setup-store";
 import { businessEntries, businessId, isSharedBusiness, toBusiness, toBusinessEntry, toBusinessInput, type Business, type BusinessEntry, type SavedBusiness } from "./shared-business";
 import { asProduct, growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
+import { isPortalKind, PORTAL_KINDS } from "./shared-portal";
 import { isWebKind, type WebKind } from "./shared-website";
 import { PAGES } from "./website";
 import { isMoneyKind, MONEY_KINDS, type MoneyKind } from "./shared-money";
@@ -91,6 +92,10 @@ function growthName(kind: GrowthKind, r: GrowthRecord): string {
   if (isMoneyKind(kind)) return moneyName(kind, r);
   if (isWebKind(kind)) return webName(kind, r);
   const { press, consent, audience } = getGrowth(), who = (id: unknown) => consent.contacts.find((c) => c.id === id)?.email ?? "a visitor", party = (id: unknown) => getCases().find((c) => c.id === id)?.party ?? "a partner";
+  if (isPortalKind(kind)) {
+    const { contacts, accesses } = getGrowth().portal, name = (id: unknown) => contacts.find((c) => c.id === id)?.name ?? "somebody";
+    return kind === "arrival" ? "The arrival instructions" : `The access of ${kind === "outsider" ? r.name : name(kind === "access" ? r.contactId : accesses.find((a) => a.id === r.accessId)?.contactId)}`;
+  }
   switch (kind) {
     case "opportunity": return `${companyOf(r.accountId)}, ${r.title},`;
     case "join": return `Joining companies into ${companyOf(r.keep)}`;
@@ -141,6 +146,9 @@ function joinWith(kind: string, key: string): string[] {
 /** An agreed offer and its case, a purchase and its orders, an application and its person, or a pass and the one it replaces. */
 function together(id: string): string[] {
   const { artists: { bookings }, purchasing: { orders }, production: { nominations } } = now(), at = id.indexOf(":"), kind = id.slice(0, at), key = id.slice(at + 1);
+  // Nobody is saved without something they may open.
+  if (kind === "outsider") return getGrowth().portal.accesses.filter((a) => a.contactId === key).map((a) => businessId("access", a.id));
+  if (kind === "access") return getGrowth().portal.accesses.flatMap((a) => (a.id === key ? [businessId("outsider", a.contactId)] : []));
   if (kind === "nomination") return nominations.flatMap((n) => (n.id === key && n.replaces ? [businessId("nomination", n.replaces)] : n.replaces === key ? [businessId("nomination", n.id)] : []));
   const applied = kind === "application" || kind === "case" || kind === "candidate" ? applicationsWith(kind, key) : [];
   if (applied.length || kind === "candidate" || kind === "application")
@@ -202,7 +210,7 @@ function needs(e: BusinessEntry): string | string[] | null {
 const within = (id: string) => all().filter((e) => (isMoneyKind(e.kind) ? needs(e)!.includes(id) : !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id)).map((e) => e.id);
 /** These mean something only when everybody has them: a released time, control, a decision, a pass, a promise to a person. */
 const ONLY_SHARED: string[] = ["release", "handover", "offline", "decision", "batch", "nomination", "application", "slot", "shift", "hours", "deadline",
-  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch", ...MONEY_KINDS];
+  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch", ...MONEY_KINDS, ...PORTAL_KINDS];
 function refusedNew(e: BusinessEntry): string {
   if (!ONLY_SHARED.includes(e.kind)) return "It stays in this browser only.";
   // What was added to a refused company or person goes with it.

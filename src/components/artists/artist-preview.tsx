@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { answerApproval, artistView, respond, type Artists, type Booking } from "@/data/artists";
-import { changeArtists } from "@/data/artists-store";
-import { PARTY } from "@/data/cases";
+import { artistView, type Artists, type Booking } from "@/data/artists";
+import { after } from "@/data/portal-actions";
 import { useSetup } from "@/data/setup-store";
-import { useToday } from "@/data/work-store";
+import { useDesk } from "../portal/desk";
 import { FormModal } from "../settings/form-modal";
 import { Sheet } from "../setup/documents-view";
 import { NumberField, TextField } from "../work/fields";
@@ -27,7 +26,7 @@ export function ArtistPreview({ s, b, money, canEdit }: { s: Artists; b: Booking
         <h3>Offer</h3>
         {!seen.offer ? <p className="quiet">Nothing yet.</p> : money ? <OfferAnswer key={seen.offer.n} id={b.id} offer={seen.offer} /> : <p className="quiet">The offer is hidden, because your role cannot see financial details.</p>}
         <h3>For your approval</h3>
-        {seen.approvals.length ? seen.approvals.map((a) => <ApprovalAnswer key={`${a.id} ${a.n}`} a={a} />) : <p className="quiet">Nothing right now.</p>}
+        {seen.approvals.length ? seen.approvals.map((a) => <ApprovalAnswer key={`${a.id} ${a.n}`} id={b.id} a={a} />) : <p className="quiet">Nothing right now.</p>}
       </fieldset>
     </section>
   );
@@ -37,12 +36,12 @@ export function ArtistPreview({ s, b, money, canEdit }: { s: Artists; b: Booking
 export const Moved = ({ from }: { from: string }) => (from ? <p className="returned stacked">Your set has moved. The time above is the current one. In the agreed offer it was {from}.</p> : null);
 
 export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen["offer"]> }) {
-  const today = useToday();
+  const { send } = useDesk();
   const { stationery } = useSetup();
   const [countering, setCountering] = useState(false);
   const [problem, setProblem] = useState("");
   const [accepting, setAccepting] = useState(false);
-  const decline = () => setProblem(changeArtists((s, act) => respond(s, id, offer.n, "declined", {}, "", today, act), PARTY));
+  const decline = () => after(send("respond", id, { n: offer.n, kind: "declined", change: {}, comment: "" }), setProblem);
   return (
     <article className="revision">
       <p><b>Version {offer.n}</b> <span className="badge">{offer.agreed ? "Agreed" : offer.from === "them" ? "FoN is reading your counteroffer" : offer.answer === "accepted" ? "You accepted. FoN confirms next" : offer.answer === "declined" ? "You declined" : "Waiting for you"}</span></p>
@@ -59,12 +58,12 @@ export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen
       ) : null}
       {problem ? <p role="alert" className="field-error">{problem}</p> : null}
       {accepting ? (
-        <FormModal title={`Accept version ${offer.n}`} saveLabel="Accept the offer" initial={{ name: "", role: "" }} onClose={() => setAccepting(false)} onSave={(signer) => changeArtists((s, act) => respond(s, id, offer.n, "accepted", {}, "", today, act, signer), PARTY)}>
+        <FormModal title={`Accept version ${offer.n}`} saveLabel="Accept the offer" initial={{ name: "", role: "" }} onClose={() => setAccepting(false)} onSave={(signer) => send("respond", id, { n: offer.n, kind: "accepted", change: {}, comment: "", signer })}>
           {(r, set) => <><p>You accept these terms for the artist. FoN keeps your name with this version. The contract follows.</p><div className="record-fields two"><TextField label="Your full name" value={r.name} onChange={(name) => set({ name })} /><TextField label="Your role, such as manager" value={r.role} onChange={(role) => set({ role })} /></div></>}
         </FormModal>
       ) : null}
       {countering ? (
-        <FormModal title="Counteroffer" saveLabel="Send counteroffer" initial={{ fee: offer.terms.fee, deposit: offer.terms.deposit, billing: offer.terms.billing, travel: offer.terms.travel, comment: "" }} onClose={() => setCountering(false)} onSave={({ comment, ...change }) => changeArtists((s, act) => respond(s, id, offer.n, "counter", change, comment, today, act), PARTY)}>
+        <FormModal title="Counteroffer" saveLabel="Send counteroffer" initial={{ fee: offer.terms.fee, deposit: offer.terms.deposit, billing: offer.terms.billing, travel: offer.terms.travel, comment: "" }} onClose={() => setCountering(false)} onSave={({ comment, ...change }) => send("respond", id, { n: offer.n, kind: "counter", change, comment })}>
           {(r, set) => (
             <>
               <div className="record-fields two">
@@ -82,10 +81,11 @@ export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen
   );
 }
 
-export function ApprovalAnswer({ a }: { a: Seen["approvals"][number] }) {
+export function ApprovalAnswer({ id, a }: { id: string; a: Seen["approvals"][number] }) {
+  const { send } = useDesk();
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
-  const answer = (kind: "approved" | "changes") => setProblem(changeArtists((s) => answerApproval(s, a.id, a.n, kind, note), PARTY));
+  const answer = (kind: "approved" | "changes") => after(send("approve", id, { approvalId: a.id, n: a.n, kind, note }), setProblem);
   return (
     <article className="revision">
       <p><b>{a.title}</b> <span className="badge">{a.answer === "approved" ? "You approved this" : a.answer === "changes" ? "You asked for changes" : "Waiting for you"}</span></p>

@@ -5,11 +5,12 @@
  * Every change returns a new state, or a sentence that says why nothing changed.
  */
 import { artistView, bookingById, deal, type Artists } from "./artists";
-import { acceptedRevision, itemNamed, itemState, outsideView, type Act, type Case, type OutsideView } from "./cases";
+import { acceptedRevision, itemNamed, itemState, outsideView, PARTY, type Act, type Case, type OutsideView } from "./cases";
 import { agreementOf, opportunity, sponsorView, type Commercial } from "./commercial";
+import { nextId, tag } from "./numbering";
 import { annexFor } from "./worksheet";
 import type { Finance } from "./finance";
-import { appById, candidateOf, candidateView, isOpen, momentOf, publicJob, vacancyOf, type Application, type Hiring } from "./hiring";
+import { appById, apply, candidateOf, candidateView, isOpen, momentOf, publicJob, vacancyOf, type Application, type Hiring } from "./hiring";
 import { current, currentDocuments, inviteOf, vendorById, vendorView, type Purchasing } from "./purchases";
 import { kindLabel, type Production } from "./production";
 import type { Episode } from "./setup";
@@ -48,11 +49,10 @@ export type Access = {
 /** How to get in. `plan` is the accepted plan of the Local Hero at the time of writing. */
 export type Arrival = { scope: Scope; n: number; text: string; plan: string; by: string; at: string };
 export type Draft = { contactId: string; vacancyId: string; phone: string; availability: string; experience: string; portfolio: string; answers: string[] };
-export type Portal = { contacts: Contact[]; accesses: Access[]; arrivals: Arrival[]; confirmed: { accessId: string; key: string; at: string }[]; drafts: Draft[] };
+export type Portal = { contacts: Contact[]; accesses: Access[]; arrivals: Arrival[]; confirmed: { /** Missing in the samples. */ id?: string; accessId: string; key: string; at: string }[]; drafts: Draft[] };
 export type R = Portal | string;
 export type Sources = { portal: Portal; cases: Case[]; hiring: Hiring; artists: Artists; purchasing: Purchasing; commercial: Commercial; production: Production; finance: Finance; episodes: Episode[] };
 
-const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
 const accessById = (s: Portal, id: string) => s.accesses.find((a) => a.id === id)!;
 const put = (s: Portal, a: Access): Portal => ({ ...s, accesses: s.accesses.map((x) => (x.id === a.id ? a : x)) });
 export const contactOf = (s: Portal, a: Pick<Access, "contactId">) => s.contacts.find((c) => c.id === a.contactId)!;
@@ -202,7 +202,7 @@ export function confirmRead(d: Sources, id: string, key: string, act: Act): R {
   const current = [x && needsArrival(d, a) ? arrivalKey(x, planOf(d.cases, a.scope)) : "", sheetOf(d, a)?.key ?? ""].filter(Boolean);
   if (!current.includes(key)) return "This changed in the meantime. Read the new version.";
   if (d.portal.confirmed.some((c) => c.accessId === id && c.key === key)) return "You already confirmed this.";
-  return { ...d.portal, confirmed: [...d.portal.confirmed, { accessId: id, key, at: act.at }] };
+  return { ...d.portal, confirmed: [...d.portal.confirmed, { ...tag("q", d.portal.confirmed), accessId: id, key, at: act.at }] };
 }
 /** People who come to the site: hired crew, suppliers with an order, agreed artists, and the Local Hero who opens the site at those times. */
 function needsArrival(d: Sources, a: Access): boolean {
@@ -227,6 +227,17 @@ export const saveDraft = (s: Portal, draft: Draft): Portal => ({ ...s, drafts: [
 export function addApplication(s: Portal, contactId: string, application: Application, scope: Scope, today: string, act: Act): Portal {
   const access: Access = { id: nextId("e", s.accesses), contactId, role: "candidate", scope, ref: application.id, sections: [], invitations: [invitation(1, today, act)], activated: act.at, ended: null };
   return { ...s, accesses: [...s.accesses, access], drafts: s.drafts.filter((x) => x.contactId !== contactId || x.vacancyId !== application.vacancyId) };
+}
+
+/** For somebody who is in already. Their name and email come from the access, never from the form. */
+export function applyAgain(d: Sources, accessId: string, draft: Draft, today: string, act: Act): { hiring: Hiring; portal: Portal } | string {
+  const s = d.portal, access = s.accesses.find((a) => a.id === accessId);
+  if (!access || stateOf(access, today) !== "active") return "Your access has ended.";
+  const vacancy = d.hiring.vacancies.find((v) => v.id === draft.vacancyId);
+  if (!vacancy) return "This role does not take applications now.";
+  const { name, email } = contactOf(s, access);
+  const hiring = apply(d.hiring, { ...draft, name, email }, today, act);
+  return typeof hiring === "string" ? hiring : { hiring, portal: addApplication(s, access.contactId, hiring.applications.at(-1)!, vacancy.scope, today, act) };
 }
 
 /* ---------- What one person sees ---------- */
@@ -306,7 +317,7 @@ function candidateSide(d: Sources, a: Access, r: Found, today: string, now: stri
     ...(seen.times.length && !seen.interview ? [{ id: "interview", text: "Choose a time for the interview", due: null, place: "application" }] : []),
     ...shifts.filter((s) => s.begun && (!s.hours || s.hours.state === "returned")).map((s) => ({ id: s.id, text: `${s.hours ? "Correct" : "Enter"} your hours, ${formatDate(s.start.slice(0, 10))}`, due: null, place: "shifts" })),
   ];
-  return { todo, candidate: { id: app.id, seen, shifts, jobs, name: person.name, email: person.email, phone: person.phone, paid: paid(d.finance, `crew:${app.id}`) } };
+  return { todo, candidate: { id: app.id, contactId: a.contactId, seen, shifts, jobs, name: person.name, email: person.email, phone: person.phone, paid: paid(d.finance, `crew:${app.id}`) } };
 }
 function supplierSide(d: Sources, a: Access) {
   const s = d.purchasing;
@@ -352,7 +363,8 @@ export type PortalStep = { id: string; text: string; title: string; scope: Scope
 export function portalSteps(d: Sources, today: string, personId: string): PortalStep[] {
   const each = d.portal.accesses.filter((a) => !a.ended).flatMap((a): PortalStep[] => {
     const r = recordOf(d, a);
-    const step = { title: `${contactOf(d.portal, a).name}${r ? `, ${r.title}` : ""}`, scope: a.scope, ownerId: a.invitations.at(-1)!.by, role: a.role };
+    const step = { title: `${contactOf(d.portal, a).name}${r ? `, ${r.title}` : ""}`, scope: a.scope, // Somebody who applied for another role made that access themselves.
+      ownerId: a.invitations.at(-1)!.by === PARTY ? r?.contactId ?? "" : a.invitations.at(-1)!.by, role: a.role };
     if (!r || r.closed) return [{ ...step, id: `${a.id} end`, text: "The work is finished. End the access" }];
     return stateOf(a, today) === "expired" ? [{ ...step, id: `${a.id} again`, text: "An invitation was not used in time" }] : [];
   });

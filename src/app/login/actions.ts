@@ -35,7 +35,9 @@ export async function signIn(_: Answer, form: FormData): Promise<Answer> {
   }
   passed(key);
   passed(email);
-  if ((await whoIs(client)).state === "no-access") {
+  const { state } = await whoIs(client);
+  if (state === "guest") redirect("/my-portal");
+  if (state === "no-access") {
     await client.auth.signOut({ scope: "local" });
     return { error: "You do not have access to the portal. Ask an administrator.", email };
   }
