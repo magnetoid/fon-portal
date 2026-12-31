@@ -45,7 +45,7 @@ Staff make a personal link under Outside access and send it themselves. It works
 
 The bytes are in one private folder of the portal's server, named in `FILES_DIR`. **On the live platform that folder must be a volume (`/data`), or every new version of the portal starts without the files.** Without the setting nobody can upload, and pasted links work as before. The database has the list (`files`) and which records have the address of a file (`file_uses`, kept by triggers). Whoever may read the address in a record may open the file, asked anew each time; before that only the person who uploaded it. Limits: 200 MB a file, 1 GB for each person outside, 10 GB in all.
 
-**The nightly copy of the database does not hold the files themselves.** They need a copy of their own.
+The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. **It is on the same disk, and `offsite.sh` does not send it yet.**
 
 ## Run the checks on a server
 
