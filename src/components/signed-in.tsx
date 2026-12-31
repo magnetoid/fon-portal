@@ -31,7 +31,7 @@ export function useSignIn(): Me | null {
   const path = usePathname() ?? "/";
   const [me, setMe] = useState<Me | null>(null);
   const door = path === "/login" || path === "/set-password" || path === "/welcome";
-  const outside = path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/my-portal";
+  const outside = path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/shared" || path === "/my-portal";
   useEffect(() => {
     let on = true;
     const now = (next: Me | null) => {

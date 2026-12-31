@@ -8,6 +8,7 @@ import { accountOf, addOpportunity, BY_HAND, claim, editOpportunity, emptyAccoun
 import { changeCommercial } from "@/data/commercial-store";
 import { authorName } from "@/data/cases";
 import { CURRENT_PERSON_ID, personName, scopeLabel } from "@/data/work";
+import { Select } from "../select";
 import { Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, InlineText, SelectField, TextField } from "../work/fields";
@@ -76,7 +77,7 @@ function Row({ o, account, place, today, canEdit, money, current, onProblem }: {
     <tr className={current ? "selected" : undefined}>
       <th scope="row"><Link href={salesHref(o.id)} scroll={false} aria-current={current || undefined}>{account.name}</Link><small>{o.title} · {place}</small></th>
       <td>{personName(account.ownerId)}</td>
-      <td>{live ? <select aria-label={`Stage: ${name}`} value={o.stage} onChange={(e) => onProblem(changeCommercial((s, act) => setStage(s, o.id, e.target.value as Stage, act)))}>{STAGES.filter((x) => BY_HAND.includes(x.id) || x.id === o.stage).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select> : STAGES.find((x) => x.id === o.stage)!.label}</td>
+      <td>{live ? <Select aria-label={`Stage: ${name}`} value={o.stage} onChange={(e) => onProblem(changeCommercial((s, act) => setStage(s, o.id, e.target.value as Stage, act)))}>{STAGES.filter((x) => BY_HAND.includes(x.id) || x.id === o.stage).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</Select> : STAGES.find((x) => x.id === o.stage)!.label}</td>
       <td>{live ? <InlineText label={`Next action: ${name}`} placeholder="What happens next" value={o.next} onSave={(next) => change({ next })} /> : o.next || "–"}</td>
       <td className="compact-date">{live ? <DateField label={`Follow-up: ${name}`} value={o.due} onSave={(due) => change({ due })} /> : null}{today && o.due && o.due < today && isOpen(o) ? <small className="due-late">Late</small> : null}</td>
       <td>{money ? (live && !o.proposals.length ? <InlineText label={`Value in ${o.currency}: ${name}`} value={o.value ? String(o.value) : ""} placeholder="0" onSave={(v) => change({ value: v ? Number(v.replace(/[\s,]/g, "")) : 0 })} /> : amount(o.value, o.currency)) : <span className="quiet">Hidden</span>}</td>

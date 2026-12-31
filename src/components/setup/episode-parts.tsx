@@ -4,6 +4,7 @@ import { CATEGORIES, DELIVERABLES, forScale, SCALES } from "@/data/catalogue";
 import { HOLDERS, STREAMS, type Holder, type StreamId } from "@/data/plan";
 import { FORMATS, FUNCTIONS_OF_AN_EVENT, type Episode } from "@/data/setup";
 import { changeEpisode, useSetup } from "@/data/setup-store";
+import { Select } from "../select";
 import { useWorkspace } from "../workspace";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 
@@ -67,7 +68,7 @@ export function RightsTable({ episode: e, set }: Part) {
             return (
               <tr key={s.id}>
                 <th scope="row">{s.label}</th>
-                <td><select aria-label={`${s.label}: holder`} value={r.holder} onChange={(ev) => change(s.id, { holder: ev.target.value as Holder })}><option value="">Not agreed</option>{HOLDERS.map((h) => <option key={h}>{h}</option>)}</select></td>
+                <td><Select aria-label={`${s.label}: holder`} value={r.holder} onChange={(ev) => change(s.id, { holder: ev.target.value as Holder })}><option value="">Not agreed</option>{HOLDERS.map((h) => <option key={h}>{h}</option>)}</Select></td>
                 <td><input type="number" min={0} max={100} aria-label={`${s.label}: FoN's share`} placeholder={r.holder === "FoN" ? "100" : "0"} value={r.share ?? ""} onChange={(ev) => change(s.id, { share: ev.target.value === "" ? null : Math.min(100, Math.max(0, Number(ev.target.value))) })} /></td>
                 <td><input type="number" aria-label={`${s.label}: paid after`} placeholder="Not agreed" value={r.payDay ?? ""} onChange={(ev) => change(s.id, { payDay: ev.target.value === "" ? null : Number(ev.target.value) })} /></td>
               </tr>

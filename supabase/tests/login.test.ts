@@ -366,3 +366,82 @@ describe("people outside FoN", () => {
     expect((await staff.go("/api/portal/link", json({ access: open }))).status).toBe(422);
   });
 });
+
+describe("a link out of the library", () => {
+  const staff = new Visitor(), press = new Visitor(), stranger = new Visitor(), EVENT = "s2-e03", at = new Date().toISOString();
+  const json = (body: object, headers: Record<string, string> = {}): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const fileAt = (id: string) => `https://fon.test/files/${id}/a.jpg`, use = { channels: ["Website"], territory: "", from: null, until: null };
+  const upload = async (v: Visitor, text: string, as: Record<string, string> = {}) => {
+    const bytes = new Uint8Array(Buffer.from(text, "latin1")), begun = await v.go("/api/files", json({ name: "a.jpg", size: bytes.length }, as));
+    expect(begun.status, begun.text).toBe(200);
+    const id = JSON.parse(begun.text).id as string;
+    expect((await v.go(`/api/files?id=${id}&at=0`, { method: "PUT", body: bytes, headers: { "Content-Type": "application/octet-stream", "X-Sha256": createHash("sha256").update(bytes).digest("hex"), ...as } })).status).toBe(200);
+    expect((await v.go("/api/files", json({ id }, as))).status).toBe(200);
+    return id;
+  };
+  const save = (kind: string, version: number, record: object) => staff.go("/api/business", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify([{ kind, version, record }]) });
+  const saved = async (id: string) => JSON.parse((await staff.go("/api/business")).text).find((x: { id: string }) => x.id === id);
+  const open = (v: Visitor, key: string, more: object = {}) => v.go("/api/shared", json({ key, ...more }));
+  let who = "", big = "", small = "", hidden = "";
+
+  beforeAll(async () => {
+    const [person] = await admin(`${REST_URL}/people`, "POST", { email: "lena@fon.test", name: "Lena Test" });
+    who = person.id;
+    await admin(`${REST_URL}/memberships`, "POST", { person_id: who, scope_id: EVENT, preset_id: "full" });
+    await admin(`${AUTH_URL}/admin/users`, "POST", { email: "lena@fon.test", password, email_confirm: true });
+    expect((await staff.send("/login", { email: "lena@fon.test", password })).status).toBe(303);
+    big = await upload(staff, "\xff\xd8\xffbig"); small = await upload(staff, "\xff\xd8\xffsmall"); hidden = await upload(staff, "\xff\xd8\xffhidden");
+    const version = (link: string, preview = "") => ({ n: 1, link, filename: "a.jpg", preview, change: "", use, reviewerId: "", review: { answer: "approved", note: "", by: who, at }, notes: [], by: who, at });
+    for (const [id, link, preview] of [["amzzzaa", fileAt(big), fileAt(small)], ["amzzzab", fileAt(hidden), ""]]) {
+      const r = await save("mediafile", 0, { id, name: id, kind: "image", folderId: "", scope: EVENT, ownerId: who, credit: "", description: "", tags: [], versions: [version(link, preview)], blocked: null, log: [] });
+      expect(r.status, r.text).toBe(200);
+    }
+  });
+
+  it("shows the chosen files only, without the original unless it may be downloaded, and closes at once", async () => {
+    const share = { id: "lmzzzaa", code: "SH-MZZZAA", scope: EVENT, title: "Press pictures", audience: "Press", channel: "Website", refs: [{ assetId: "amzzzaa", pin: null }], download: false, until: null, revoked: null, log: [], by: who, at };
+    expect((await staff.go("/api/media/link", json({ kind: "mediashare", id: share.id }))).status).toBe(424);
+    expect((await save("mediashare", 0, share)).status).toBe(200);
+    expect((await stranger.go("/api/media/link", json({ kind: "mediashare", id: share.id }))).status).toBe(401);
+    const { key } = JSON.parse((await staff.go("/api/media/link", json({ kind: "mediashare", id: share.id }))).text);
+    // The page itself opens for everybody and says nothing. Only the secret brings the files.
+    const page = await press.go("/shared");
+    expect([page.status, page.text.includes("Press pictures"), /noindex/.test(page.text)]).toEqual([200, false, true]);
+    const first = await open(press, key), files = JSON.parse(first.text).view.files, tag = files[0].preview.split("/")[3];
+    expect([first.status, first.cache, files.length, files[0].link]).toEqual([200, "private, no-store", 1, ""]);
+    expect(first.text).not.toMatch(new RegExp(`${big}|${who}|fon\\.test`));
+    expect(press.lastSet.join()).toMatch(new RegExp(`Path=/shared/files/${tag};.*HttpOnly`, "i"));
+    const seen = (v: Visitor, id: string) => v.go(`/shared/files/${tag}/${id}/a.jpg`).then((r) => r.status);
+    expect([await seen(press, small), await seen(press, big), await seen(press, hidden), await seen(stranger, small)]).toEqual([200, 404, 404, 404]);
+    // The cookie of the link opens nothing else.
+    expect([(await press.go(`/files/${small}`)).status, (await press.go("/media-library")).status, (await open(stranger, "x".repeat(43))).status, (await open(stranger, "x")).status]).toEqual([307, 307, 404, 404]);
+    expect((await save("mediashare", 1, { ...share, download: true })).status).toBe(200);
+    expect([await seen(press, big), await seen(press, hidden), (await press.go(`/shared/files/${tag}/${big}/a.jpg?save`)).headers.get("content-disposition")]).toEqual([200, 404, expect.stringMatching(/^attachment/)]);
+    // A file taken out of use closes at once, and so does a link that is switched off.
+    const asset = await saved("mediafile:amzzzaa");
+    expect((await save("mediafile", asset.version, { ...asset.record, blocked: { kind: "withdrawn", reason: "No", by: who, at } })).status).toBe(200);
+    expect([await seen(press, big), JSON.parse((await open(press, key)).text).view.files]).toEqual([404, []]);
+    expect((await save("mediafile", asset.version + 1, { ...asset.record, blocked: null })).status).toBe(200);
+    expect(await seen(press, big)).toBe(200);
+    expect((await save("mediashare", 2, { ...share, download: true, revoked: { by: who, at } })).status).toBe(200);
+    expect([await seen(press, big), (await open(press, key)).status]).toEqual([404, 404]);
+  });
+
+  it("takes files from somebody without an account, for one request", async () => {
+    const intake = { id: "rmzzzaa", code: "IN-MZZZAA", scope: EVENT, title: "Doors", wanted: "", party: "Mina", kinds: ["image"], channels: ["Website"], until: null, due: null, ownerId: who, closed: false, receipts: [], by: who, at };
+    expect((await save("mediaintake", 0, intake)).status).toBe(200);
+    const { key } = JSON.parse((await staff.go("/api/media/link", json({ kind: "mediaintake", id: intake.id }))).text), as = { "X-Fon-Link": key };
+    expect(JSON.parse((await open(press, key)).text).view).toMatchObject({ title: "Doors", contact: "Lena Test", receipts: [] });
+    for (const bad of ["x".repeat(43), "x"]) expect((await stranger.go("/api/files", json({ name: "a.jpg", size: 5 }, { "X-Fon-Link": bad }))).status).toBe(404);
+    const file = await upload(press, "\xff\xd8\xffdoor", as), input = (id: string) => ({ send: { credit: "Mina Kos", declared: true, files: [{ name: "Door", kind: "image", link: fileAt(id), replaces: "" }] } });
+    // Nobody reads it yet: not even its sender, whose link only adds.
+    expect([(await staff.go(`/files/${file}`)).status, (await press.go(`/files/${file}`, { headers: as })).status]).toEqual([404, 307]);
+    expect((await open(press, key, input(hidden))).status).toBe(403);
+    const done = await open(press, key, input(file));
+    expect([done.status, JSON.parse(done.text).view.receipts], done.text).toEqual([200, [expect.objectContaining({ credit: "Mina Kos", files: [expect.objectContaining({ name: "Door", state: "waiting" })] })]]);
+    expect([(await staff.go(`/files/${file}`)).status, (await open(press, key, input(file))).status]).toEqual([200, 422]);
+    const now = await saved("mediaintake:rmzzzaa");
+    expect((await save("mediaintake", now.version, { ...now.record, closed: true })).status).toBe(200);
+    expect([(await press.go("/api/files", json({ name: "a.jpg", size: 5 }, as))).status, (await open(press, key)).status]).toEqual([422, 200]);
+  });
+});

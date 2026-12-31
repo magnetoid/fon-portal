@@ -5,6 +5,8 @@
  */
 import { CHANNELS, type Use } from "./artists";
 import type { Act } from "./cases";
+import { isSignedIn } from "./me";
+import { codeOf, nextId, tag } from "./numbering";
 import { addDays, formatDate, personName, safeLink, type Scope } from "./work";
 
 export const KINDS = [{ id: "image", label: "Image" }, { id: "video", label: "Video" }, { id: "audio", label: "Audio" }, { id: "document", label: "Document" }, { id: "design", label: "Design" }] as const;
@@ -22,21 +24,22 @@ export type Asset = {
 };
 /** `pin` is the exact version. Without it the newest approved version is used. */
 export type Ref = { assetId: string; pin: number | null };
-export type ShelfItem = Ref & { id: string; scope: Scope; collection: string; channel: string; note: string };
+export type ShelfItem = Ref & { id: string; scope: Scope; collection: string; channel: string; note: string; /** Only after somebody moved it. */ order?: number };
 export type TaskFile = Ref & { id: string; scope: Scope; workId: string };
 export type Share = { id: string; code: string; scope: Scope; title: string; audience: string; channel: string; refs: Ref[]; download: boolean; until: string | null; revoked: null | Act; log: ({ text: string } & Act)[] } & Act;
-export type SentFile = { id: string; name: string; kind: Kind; link: string; replaces: string; state: "waiting" | "accepted" | "declined"; note: string; assetId: string };
+export type SentFile = { id: string; name: string; kind: Kind; link: string; /** A small picture of it. */ preview?: string; replaces: string; state: "waiting" | "accepted" | "declined"; note: string; assetId: string };
 export type Receipt = { code: string; credit: string; at: string; files: SentFile[] };
 export type Intake = { id: string; code: string; scope: Scope; title: string; wanted: string; party: string; kinds: Kind[]; channels: string[]; until: string | null; due: string | null; ownerId: string; closed: boolean; receipts: Receipt[] } & Act;
 export type Filter = { query: string; kind: string; folderId: string; state: string; scope: string; /** Newer than the first saved searches, so they may be missing. */ ownerId?: string; channel?: string; credit?: string; sort?: string };
 export type SavedSearch = { id: string; personId: string; name: string; filter: Filter };
-export type Media = { folders: Folder[]; assets: Asset[]; shelf: ShelfItem[]; taskFiles: TaskFile[]; shares: Share[]; intakes: Intake[]; favourites: { personId: string; assetId: string }[]; searches: SavedSearch[] };
+export type Media = { folders: Folder[]; assets: Asset[]; shelf: ShelfItem[]; taskFiles: TaskFile[]; shares: Share[]; intakes: Intake[]; favourites: { id?: string; personId: string; assetId: string }[]; searches: SavedSearch[] };
 export const EMPTY_MEDIA: Media = { folders: [], assets: [], shelf: [], taskFiles: [], shares: [], intakes: [], favourites: [], searches: [] };
 export type R = Media | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
+/** Inside one record. */
 const nextNumber = (list: { id: string }[]) => Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1;
-const code = (letters: string, n: number) => `${letters}-${String(n).padStart(3, "0")}`;
+const receiptCode = (n: number) => (isSignedIn() ? codeOf("RC", nextId("c", [])) : `RC-${String(n).padStart(3, "0")}`);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const FULL_LINK = "Paste a full link that starts with https://";
 export const assetById = (m: Media, id: string) => m.assets.find((a) => a.id === id);
@@ -45,7 +48,7 @@ export const approved = (a: Asset) => a.versions.findLast((v) => v.review?.answe
 export const versionOf = (m: Media, r: Ref): Version | undefined => { const a = assetById(m, r.assetId); return a && (r.pin ? a.versions.find((v) => v.n === r.pin) : approved(a)); };
 const log = (a: Asset, text: string, act: Act): Asset => ({ ...a, log: [...a.log, { text, ...act }] });
 const withAsset = (m: Media, a: Asset): Media => ({ ...m, assets: swap(m.assets, a) });
-const isImage = (link: string) => /\.(png|jpe?g|webp|gif|avif)$/i.test(link.split(/[?#]/)[0]);
+export const isImage = (link: string) => /\.(png|jpe?g|webp|gif|avif)$/i.test(link.split(/[?#]/)[0]);
 /** A picture to show, or nothing. */
 export const previewOf = (v: Version | undefined) => (v ? v.preview || (isImage(v.link) ? v.link : "") : "");
 export const isPlayable = (v: Version) => /\.(mp4|webm|mp3|m4a|wav)$/i.test(v.link.split(/[?#]/)[0]);
@@ -87,7 +90,8 @@ function checkFile(f: FileInput): string {
   if (!safeLink(f.link)) return FULL_LINK;
   return f.use.from && f.use.until && f.use.until < f.use.from ? "The permission cannot end before it starts." : "";
 }
-const version = (n: number, f: FileInput, act: Act): Version => ({ n, link: safeLink(f.link)!, filename: f.filename.trim() || decodeURIComponent(new URL(f.link.trim()).pathname.split("/").at(-1) || "file"), preview: f.preview ?? "", change: f.change.trim(), use: f.use, reviewerId: f.reviewerId, review: null, notes: [], ...act });
+const nameIn = (link: string) => { const last = new URL(link).pathname.split("/").at(-1) || "file"; try { return decodeURIComponent(last); } catch { return last; } };
+const version = (n: number, f: FileInput, act: Act): Version => ({ n, link: safeLink(f.link)!, filename: f.filename.trim() || nameIn(f.link.trim()), preview: f.preview ?? "", change: f.change.trim(), use: f.use, reviewerId: f.reviewerId, review: null, notes: [], ...act });
 export function addAsset(m: Media, input: AssetInput, file: FileInput, act: Act): R {
   if (!input.name.trim()) return "Enter a name.";
   if (!input.scope) return "Choose the episode.";
@@ -95,7 +99,7 @@ export function addAsset(m: Media, input: AssetInput, file: FileInput, act: Act)
   if (bad) return bad;
   const twin = linkOwner(m, safeLink(file.link)!);
   if (twin) return `This file is already in the library as ${twin.name}.`;
-  return { ...m, assets: [...m.assets, { ...input, name: input.name.trim(), id: `a${nextNumber(m.assets)}`, versions: [version(1, file, act)], blocked: null, log: [{ text: "Added to the library", ...act }] }] };
+  return { ...m, assets: [...m.assets, { ...input, name: input.name.trim(), id: nextId("a", m.assets), versions: [version(1, file, act)], blocked: null, log: [{ text: "Added to the library", ...act }] }] };
 }
 /** Name, folder and words can change at any time. Everything that points here keeps working. */
 export function editAsset(m: Media, id: string, input: AssetInput, act: Act): R {
@@ -136,13 +140,14 @@ export function review(m: Media, id: string, n: number, answer: "approved" | "ch
   const next = withVersion(m, id, n, (x) => ({ ...x, review: { answer, note: note.trim(), ...act } }));
   return withAsset(next, log(assetById(next, id)!, answer === "approved" ? `Version ${n} approved` : `Changes asked for version ${n}`, act));
 }
+/** More places, more countries or more days than before. */
+export const widerUse = (a: Use, b: Use) => b.channels.some((c) => !a.channels.includes(c)) || b.territory.trim() !== a.territory || (!!a.until && (!b.until || b.until > a.until)) || (!!a.from && (!b.from || b.from < a.from));
 /** A wider use is a new question, so an earlier approval ends. */
 export function setUse(m: Media, id: string, use: Use, act: Act): R {
   const a = assetById(m, id)!;
   const v = latest(a);
   if (use.from && use.until && use.until < use.from) return "The permission cannot end before it starts.";
-  const wider = use.channels.some((c) => !v.use.channels.includes(c)) || use.territory.trim() !== v.use.territory || (!!v.use.until && (!use.until || use.until > v.use.until)) || (!!v.use.from && (!use.from || use.from < v.use.from));
-  const again = wider && v.review?.answer === "approved";
+  const again = widerUse(v.use, { ...use, territory: use.territory.trim() || "Worldwide" }) && v.review?.answer === "approved";
   const next = withVersion(m, id, v.n, (x) => ({ ...x, use: { ...use, territory: use.territory.trim() || "Worldwide" }, review: again ? null : x.review, reviewerId: again ? x.review!.by : x.reviewerId }));
   return withAsset(next, log(assetById(next, id)!, again ? "Wider use, so it needs a new review" : "Permitted use changed", act));
 }
@@ -156,14 +161,14 @@ export function block(m: Media, id: string, kind: "missing" | "withdrawn", reaso
   return withAsset(m, log({ ...assetById(m, id)!, blocked: { kind, reason: reason.trim(), ...act } }, kind === "missing" ? "Original not available" : "Withdrawn from use", act));
 }
 /** The same version from a new address. It has to be looked at again, because nobody has seen that file. */
-export function relink(m: Media, id: string, text: string, reviewerId: string, act: Act): R {
+export function relink(m: Media, id: string, text: string, reviewerId: string, act: Act, preview = ""): R {
   const a = assetById(m, id)!;
   const link = safeLink(text);
   if (!link) return FULL_LINK;
   if (!reviewerId) return "Choose who checks that it is the same file.";
   const twin = linkOwner(m, link, id);
   if (twin) return `This file is already in the library as ${twin.name}.`;
-  const next = withVersion(m, id, latest(a).n, (v) => ({ ...v, link, review: null, reviewerId }));
+  const next = withVersion(m, id, latest(a).n, (v) => ({ ...v, link, filename: nameIn(link), preview, review: null, reviewerId }));
   return withAsset(next, log({ ...assetById(next, id)!, blocked: null }, `New address for version ${latest(a).n}`, act));
 }
 export const allowAgain = (m: Media, id: string, act: Act): Media => withAsset(m, log({ ...assetById(m, id)!, blocked: null }, "May be used again", act));
@@ -183,13 +188,13 @@ export function saveFolder(m: Media, input: Folder): R {
   if (!name) return "Enter the name of the folder.";
   if (m.folders.some((f) => f.id !== input.id && f.parentId === input.parentId && same(f.name, name))) return `${name} already exists here.`;
   if (input.id && inside(m, input.id).includes(input.parentId)) return "A folder cannot be inside itself.";
-  return { ...m, folders: swap(m.folders, { ...input, name, id: input.id || `f${nextNumber(m.folders)}` }) };
+  return { ...m, folders: swap(m.folders, { ...input, name, id: input.id || nextId("f", m.folders) }) };
 }
 /** The folder and everything below it. */
 export function inside(m: Media, id: string): string[] { return [id, ...m.folders.filter((f) => f.parentId === id).flatMap((f) => inside(m, f.id))]; }
 export const folderPath = (m: Media, id: string): string => { const f = m.folders.find((x) => x.id === id); return f ? [f.parentId && folderPath(m, f.parentId), f.name].filter(Boolean).join(" / ") : "No folder"; };
 export const isFavourite = (m: Media, personId: string, assetId: string) => m.favourites.some((f) => f.personId === personId && f.assetId === assetId);
-export const toggleFavourite = (m: Media, personId: string, assetId: string): Media => ({ ...m, favourites: isFavourite(m, personId, assetId) ? m.favourites.filter((f) => f.personId !== personId || f.assetId !== assetId) : [...m.favourites, { personId, assetId }] });
+export const toggleFavourite = (m: Media, personId: string, assetId: string): Media => ({ ...m, favourites: isFavourite(m, personId, assetId) ? m.favourites.filter((f) => f.personId !== personId || f.assetId !== assetId) : [...m.favourites, { ...tag("v", m.favourites), personId, assetId }] });
 export const NO_FILTER: Filter = { query: "", kind: "", folderId: "", state: "", scope: "" };
 export function findAssets(m: Media, assets: Asset[], f: Filter, today: string): Asset[] {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -205,7 +210,7 @@ export function findAssets(m: Media, assets: Asset[], f: Filter, today: string):
 export function saveSearch(m: Media, personId: string, name: string, filter: Filter): R {
   if (!name.trim()) return "Enter a name.";
   if (m.searches.some((x) => x.personId === personId && same(x.name, name))) return `${name.trim()} already exists.`;
-  return { ...m, searches: [...m.searches, { id: `s${nextNumber(m.searches)}`, personId, name: name.trim(), filter }] };
+  return { ...m, searches: [...m.searches, { id: nextId("s", m.searches), personId, name: name.trim(), filter }] };
 }
 export const removeSearch = (m: Media, id: string): Media => ({ ...m, searches: m.searches.filter((x) => x.id !== id) });
 
@@ -224,7 +229,7 @@ export function putOnShelf(m: Media, input: Omit<ShelfItem, "id"> & { id?: strin
   if (a.scope !== "company" && a.scope !== input.scope) return `${a.name} belongs to another episode. Share it with the company first.`;
   if (m.shelf.some((x) => x.id !== input.id && placement(x) === placement(input))) return `${a.name} is already there for the same use.`;
   if (input.pin && !a.versions.some((v) => v.n === input.pin)) return "This version does not exist.";
-  return { ...m, shelf: swap(m.shelf, { ...input, collection: input.collection.trim(), note: input.note.trim(), id: input.id || `i${nextNumber(m.shelf)}` }) };
+  return { ...m, shelf: swap(m.shelf, { ...input, collection: input.collection.trim(), note: input.note.trim(), id: input.id || nextId("i", m.shelf) }) };
 }
 /** Takes away the place on the shelf. The file and other shelves stay. */
 export const takeOffShelf = (m: Media, id: string): Media => ({ ...m, shelf: m.shelf.filter((x) => x.id !== id) });
@@ -232,7 +237,11 @@ export function moveOnShelf(m: Media, id: string, step: -1 | 1): Media {
   const item = m.shelf.find((x) => x.id === id)!;
   const group = m.shelf.filter((x) => x.scope === item.scope && x.collection === item.collection);
   const other = group[group.indexOf(item) + step];
-  return other ? { ...m, shelf: m.shelf.map((x) => (x === item ? other : x === other ? item : x)) } : m;
+  if (!other) return m;
+  // Records have no order of their own in the database, so every place of this group is written down.
+  const place = new Map(group.map((x) => (x === item ? other : x === other ? item : x)).map((x, i) => [x.id, i]));
+  const put = (x: ShelfItem) => { const order = place.get(x.id); return order === undefined || order === x.order ? x : { ...x, order }; };
+  return { ...m, shelf: m.shelf.map((x) => put(x === item ? other : x === other ? item : x)) };
 }
 export function renameCollection(m: Media, scope: Scope, from: string, to: string): R {
   const name = to.trim();
@@ -250,7 +259,7 @@ export function addToTask(m: Media, input: Omit<TaskFile, "id">): R {
   if (!input.workId) return "Choose the task.";
   if (a.scope !== "company" && a.scope !== input.scope) return `${a.name} belongs to another episode.`;
   if (m.taskFiles.some((x) => x.workId === input.workId && x.assetId === input.assetId)) return `${a.name} is already on this task.`;
-  return { ...m, taskFiles: [...m.taskFiles, { ...input, id: `u${nextNumber(m.taskFiles)}` }] };
+  return { ...m, taskFiles: [...m.taskFiles, { ...input, id: nextId("u", m.taskFiles) }] };
 }
 export const pinTaskFile = (m: Media, id: string, pin: number | null): Media => ({ ...m, taskFiles: m.taskFiles.map((x) => (x.id === id ? { ...x, pin } : x)) });
 export const removeTaskFile = (m: Media, id: string): Media => ({ ...m, taskFiles: m.taskFiles.filter((x) => x.id !== id) });
@@ -266,21 +275,22 @@ export function saveShare(m: Media, id: string, input: ShareInput, today: string
   if (!input.refs.length) return "Choose at least one file.";
   if (input.until && input.until < today) return "Pick a day that has not passed.";
   for (const r of input.refs) {
-    const a = assetById(m, r.assetId)!;
+    const a = assetById(m, r.assetId);
+    if (!a) return "One of the files is not in the library any more. Take it out first.";
     if (a.scope !== "company" && a.scope !== input.scope) return `${a.name} belongs to another episode.`;
     const bad = problemWith(m, r, input.channel, today);
     if (bad) return `${a.name}: ${bad}`;
   }
   const next = { ...input, title: input.title.trim(), audience: input.audience.trim() };
-  const n = nextNumber(m.shares);
-  return { ...m, shares: old ? swap(m.shares, { ...old, ...next, log: [...old.log, { text: "Files or terms changed", ...act }] }) : [...m.shares, { ...next, id: `l${n}`, code: code("SH", n), revoked: null, log: [{ text: "Link made", ...act }], ...act }] };
+  const fresh = nextId("l", m.shares);
+  return { ...m, shares: old ? swap(m.shares, { ...old, ...next, log: [...old.log, { text: "Files or terms changed", ...act }] }) : [...m.shares, { ...next, id: fresh, code: codeOf("SH", fresh), revoked: null, log: [{ text: "Link made", ...act }], ...act }] };
 }
 export const revokeShare = (m: Media, id: string, act: Act): Media => ({ ...m, shares: m.shares.map((x) => (x.id === id && !x.revoked ? { ...x, revoked: act, log: [...x.log, { text: "Switched off", ...act }] } : x)) });
 export const shareState = (x: Share, today: string) => (x.revoked ? "off" : x.until && today > x.until ? "ended" : "open");
-/** Exactly what the recipient gets. Nothing else of the library is named here. */
+/** Exactly what the recipient gets. Nothing else of the library is named here. Without a download they get the small picture, never the address of the original. */
 export function shareView(m: Media, x: Share, today: string) {
   if (shareState(x, today) !== "open") return { open: false as const, title: "", files: [] };
-  return { open: true as const, title: x.title, until: x.until, files: x.refs.filter((r) => !problemWith(m, r, x.channel, today)).map((r) => { const a = assetById(m, r.assetId)!; const v = versionOf(m, r)!; return { id: a.id, name: a.name, kind: a.kind, n: v.n, filename: v.filename, credit: a.credit, preview: previewOf(v), link: x.download ? v.link : "" }; }) };
+  return { open: true as const, title: x.title, until: x.until, files: x.refs.filter((r) => !problemWith(m, r, x.channel, today)).map((r) => { const a = assetById(m, r.assetId)!; const v = versionOf(m, r)!; return { id: a.id, name: a.name, kind: a.kind, n: v.n, filename: v.filename, credit: a.credit, preview: x.download ? previewOf(v) : v.preview, link: x.download ? v.link : "" }; }) };
 }
 export const heldBack = (m: Media, x: Share, today: string) => x.refs.map((r) => ({ name: assetById(m, r.assetId)?.name ?? "File", why: problemWith(m, r, x.channel, today) })).filter((y) => y.why);
 
@@ -294,12 +304,12 @@ export function saveIntake(m: Media, id: string, input: IntakeInput, act: Act): 
   if (!input.ownerId) return "Choose who looks at the files.";
   const old = m.intakes.find((x) => x.id === id);
   if (old?.receipts.length && (input.channels.some((c) => !old.channels.includes(c)) || input.until !== old.until)) return "Files already came in with this permission. Make a new request for another use.";
-  const n = nextNumber(m.intakes);
+  const fresh = nextId("r", m.intakes);
   const next = { ...input, title: input.title.trim(), party: input.party.trim(), wanted: input.wanted.trim() };
-  return { ...m, intakes: old ? swap(m.intakes, { ...old, ...next }) : [...m.intakes, { ...next, id: `r${n}`, code: code("IN", n), closed: false, receipts: [], ...act }] };
+  return { ...m, intakes: old ? swap(m.intakes, { ...old, ...next }) : [...m.intakes, { ...next, id: fresh, code: codeOf("IN", fresh), closed: false, receipts: [], ...act }] };
 }
 export const closeIntake = (m: Media, id: string, closed: boolean): Media => ({ ...m, intakes: m.intakes.map((x) => (x.id === id ? { ...x, closed } : x)) });
-export type SentInput = { credit: string; declared: boolean; files: Pick<SentFile, "name" | "kind" | "link" | "replaces">[] };
+export type SentInput = { credit: string; declared: boolean; files: Pick<SentFile, "name" | "kind" | "link" | "replaces" | "preview">[] };
 export const filesOf = (x: Intake) => x.receipts.flatMap((r) => r.files);
 /** One receipt for everything that came together. It names every file. */
 export function submitFiles(m: Media, id: string, input: SentInput, at: string): R {
@@ -319,8 +329,8 @@ export function submitFiles(m: Media, id: string, input: SentInput, at: string):
   }
   const n = m.intakes.reduce((k, y) => k + y.receipts.length, 0) + 1;
   const first = filesOf(x).length + 1;
-  const files = input.files.map((f, i): SentFile => ({ id: `x${first + i}`, name: f.name.trim(), kind: f.kind, link: safeLink(f.link)!, replaces: f.replaces, state: "waiting", note: "", assetId: "" }));
-  return { ...m, intakes: swap(m.intakes, { ...x, receipts: [...x.receipts, { code: code("RC", n), credit: input.credit.trim(), at, files }] }) };
+  const files = input.files.map((f, i): SentFile => ({ id: `x${first + i}`, name: f.name.trim(), kind: f.kind, link: safeLink(f.link)!, ...(f.preview ? { preview: f.preview } : {}), replaces: f.replaces, state: "waiting", note: "", assetId: "" }));
+  return { ...m, intakes: swap(m.intakes, { ...x, receipts: [...x.receipts, { code: receiptCode(n), credit: input.credit.trim(), at, files }] }) };
 }
 /** An accepted file becomes a record in the library. A replacement becomes a new version of the first one. */
 export function acceptFile(m: Media, id: string, fileId: string, folderId: string, reviewerId: string, act: Act): R {
@@ -328,7 +338,7 @@ export function acceptFile(m: Media, id: string, fileId: string, folderId: strin
   const f = filesOf(x).find((y) => y.id === fileId)!;
   if (f.state !== "waiting") return "This file was already answered.";
   if (!reviewerId) return "Choose who reviews it.";
-  const file: FileInput = { link: f.link, filename: "", change: f.replaces ? "Replacement from the contributor" : "", use: { ...emptyUse(), channels: x.channels, until: x.until }, reviewerId };
+  const file: FileInput = { link: f.link, preview: f.preview, filename: "", change: f.replaces ? "Replacement from the contributor" : "", use: { ...emptyUse(), channels: x.channels, until: x.until }, reviewerId };
   const old = filesOf(x).find((y) => y.id === f.replaces)?.assetId;
   const next = old ? addVersion(m, old, file, act) : addAsset(m, { name: f.name, kind: f.kind, folderId, scope: x.scope, ownerId: x.ownerId, credit: x.receipts.find((r) => r.files.includes(f))!.credit, description: "", tags: [] }, file, act);
   return typeof next === "string" ? next : answerFile(next, id, fileId, { state: "accepted", assetId: old || next.assets.at(-1)!.id });

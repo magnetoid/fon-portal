@@ -1,3 +1,4 @@
+import { EMPTY_MEDIA } from "@/data/media";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SAMPLE_ARTISTS } from "@/data/artists";
@@ -32,7 +33,7 @@ import { businessEntries, isBusinessInput, toBusinessInput, whyNotSaved, type Bu
 import { isPersonCard, type PersonCard, type SavedPerson } from "@/data/shared-people";
 import { saveDeal, emptyDeal } from "@/data/site";
 
-const NO_GROWTH: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL };
+const NO_GROWTH: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL, media: EMPTY_MEDIA };
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
 let db: Map<string, SavedBusiness>, cards: Map<string, SavedPerson>, puts: BusinessInput[][], cardPuts: PersonCard[], refuse: number, offline: boolean, who: string, stops: (() => void)[];

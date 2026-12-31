@@ -14,6 +14,17 @@ const TYPES: Record<string, string> = {
   mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav",
   zip: "application/zip", psd: "image/vnd.adobe.photoshop",
 };
+/** Which kind of file the library calls it. */
+export function kindOf(name: string): "image" | "video" | "audio" | "document" | "design" {
+  const type = TYPES[ending(name)] ?? "";
+  if (type === "image/vnd.adobe.photoshop") return "design";
+  return type.startsWith("image/") ? "image" : type.startsWith("video/") ? "video" : type.startsWith("audio/") ? "audio" : "document";
+}
+/** Without the ending, for a first name. */
+export const plainName = (name: string) => name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim() || name;
+/** Somebody without an account shows this header with the secret of their link. */
+export const LINK_HEADER = "x-fon-link";
+
 /** These a browser may show. Everything else is only downloaded. */
 const SHOWN = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "application/pdf", "video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav"];
 export const isShown = (type: string) => SHOWN.includes(type);
@@ -54,7 +65,8 @@ export function typeOf(name: string, head: Uint8Array): string | null {
   return fits ? type : null;
 }
 
-const ADDRESS = /\/files\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/([^/?#]*))?$/;
+/** The number of an uploaded file, and its name. */
+export const ADDRESS = /\/files\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/([^/?#]*))?$/;
 export const addressOf = (origin: string, id: string, name: string) => `${origin}/files/${id}/${encodeURIComponent(name)}`;
 /** The name of an uploaded file, or nothing when the link leads somewhere else. */
 export function fileNameOf(link: string): string {

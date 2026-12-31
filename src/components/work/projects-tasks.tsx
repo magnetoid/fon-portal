@@ -7,6 +7,7 @@ import { scopesOf } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, DEPARTMENTS, filterWork, NO_OWNER, type Sort, type Status, type WorkType } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
+import { Select } from "../select";
 import { Icon, type IconName } from "../icon";
 import { MonthView } from "../shared/calendar";
 import { useWorkspace } from "../workspace";
@@ -61,10 +62,10 @@ export function ProjectsTasks() {
       </div>
 
       <div className="toolbar">
-        <select aria-label="Show" value={type} onChange={(e) => setType(e.target.value as WorkType)}>
+        <Select aria-label="Show" value={type} onChange={(e) => setType(e.target.value as WorkType)}>
           <option value="project">Projects</option>
           <option value="task">Tasks</option>
-        </select>
+        </Select>
         <button type="button" className="toggle" aria-pressed={filters.ownerId === CURRENT_PERSON_ID} onClick={() => toggle("ownerId", CURRENT_PERSON_ID)}>My work</button>
         <button type="button" className="toggle" aria-pressed={filters.status === "review"} onClick={() => toggle("status", "review")}>Awaiting review</button>
         <input type="search" aria-label="Find work" placeholder="Find work…" value={query} onChange={(e) => setQuery(e.target.value)} />

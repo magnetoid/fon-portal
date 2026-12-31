@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { Select } from "../select";
 import { AvatarOf } from "../people/photo";
 import { PEOPLE, personName, PRIORITIES, STATUSES, DEPARTMENTS, statusLabel, type Priority, type Status } from "@/data/work";
 
@@ -20,10 +21,10 @@ export function SelectField({ label, value, options, empty, onChange }: {
   return (
     <label className="field">
       <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
         {empty ? <option value="">{empty}</option> : null}
         {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-      </select>
+      </Select>
     </label>
   );
 }

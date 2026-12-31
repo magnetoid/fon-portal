@@ -7,6 +7,7 @@ import { mayChange } from "@/data/me";
 import { dueChanges, holderOf, isOurs, missingDependencies, newTasks, taskId, type Pick } from "@/data/setup";
 import { addDays, dueLabel, formatDate, personName, type Department } from "@/data/work";
 import { addItems, moveDeadlines, useToday, useWork } from "@/data/work-store";
+import { Select } from "../select";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { Modal } from "../work/modal";
 import { NewWorkForm } from "../work/new-work";
@@ -79,8 +80,8 @@ export function TasksView() {
                 <tr key={d.id}>
                   <td><input type="checkbox" aria-label={`Include ${d.name}`} disabled={made} checked={include} onChange={(ev) => choose(d.id, { include: ev.target.checked })} /></td>
                   <th scope="row"><details><summary>{d.name}</summary><ol>{d.category.steps.map((s) => <li key={s}>{s}</li>)}</ol></details></th>
-                  <td>{made ? null : <select aria-label={`Department for ${d.name}`} value={department} onChange={(ev) => choose(d.id, { department: ev.target.value as Department })}>{OPTIONS.department.map((o) => <option key={o.id}>{o.id}</option>)}</select>}</td>
-                  <td>{made ? null : <select aria-label={`Person for ${d.name}`} value={ownerId} onChange={(ev) => choose(d.id, { ownerId: ev.target.value })}><option value="">Decide later</option>{OPTIONS.people.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>}</td>
+                  <td>{made ? null : <Select aria-label={`Department for ${d.name}`} value={department} onChange={(ev) => choose(d.id, { department: ev.target.value as Department })}>{OPTIONS.department.map((o) => <option key={o.id}>{o.id}</option>)}</Select>}</td>
+                  <td>{made ? null : <Select aria-label={`Person for ${d.name}`} value={ownerId} onChange={(ev) => choose(d.id, { ownerId: ev.target.value })}><option value="">Decide later</option>{OPTIONS.people.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select>}</td>
                   <td>{made ? <span className="badge badge-done">Created</span> : isOurs(holder) ? "New" : `Held by: ${holder}`}</td>
                 </tr>
               ))}

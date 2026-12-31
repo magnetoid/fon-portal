@@ -9,6 +9,7 @@ import { EMPTY_COMMERCIAL } from "@/data/commercial-sample";
 import { toEpisode, type SavedEvent } from "@/data/events";
 import { EMPTY_FINANCE } from "@/data/finance";
 import { EMPTY_MARKETING } from "@/data/marketing";
+import { EMPTY_MEDIA } from "@/data/media";
 import { asOwner } from "@/data/me";
 import { EMPTY_MERCHANDISE } from "@/data/merchandise";
 import { accessesOf, portalView, recordOf, type Draft, type PortalView, type Sources } from "@/data/portal";
@@ -35,7 +36,7 @@ export function asOutside() {
 /** The day at FoN. Invitations and offers end with it. */
 export const todayAtFon = (now = new Date()) => now.toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
 
-const NOTHING = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL };
+const NOTHING = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL, media: EMPTY_MEDIA };
 function open(l: Loaded): { all: Business; d: Sources } {
   const all = toBusiness(l.records.map(toBusinessEntry), NOTHING), { portal, commercial, finance } = all.growth;
   const drafts = portal.contacts.flatMap((c) => (l.drafts ?? []).map((x) => ({ ...x, contactId: c.id })));

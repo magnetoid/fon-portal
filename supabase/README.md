@@ -43,7 +43,9 @@ Staff make a personal link under Outside access and send it themselves. It works
 
 ## Uploaded files
 
-The bytes are in one private folder of the portal's server, named in `FILES_DIR`. **On the live platform that folder must be a volume (`/data`), or every new version of the portal starts without the files.** Without the setting nobody can upload, and pasted links work as before. The database has the list (`files`) and which records have the address of a file (`file_uses`, kept by triggers). Whoever may read the address in a record may open the file, asked anew each time; before that only the person who uploaded it. Limits: 200 MB a file, 1 GB for each person outside, 10 GB in all.
+The bytes are in one private folder of the portal's server, named in `FILES_DIR`. **On the live platform that folder must be a volume (`/data`), or every new version of the portal starts without the files.** Without the setting nobody can upload, and pasted links work as before. The database has the list (`files`) and which records have the address of a file (`file_uses`, kept by triggers). Whoever may read the address in a record may open the file, asked anew each time; before that only the person who uploaded it. Limits: 200 MB a file, 1 GB for each person outside, 2 GB for each request for files, 10 GB in all.
+
+The Media Library gives two kinds of links to people without an account: to look at chosen files, and to send files for one request. The secret stands after the `#` of the address, and the database keeps only its hash (`media_links`). A new address ends the old one. A link without download never gives out the original, only the small picture.
 
 The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. **It is on the same disk, and `offsite.sh` does not send it yet.**
 
@@ -54,7 +56,7 @@ The copy of the database does not hold the files themselves. `./files.sh setup` 
     FON_CHECK_HOST=<ssh name> supabase/server/check.sh app    # the portal's tests, types and build
     FON_CHECK_HOST=<ssh name> supabase/server/check.sh serve  # everything, then leave a portal with sign-in on port 3430 of the server itself
 
-The server needs Docker, and an SSH key that already works. Only `/opt/fon-portal-checks`, `/opt/fon-portal-checks.env` and the Docker project `fon-supabase-test` are touched.
+The server needs Docker, and an SSH key that already works. Only `/opt/fon-portal-checks`, `/opt/fon-portal-checks.env` and the Docker projects `fon-supabase-test` and `fon-supabase-test-2` are touched. The second one is another database, so that the suites can run at the same time.
 
 ## Rules
 

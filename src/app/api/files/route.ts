@@ -10,7 +10,7 @@ const NONE = () => say("This upload does not exist.", 404);
 
 /** How much of an unfinished upload is here, so that it can go on from there. */
 export async function GET(request: Request) {
-  const db = await uploads(), id = new URL(request.url).searchParams.get("id");
+  const db = await uploads(request), id = new URL(request.url).searchParams.get("id");
   if (db instanceof Response) return db;
   if (!isUuid(id)) return NONE();
   const { error, status } = await db.coming(id);
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 
 /** Starts an upload with a name and a size, or finishes one when everything is here. */
 export async function POST(request: Request) {
-  const db = await uploads();
+  const db = await uploads(request);
   if (db instanceof Response) return db;
   const sent = (await sentBy(request, 2000)) as { id?: unknown; name?: unknown; size?: unknown } | null;
   if (isUuid(sent?.id)) {
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   if (typeof sent?.name !== "string" || !Number.isSafeInteger(sent.size)) return say("This is not complete.", 400);
   const file = { name: sent.name, size: sent.size as number }, bad = whyNotSent(file);
   if (bad) return say(bad, 422);
-  if (blocked(`files ${db.who}`, 200)) return LATER();
+  if (blocked(`files ${db.who}`, 600)) return LATER();
   failed(`files ${db.who}`);
   const { data, error, status } = await db.start(file.name, file.size);
   if (error) return refused(error, status);
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
 /** One piece. It counts only when it arrived exactly as it was sent. */
 export async function PUT(request: Request) {
-  const db = await uploads(), query = new URL(request.url).searchParams, id = query.get("id"), at = Number(query.get("at"));
+  const db = await uploads(request), query = new URL(request.url).searchParams, id = query.get("id"), at = Number(query.get("at"));
   if (db instanceof Response) return db;
   if (!isUuid(id) || !Number.isSafeInteger(at) || at < 0) return NONE();
   if (Number(request.headers.get("content-length") ?? 0) > PIECE) return say("This piece is too large.", 413);

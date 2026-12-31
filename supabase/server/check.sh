@@ -2,7 +2,7 @@
 # Copies this folder to a server and runs every check there. Use:
 #   FON_CHECK_HOST=<ssh name> supabase/server/check.sh [db|app|all|serve|stop]
 # "serve" also leaves the portal running with sign-in, on port 3430 of the server itself. "stop" ends that.
-# It touches only its own folder and the Docker project "fon-supabase-test".
+# It touches only its own folder and the Docker projects "fon-supabase-test" and "fon-supabase-test-2".
 set -euo pipefail
 host="${FON_CHECK_HOST:?Set FON_CHECK_HOST to the ssh name of the server}"
 what="${1:-all}"
@@ -18,7 +18,11 @@ secrets=/opt/fon-portal-checks.env
 [ -f "$secrets" ] || printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$secrets"
 dc() { docker compose --env-file "$secrets" "$@"; }
 run() { dc run --rm --no-deps -T app sh -c "$1" < /dev/null; }
-stop() { dc --profile tools rm -sf db auth rest gateway portal > /dev/null 2>&1 || true; docker volume rm -f fon-supabase-test_db > /dev/null 2>&1 || true; }
+stop() {
+  dc --profile tools rm -sf db auth rest gateway portal > /dev/null 2>&1 || true
+  COMPOSE_PROJECT_NAME=fon-supabase-test-2 dc --profile tools rm -sf db auth rest gateway > /dev/null 2>&1 || true
+  docker volume rm -f fon-supabase-test_db fon-supabase-test-2_db > /dev/null 2>&1 || true
+}
 trap stop EXIT
 [ "$what" != stop ] || exit 0
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
@@ -27,23 +31,29 @@ PORTAL_KEY="$(pass anon)" OUTSIDE_KEY="$(pass fon_outside)"; export PORTAL_KEY O
 [ "$what" != serve ] || export PORTAL_PORT=3430
 run 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.lock; }'
 
-database() {
-  stop
+# The suites change the same tables, so the second group has a whole database of its own. Then both can run at the same time.
+start() {
   dc up -d --wait db < /dev/null
   dc up -d auth < /dev/null
   # The sign-in service makes the auth tables first. Then our tables go in, as on a real project.
   for _ in $(seq 60); do dc exec -T db psql -U postgres -Atc "select to_regclass('auth.identities')" < /dev/null | grep -q identities && break; sleep 1; done
   for file in ../migrations/*.sql ../tests/test-only.sql; do dc exec -T db psql -U postgres -v ON_ERROR_STOP=1 -q -1 < "$file"; done
   dc up -d rest gateway < /dev/null
-  run 'npx vitest run --config supabase/tests/vitest.config.mts access && npx vitest run --config supabase/tests/vitest.config.mts outside && npx vitest run --config supabase/tests/vitest.config.mts files'
 }
+suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
+database() { start; suites access; }
+database_2() { start; suites outside files media; }
 login() {
   dc up -d portal < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'
 }
 failed=0; pids=(); logs=$(mktemp -d)
 part() { ( set -e; "${@:2}" ) > "$logs/$1" 2>&1 & pids+=("$!:$1"); }
-[ "$what" = app ] || part database database
+if [ "$what" != app ]; then
+  stop
+  part database database
+  COMPOSE_PROJECT_NAME=fon-supabase-test-2 part database-2 database_2
+fi
 if [ "$what" != db ]; then
   part tests-1 run 'npx vitest run --maxWorkers=3 --shard=1/2'
   part tests-2 run 'npx vitest run --maxWorkers=3 --shard=2/2'

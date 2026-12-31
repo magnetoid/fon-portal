@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { decisionFor } from "@/data/creative";
-import { assetById, kindLabel, MOODBOARD, moveOnShelf, putOnShelf, REFERENCE, shelfOf, takeOffShelf, versionOf, type Media, type ShelfItem } from "@/data/media";
+import { addToTask, assetById, kindLabel, MOODBOARD, moveOnShelf, putOnShelf, REFERENCE, shelfOf, takeOffShelf, versionOf, type Media, type ShelfItem } from "@/data/media";
 import { changeMedia } from "@/data/media-store";
 import { addWork } from "@/data/work-store";
 import { Area } from "../artists/parts";
@@ -56,7 +56,7 @@ export function MoodboardScreen() {
           if (!r.text.trim()) return "Write the brief.";
           const id = addWork({ type: "task", title: `Final artwork: ${look!.title}`, scope, department: "Creative", ownerId: r.ownerId, due: r.due, brief: r.text.trim() });
           // The pinned pictures go with the task as they are now, so the designer sees what was agreed.
-          changeMedia((x) => ({ ...x, taskFiles: [...x.taskFiles, ...[...new Map(items.map((i) => [i.assetId, i])).values()].map((i, n) => ({ id: `u${Math.max(0, ...x.taskFiles.map((f) => Number(f.id.slice(1)))) + n + 1}`, scope, workId: id, assetId: i.assetId, pin: versionOf(m, i)?.n ?? null }))] }));
+          changeMedia((x) => items.reduce((all, i) => { const next = addToTask(all, { scope, workId: id, assetId: i.assetId, pin: versionOf(m, i)?.n ?? null }); return typeof next === "string" ? all : next; }, x));
           setMade(id);
         }}>
           {(r, set) => <><p>This makes a task with the pinned pictures. Nothing is sent outside the portal.</p><div className="record-fields two"><SelectField label="Who does it" value={r.ownerId} empty="Choose" options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} /><DateField label="Due date" value={r.due} onSave={(due) => set({ due })} /></div><Area label="Brief" rows={5} value={r.text} onChange={(text) => set({ text })} /></>}

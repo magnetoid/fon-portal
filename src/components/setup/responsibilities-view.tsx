@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { DELIVERABLES } from "@/data/catalogue";
 import { RACI, raciKey } from "@/data/setup";
+import { Select } from "../select";
 import { HolderFields, RightsTable, useEpisode } from "./episode-parts";
 
 export function ResponsibilitiesView() {
@@ -54,7 +55,7 @@ export function ResponsibilitiesView() {
                   return (
                     <tr key={d.id}>
                       <th scope="row">{d.name}{doing > 1 ? <small className="field-error">{doing} do this work. Choose one.</small> : null}</th>
-                      {e.parties.map((p) => <td key={p}><select aria-label={`${d.name}: ${p}`} value={e.raci[raciKey(d.id, p)] ?? ""} onChange={(ev) => assign(d.id, p, ev.target.value)}><option value=""></option>{RACI.map((r) => <option key={r.id}>{r.id}</option>)}</select></td>)}
+                      {e.parties.map((p) => <td key={p}><Select aria-label={`${d.name}: ${p}`} value={e.raci[raciKey(d.id, p)] ?? ""} onChange={(ev) => assign(d.id, p, ev.target.value)}><option value=""></option>{RACI.map((r) => <option key={r.id}>{r.id}</option>)}</Select></td>)}
                     </tr>
                   );
                 })}

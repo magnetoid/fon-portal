@@ -9,6 +9,7 @@ import { changeCommercial } from "@/data/commercial-store";
 import { downloadCsv, toCsv } from "@/data/csv";
 import { personName, scopeLabel } from "@/data/work";
 import { addRows, annexChanges, annexesOf, annexProblems, annexRows, editRow, FON, freezeAnnex, groupsOf, partyName, removeParty, removeRow, ROLE_WORDS, rowProblem, saveParty, setRole, sheetOf, WORK_LIST, type Annex, type AnnexRow, type Party, type Role, type Row, type Sheet } from "@/data/worksheet";
+import { Select } from "../select";
 import { Area } from "../artists/parts";
 import { caseHref, When } from "../cases/parts";
 import { PrintButton } from "../print-button";
@@ -58,7 +59,7 @@ export function WorksheetScreen() {
                     return (
                       <tr key={r.id}>
                         <th scope="row">{canEdit ? <button type="button" className="text-button" onClick={() => setRow(r)}>{r.work}</button> : r.work}{r.details ? <small>{r.details}</small> : null}{r.decides ? <small>Decides: {r.decides}</small> : null}{why ? <small className="field-error">{why}</small> : null}</th>
-                        {x.parties.map((p) => <td key={p.id}>{canEdit ? <select aria-label={`${r.work}: ${partyName(p)}`} value={r.roles[p.id] ?? ""} onChange={(e) => changeCommercial((s) => setRole(s, scope, r.id, p.id, e.target.value as Role | ""))}><option value="">–</option>{(["R", "C", "I"] as const).map((v) => <option key={v} value={v}>{v}</option>)}</select> : r.roles[p.id] ?? "–"}</td>)}
+                        {x.parties.map((p) => <td key={p.id}>{canEdit ? <Select aria-label={`${r.work}: ${partyName(p)}`} value={r.roles[p.id] ?? ""} onChange={(e) => changeCommercial((s) => setRole(s, scope, r.id, p.id, e.target.value as Role | ""))}><option value="">–</option>{(["R", "C", "I"] as const).map((v) => <option key={v} value={v}>{v}</option>)}</Select> : r.roles[p.id] ?? "–"}</td>)}
                         <td>{r.note || "–"}</td>
                         <td>{r.ownerId ? personName(r.ownerId) : "–"}{r.remark ? <small>Staff only: {r.remark}</small> : null}{r.link ? <small><FileLink link={r.link}>Drive</FileLink></small> : null}</td>
                       </tr>

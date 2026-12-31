@@ -5,10 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { sortAssets, SORTS } from "@/data/media-many";
 import { addAsset, emptyFile, findAssets, folderPath, isFavourite, latest, NO_FILTER, removeSearch, saveFolder, saveSearch, STATE, toggleFavourite, type AssetInput, type FileInput, type Filter, type Kind, type Media } from "@/data/media";
+import { plainName } from "@/data/files";
+import type { Uploaded } from "@/data/upload";
 import { changeMedia } from "@/data/media-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, scopeLabel } from "@/data/work";
 import { FormModal } from "../settings/form-modal";
+import { FileField } from "../work/file-field";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { Area } from "../artists/parts";
 import { AssetRecord } from "./asset";
@@ -100,9 +103,9 @@ function NewFile({ m, places, episodeId, onClose, onDone }: { m: Media; places: 
     }}>
       {(r, set) => (
         <>
-          <p>The file stays where it is. The portal keeps its address, its versions and who may use it.</p>
+          <p>Upload the original, or paste the link of a file that stays somewhere else. The portal keeps its versions and who may use it.</p>
+          <FileFields value={r.file} onChange={(file) => set({ file })} onFile={(x) => set({ name: r.name.trim() || plainName(x.name), kind: x.kind })} />
           <AssetFields m={m} places={places} r={r} set={set} />
-          <FileFields value={r.file} onChange={(file) => set({ file })} />
         </>
       )}
     </FormModal>
@@ -125,17 +128,28 @@ export function AssetFields({ m, places, r, set }: { m: Media; places: { id: str
     </>
   );
 }
-export function FileFields({ value, onChange, change = false }: { value: FileInput; onChange: (f: FileInput) => void; change?: boolean }) {
+/** `onFile` hears of an uploaded file, for its name and kind. */
+export function FileFields({ value, onChange, onFile, change = false }: { value: FileInput; onChange: (f: FileInput) => void; onFile?: (x: Uploaded) => void; change?: boolean }) {
   const set = (c: Partial<FileInput>) => onChange({ ...value, ...c });
   return (
     <>
       <h3>{change ? "The new file" : "The file"}</h3>
       <div className="record-fields two">
-        <TextField label="Link to the original" placeholder="https://" value={value.link} onChange={(link) => set({ link })} />
+        <FileField label="Link to the original" value={value.link} onChange={(link) => set({ link, preview: "", filename: "" })} onFile={(x) => { set({ link: x.link, preview: x.preview, filename: x.name }); onFile?.(x); }} />
+        {value.link ? <SmallPicture value={value.preview ?? ""} onChange={(preview) => set({ preview })} /> : null}
         <SelectField label="Who reviews it" value={value.reviewerId} empty="Nobody yet, keep as a draft" options={OPTIONS.people} onChange={(reviewerId) => set({ reviewerId })} />
         {change ? <TextField label="What changed" value={value.change} onChange={(text) => set({ change: text })} /> : null}
       </div>
       <UseFields value={value.use} onChange={(use) => set({ use })} />
     </>
+  );
+}
+/** What people see in lists, and all that somebody sees who may not download. */
+export function SmallPicture({ value, onChange }: { value: string; onChange: (link: string) => void }) {
+  return (
+    <div className="file-field">
+      <FileField label="Small picture" value={value} onChange={onChange} onFile={(x) => onChange(x.preview || x.link)} uploadLabel="Upload a picture" />
+      {value ? <Thumb kind="image" src={value} /> : <small className="quiet">There is no small picture yet. People who may not download see only the name.</small>}
+    </div>
   );
 }

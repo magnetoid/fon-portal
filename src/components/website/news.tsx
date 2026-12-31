@@ -14,6 +14,7 @@ import { listed } from "@/data/website";
 import { useWebsite } from "@/data/website-store";
 import { scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
+import { Select } from "../select";
 import { useWorkspace } from "../workspace";
 import { Heading } from "./parts";
 import { useIsReal } from "./site-data";
@@ -69,7 +70,7 @@ export function NewsForm({ scope = "", place }: { scope?: string; place: string 
       {letter ? <><Sent letter={letter}>{`Open the link in it to confirm. It works for ${LINK_DAYS} days. We write to you only after that.`}</Sent><button type="button" className="site-plain" onClick={() => setLetter(null)}>Use another address</button></> : (
         <form onSubmit={send} noValidate>
           <label>Email<input type="email" autoComplete="email" required value={r.email} onChange={(e) => set({ email: e.target.value })} /></label>
-          {scope ? null : <label>News about<select value={r.scope} onChange={(e) => set({ scope: e.target.value })}><option value="company">All events</option>{coming.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
+          {scope ? null : <label>News about<Select value={r.scope} onChange={(e) => set({ scope: e.target.value })}><option value="company">All events</option>{coming.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</Select></label>}
           <label>Your city (optional)<input autoComplete="address-level2" value={r.market} onChange={(e) => set({ market: e.target.value })} /></label>
           <label className="site-check"><input type="checkbox" checked={r.agreed} onChange={(e) => set({ agreed: e.target.checked })} /><span>{wordingOf(s, "email").text}</span></label>
           {problem ? <p role="alert">{problem}</p> : null}

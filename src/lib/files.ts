@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { Readable } from "node:stream";
+import { isShown, LINK_HEADER } from "@/data/files";
 import { isUuid } from "@/data/shared-work";
+import { hashOf as secretHash, isKey, NOT_OPEN } from "./links";
 import { asOutside, drawPage, type Loaded } from "./outside";
 import { asPerson, say } from "./session";
 import { settings, whoIs } from "./supabase";
@@ -36,14 +39,45 @@ export async function hashOf(id: string): Promise<string> {
 }
 export const readFile = (id: string, start: number, end: number) => createReadStream(pathOf(id), { start, end });
 
+/** The whole file, or the part that a player asks for. Call it only after the database said yes. */
+export async function sendFile(request: Request, id: string, { name, type, size }: { name: string; type: string; size: number }): Promise<Response> {
+  if ((await sizeOf(id)) !== size) { console.error(`The file ${id} is not in the folder.`); return say("The original of this file is missing. Tell an administrator.", 410); }
+  const headers: Record<string, string> = {
+    "Content-Type": type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes", "Referrer-Policy": "no-referrer",
+    "Content-Disposition": `${isShown(type) && !new URL(request.url).searchParams.has("save") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+    // A sandbox would also switch off the PDF viewer of the browser.
+    "Content-Security-Policy": type === "application/pdf" ? "frame-ancestors 'self'" : "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox",
+  };
+  // Players ask for parts, to jump inside a film.
+  const part = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
+  let start = 0, end = size - 1;
+  if (part && (part[1] || part[2])) {
+    if (part[1]) { start = Number(part[1]); if (part[2]) end = Math.min(end, Number(part[2])); } else start = Math.max(0, size - Number(part[2]));
+    if (start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+    headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+  }
+  headers["Content-Length"] = String(end - start + 1);
+  return new Response(Readable.toWeb(readFile(id, start, end)) as ReadableStream, { status: headers["Content-Range"] ? 206 : 200, headers });
+}
+
 type Told = { data: unknown; error: { code: string; message: string } | null; status: number };
 export type Uploads = { who: string; start(name: string, size: number): PromiseLike<Told>; coming(file: string): PromiseLike<Told>; finish(file: string, kind: string, hash: string): PromiseLike<Told>; open(file: string): Promise<Told> };
 const NOT_HERE: Told = { data: null, error: { code: "PT404", message: "This file is not here, or you do not have access to it." }, status: 404 };
 
-/** The database functions for whoever asks: staff as themselves, and somebody outside through the server. */
-export async function uploads(): Promise<Uploads | Response> {
+/** The database functions for whoever asks: staff as themselves, and somebody outside through the server. Whoever has the link of a request can only add files to it. */
+export async function uploads(request?: Request): Promise<Uploads | Response> {
   if (!settings()) return say("Uploading works where people sign in. Here, paste a link instead.", 404);
   if (!folder()) return say("Uploading is not switched on here yet. Paste a link instead.", 503);
+  const key = request?.headers.get(LINK_HEADER);
+  if (key) {
+    const link = asOutside();
+    if (!isKey(key) || !link) return say(NOT_OPEN, 404);
+    const hash = secretHash(key);
+    return {
+      who: hash, start: (name, size) => link.rpc("outside_link_start", { hash, name, size }), coming: (file) => link.rpc("outside_link_coming", { hash, file }),
+      finish: (file, kind, hash256) => link.rpc("outside_link_finish", { hash, file, kind, hash256 }), open: async () => NOT_HERE,
+    };
+  }
   const client = await asPerson(), who = await whoIs(client), db = asOutside();
   if (who.state === "in") return {
     who: who.me.id, start: (name, size) => client.rpc("start_file", { name, size }), coming: (file) => client.rpc("coming_file", { file }),

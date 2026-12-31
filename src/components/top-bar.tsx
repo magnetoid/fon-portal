@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { episodeChoices, isStaff, ROLES } from "@/data/dashboard";
 import { useSetup } from "@/data/setup-store";
+import { Select } from "./select";
 import { Account } from "./account";
 import { SearchDialog } from "./search-dialog";
 import { useGuest } from "./portal/guest";
@@ -19,12 +20,12 @@ export function TopBar() {
     <header className="top-bar">
       {staff || !mayPreview ? <><label className="episode-picker">
         <span>Episode</span>
-        <select value={episodeId} onChange={(e) => setEpisodeId(e.target.value)}>
+        <Select value={episodeId} onChange={(e) => setEpisodeId(e.target.value)}>
           {episodeChoices(episodes).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
-        </select>
+        </Select>
       </label>
       {staff ? <SearchDialog /> : null}</> : <GuestPicker />}
-      {mayPreview ? <select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => {
+      {mayPreview ? <Select className="role-picker" aria-label="Preview as role" value={roleId} onChange={(e) => {
         const next = e.target.value;
         setRoleId(next);
         setGuestId("");
@@ -33,7 +34,7 @@ export function TopBar() {
       }}>
         {options(true)}
         <optgroup label="Outside FoN">{options(false)}</optgroup>
-      </select> : null}
+      </Select> : null}
       <Account />
     </header>
   );
@@ -47,9 +48,9 @@ function GuestPicker() {
   return (
     <label className="episode-picker guest-picker">
       <span>Preview as</span>
-      <select value={guest?.id ?? ""} onChange={(e) => { setGuestId(e.target.value); router.push("/portal"); }}>
+      <Select value={guest?.id ?? ""} onChange={(e) => { setGuestId(e.target.value); router.push("/portal"); }}>
         {guests.length ? guests.map((c) => <option key={c.id} value={c.id}>{c.name}</option>) : <option value="">Nobody has access</option>}
-      </select>
+      </Select>
     </label>
   );
 }

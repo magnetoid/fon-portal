@@ -10,6 +10,7 @@ import { ask, isOpenNow } from "@/data/service";
 import { useSettings } from "@/data/settings-store";
 import { bySlug, factsOf, listed } from "@/data/website";
 import { useToday } from "@/data/work-store";
+import { Select } from "../select";
 import { useIsReal, useSiteHours, useSiteWebsite } from "./site-data";
 
 const QUICK = ["Date and place", "Tickets", "Lineup"];
@@ -121,7 +122,7 @@ function ChatBox({ hours, talkOf, onLook }: { hours: { from: number; to: number 
       {open ? (
         <section aria-label="Ask us" className="site-chat-box">
           <header><h2>Ask {event ? event.c.name : "us"}</h2><button type="button" onClick={close}>Close</button></header>
-          {here ? null : <label>What is it about?<select value={picked} onChange={(e) => { setPicked(e.target.value); setProblem(""); }}><option value="">Choose</option>{events.map((e) => <option key={e.id} value={e.id}>{e.c.name}</option>)}<option value={OTHER}>Something else</option></select></label>}
+          {here ? null : <label>What is it about?<Select value={picked} onChange={(e) => { setPicked(e.target.value); setProblem(""); }}><option value="">Choose</option>{events.map((e) => <option key={e.id} value={e.id}>{e.c.name}</option>)}<option value={OTHER}>Something else</option></Select></label>}
           <ol ref={talk} aria-live="polite">
             <li>Hello. A computer answers first, from what is on this website. A person takes over when it does not know.</li>
             {lines.map((l, i) => <li key={i} className={l.from === "guest" ? "own" : undefined}>{l.text}</li>)}

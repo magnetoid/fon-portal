@@ -16,9 +16,10 @@ import { Area, usageText } from "../artists/parts";
 import { When } from "../cases/parts";
 import { FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
+import { FileField } from "../work/file-field";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
 import { AssetFields, FileFields } from "./library";
-import { AssetBadge, Thumb, UseFields, type useMediaData } from "./parts";
+import { AssetBadge, bigPicture, Thumb, UseFields, type useMediaData } from "./parts";
 
 type Data = ReturnType<typeof useMediaData>;
 type Doing = "" | "edit" | "version" | "use" | "approve" | "changes" | "missing" | "withdrawn" | "relink" | "ask";
@@ -80,7 +81,7 @@ export function AssetRecord({ a, d }: { a: Asset; d: Data }) {
       {doing === "use" ? <FormModal title="Change the permission" initial={{ use: v.use }} onClose={close} onSave={(r) => changeMedia((s, act) => setUse(s, a.id, r.use, act))}>{(r, set) => <><p>A wider use needs a new review.</p><UseFields value={r.use} onChange={(use) => set({ use })} /></>}</FormModal> : null}
       {doing === "approve" || doing === "changes" ? <FormModal title={doing === "approve" ? `Approve version ${v.n}` : `Ask for changes in version ${v.n}`} saveLabel={doing === "approve" ? "Approve" : "Send back"} initial={{ note: "" }} onClose={close} onSave={(r) => changeMedia((s, act) => review(s, a.id, v.n, doing === "approve" ? "approved" : "changes", r.note, act))}>{(r, set) => <><p>{doing === "approve" ? `For ${v.use.channels.join(", ") || "no use yet"}. Every place that follows the newest version shows this one from now on.` : "The owner sees this in My Work."}</p><Area label={doing === "approve" ? "Note, if you want" : "What has to change"} value={r.note} onChange={(note) => set({ note })} /></>}</FormModal> : null}
       {doing === "missing" || doing === "withdrawn" ? <FormModal title={doing === "missing" ? "The original is gone" : "Withdraw from use"} initial={{ reason: "" }} onClose={close} onSave={(r) => changeMedia((s, act) => block(s, a.id, doing, r.reason, act))}>{(r, set) => <><p>{doing === "missing" ? "The record and its history stay. You can enter a new address later." : "New uses and shared links stop at once. Copies that somebody already has cannot be taken back."}</p><Area label="Why" value={r.reason} onChange={(reason) => set({ reason })} /></>}</FormModal> : null}
-      {doing === "relink" ? <FormModal title="New address" initial={{ link: "", reviewerId: "" }} onClose={close} onSave={(r) => changeMedia((s, act) => relink(s, a.id, r.link, r.reviewerId, act))}>{(r, set) => <div className="record-fields two"><TextField label="Link to the original" placeholder="https://" value={r.link} onChange={(link) => set({ link })} /><SelectField label="Who checks that it is the same file" value={r.reviewerId} empty="Choose" options={OPTIONS.people} onChange={(reviewerId) => set({ reviewerId })} /></div>}</FormModal> : null}
+      {doing === "relink" ? <FormModal title="New address" initial={{ link: "", preview: "", reviewerId: "" }} onClose={close} onSave={(r) => changeMedia((s, act) => relink(s, a.id, r.link, r.reviewerId, act, r.preview))}>{(r, set) => <div className="record-fields two"><FileField label="Link to the original" value={r.link} onChange={(link) => set({ link, preview: "" })} onFile={(x) => set({ link: x.link, preview: x.preview })} /><SelectField label="Who checks that it is the same file" value={r.reviewerId} empty="Choose" options={OPTIONS.people} onChange={(reviewerId) => set({ reviewerId })} /></div>}</FormModal> : null}
       {doing === "ask" ? <FormModal title="Ask for a review" saveLabel="Ask" initial={{ reviewerId: "" }} onClose={close} onSave={(r) => changeMedia((s) => askReview(s, a.id, r.reviewerId))}>{(r, set) => <SelectField label="Who reviews it" value={r.reviewerId} empty="Choose" options={OPTIONS.people} onChange={(reviewerId) => set({ reviewerId })} />}</FormModal> : null}
     </>
   );
@@ -97,7 +98,7 @@ function Viewer({ a, n, canEdit }: { a: Asset; n: number; canEdit: boolean }) {
   const plays = timed && isPlayable(v) && !a.blocked;
   return (
     <div className="viewer">
-      <div>{plays ? <video ref={player} src={v.link} poster={v.preview || undefined} controls preload="none" aria-label={a.name} /> : <Thumb v={v} kind={a.kind} />}</div>
+      <div>{plays ? <video ref={player} src={v.link} poster={v.preview || undefined} controls preload="none" aria-label={a.name} /> : <Thumb v={v} kind={a.kind} src={bigPicture(v)} />}</div>
       <div>
         <h3>Notes on version {n}</h3>
         {v.notes.length ? <ul className="rows">{v.notes.map((x) => <li key={x.id}><div>{x.time !== null ? <button type="button" className="text-button" disabled={!plays} onClick={() => { if (player.current) player.current.currentTime = x.time!; }}>{timeText(x.time)}</button> : null}<b>{x.text}</b><small>{personName(x.by)}, <When at={x.at} /></small></div>{canEdit ? <label className="check"><input type="checkbox" checked={x.resolved} onChange={() => changeMedia((s) => resolveNote(s, a.id, n, x.id))} /> Resolved</label> : <span className="quiet">{x.resolved ? "Resolved" : "Open"}</span>}</li>)}</ul> : <p className="quiet">None yet.</p>}

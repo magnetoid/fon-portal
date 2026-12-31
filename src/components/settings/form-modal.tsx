@@ -29,7 +29,7 @@ export function FormModal<T extends object>({ title, initial, saveLabel = "Save"
     <Modal label={title} onClose={onClose} mayClose={() => !changed || window.confirm("Discard your changes?")}>
       <form className="record" onSubmit={submit} noValidate>
         <h1 className="form-title">{title}</h1>
-        {children(record, (change) => setRecord({ ...record, ...change }))}
+        {children(record, (change) => setRecord((now) => ({ ...now, ...change })))}
         {error ? <p role="alert" className="field-error">{error}</p> : null}
         <div className="form-actions"><button className="button button-primary" disabled={busy}>{saveLabel}</button></div>
       </form>

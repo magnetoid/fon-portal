@@ -5,6 +5,7 @@ import { accessFor, AREAS, canOpen, FUNCTIONS, grantKey, MODULE_NAMES, PRESETS, 
 import { updateSettings, useSettings } from "@/data/settings-store";
 import { scopeLabel, type Scope, type ScopeOption } from "@/data/work";
 import { useScopes } from "@/data/setup-store";
+import { Select } from "../select";
 import { useWorkspace } from "../workspace";
 import { SelectField } from "../work/fields";
 import { Modal } from "../work/modal";
@@ -115,11 +116,11 @@ export function RightsTable({ saved, scopes, usersIn, onSave }: { saved: Grants;
               return (
                 <li key={r.id}>
                   <div><b>{r.label}</b><small>{now.allowed ? "Allowed" : "Not allowed"} · {now.source}</small></div>
-                  <select aria-label={r.label} disabled={locked} value={grants[grantKey(scope, subject, open, r.id)] ?? ""} onChange={(e) => setGrant(open, r.id, e.target.value)}>
+                  <Select aria-label={r.label} disabled={locked} value={grants[grantKey(scope, subject, open, r.id)] ?? ""} onChange={(e) => setGrant(open, r.id, e.target.value)}>
                     <option value="">Inherit</option>
                     <option value="allow">Allow</option>
                     <option value="deny">Deny</option>
-                  </select>
+                  </Select>
                 </li>
               );
             })}

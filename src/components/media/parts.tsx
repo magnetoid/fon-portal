@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { assetById, CHANNELS, kindLabel, KINDS, newer, NO_FILTER, findAssets, previewOf, problemWith, shelfOf, STATE, stateOf, versionOf, type Asset, type Kind, type Media, type Ref, type Version } from "@/data/media";
+import { fileNameOf } from "@/data/files";
+import { isSignedIn } from "@/data/me";
+import { isImage, assetById, CHANNELS, kindLabel, KINDS, newer, NO_FILTER, findAssets, previewOf, problemWith, shelfOf, STATE, stateOf, versionOf, type Asset, type Kind, type Media, type Ref, type Version } from "@/data/media";
 import type { Use } from "@/data/artists";
 import { resetMedia, useMedia } from "@/data/media-store";
 import { useAccess } from "@/data/settings-store";
@@ -19,7 +21,7 @@ const LINKS: [string, string, string][] = [["Library", "/media-library", MEDIA],
 export function MediaPage(props: { title: string; note?: string; needs?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage needs={MEDIA} {...props} module="Media" links={LINKS} onReset={resetMedia} resetLabel="Reset files"
-      sample="Sample files with invented names, saved in this browser only. No drive is connected and nothing is uploaded or sent."
+      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside where somebody added a real file. No drive is connected, and no email is sent." : "Sample files with invented names, saved in this browser only. No drive is connected and nothing is uploaded or sent."}
       resetQuestion="Remove your changes to files, shelves, links and contributions and bring back the samples?" />
   );
 }
@@ -39,6 +41,8 @@ export function AssetBadge({ a, today }: { a: Asset; today: string }) {
   const [label, colour] = STATE[stateOf(a, today)];
   return <span className={`badge badge-${colour}`}>{label}</span>;
 }
+/** An uploaded picture in full size where there is room for it. Everything else keeps its small picture. */
+export const bigPicture = (v: Version) => (fileNameOf(v.link) && isImage(v.link) ? v.link : previewOf(v));
 /** The picture, or the kind of the file when there is none to show. A picture can fail before the page is ready, so it is also checked on arrival. */
 export function Thumb({ v, kind, src = previewOf(v) }: { v?: Version; kind: Kind; src?: string }) {
   const [failed, setFailed] = useState("");

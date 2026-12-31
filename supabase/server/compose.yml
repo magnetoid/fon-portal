@@ -66,4 +66,5 @@ services:
     mem_limit: 6g
     cpu_shares: 256
     cpus: 2.5
-volumes: { db: {}, modules: {}, npm: {} }
+# Both test projects use the same installed packages.
+volumes: { db: {}, modules: { name: fon-supabase-test_modules }, npm: { name: fon-supabase-test_npm } }

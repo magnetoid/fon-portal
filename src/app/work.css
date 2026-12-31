@@ -459,6 +459,11 @@
 .reader figcaption :is(small, a) { display: block; margin-top: 4px; }
 .reader > footer, .reader-note { margin-top: 36px; color: var(--ink-soft); font-size: 12px; }
 .reader-note { margin-top: 10px; }
+.reader.wide { max-width: none; padding-inline: clamp(20px, 4vw, 64px); }
+.reader.wide > article > p { max-width: 80ch; }
+.reader .plain-list { padding-left: 0; }
+.tile-file > a.wide { display: block; width: 100%; }
+video.thumb { object-fit: contain; background: #000; }
 
 /* Chat */
 .chat-tabs { margin-bottom: 16px; }
@@ -873,7 +878,8 @@ button.run-item:hover { border-color: currentColor; }
   .episode-picker, .role-picker { flex: 1 1 0; width: auto; min-width: 0; }
   .episode-picker { flex-grow: 1.2; }
   .episode-picker select { width: 100%; }
-  .episode-picker select, .role-picker { padding-inline: 8px 4px; letter-spacing: -.02em; }
+  .episode-picker .select { flex: 1; min-width: 0; }
+  .episode-picker select, .role-picker select { padding-inline: 8px 4px; letter-spacing: -.02em; }
   .episode-picker > span, .search-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .search-button { flex: none; }
   .search-dialog { width: calc(100vw - 24px); margin-top: 12px; }
