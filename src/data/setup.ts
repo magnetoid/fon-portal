@@ -25,6 +25,7 @@ export function holdersFor(dealId: string): Record<string, Holder> {
 
 export const FORMATS = [{ id: "club", label: "Club takeover" }, { id: "venue", label: "Venue show" }, { id: "festival", label: "Festival" }, { id: "other", label: "Other" }];
 export const RACI = [{ id: "R", label: "R" }, { id: "C", label: "C" }, { id: "I", label: "I" }] as const;
+export type DateMove = Act & { from: string; to: string | null; reason: string };
 export type Episode = {
   id: Scope; status: "draft" | "active" | "archived"; illustrative?: boolean;
   archived?: Archived; /** Why it moved in and out of the archive. */ log?: (Act & { text: string })[]; /** The episode this draft took its way of working from. */ copiedFrom?: string;
@@ -32,9 +33,16 @@ export type Episode = {
   venue: string; venueContact: string; handover: string; city: string;
   /** Null until confirmed. */
   date: string | null; capacity: number | null;
+  /** Every confirmed date that this event left. */
+  moves?: DateMove[];
   holders: Record<string, Holder>; parties: string[]; raci: Record<string, "R" | "C" | "I">;
   scope: string[]; plan: Plan;
 };
+/** Leaving a confirmed date needs a reason, because others already work with it. */
+export function moveDate(e: Episode, to: string | null, reason: string, act: Act): Partial<Episode> | string {
+  if (!e.date || to === e.date) return { date: to };
+  return reason.trim() ? { date: to, moves: [...(e.moves ?? []), { from: e.date, to, reason: reason.trim(), ...act }] } : "Say why the event moves.";
+}
 export const newEpisode = (id: string): Episode => ({
   id, status: "draft", code: "", name: "", dealId: "", formatId: "", ownerId: "", timeZone: "Europe/Lisbon", venue: "", venueContact: "", handover: "", city: "",
   date: null, capacity: null, holders: {}, parties: ["FoN", "Local partner"], raci: {}, scope: [], plan: emptyPlan(id, "", ""),

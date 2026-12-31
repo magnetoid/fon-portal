@@ -6,10 +6,10 @@ import { MONEY, money as amount } from "@/data/artists";
 import { useCases } from "@/data/cases-store";
 import { changeProduction } from "@/data/production-store";
 import { usePurchasing } from "@/data/purchases-store";
-import { chargeOf, emptyDeal, emptyPlot, endDeal, holderOfPlot, holdPlot, releasePlot, saveDeal, savePlot, type Plot, type SiteDeal } from "@/data/site";
-import { formatDate } from "@/data/work";
+import { chargeOf, emptyDeal, emptyPlot, endDeal, holderOfPlot, holdPlot, quotaUsed, releasePlot, saveDeal, savePlot, signOff, traderGaps, type Plot, type SiteDeal } from "@/data/site";
+import { formatDate, personName } from "@/data/work";
 import { Area } from "../artists/parts";
-import { caseHref } from "../cases/parts";
+import { caseHref, When } from "../cases/parts";
 import { supplierHref } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, SelectField, TextField } from "../work/fields";
@@ -18,7 +18,7 @@ import { Badge, ProductionPage, useProductionData } from "./parts";
 import { SiteMapPanel } from "./site-map";
 
 const FN = "Vendors & venue";
-type Form = { plot: Plot } | { deal: SiteDeal } | { hold: SiteDeal } | { end: SiteDeal };
+type Form = { plot: Plot } | { deal: SiteDeal } | { hold: SiteDeal } | { end: SiteDeal } | { sign: SiteDeal };
 export const priceText = (d: SiteDeal) => [d.rent ? `${amount(d.rent, d.currency)} rent` : "", d.share ? `${d.minimum ? `the larger of ${amount(d.minimum, d.currency)} and ` : ""}${d.share}% of sales` : d.minimum ? `${amount(d.minimum, d.currency)} minimum` : ""].filter(Boolean).join(", plus ").replace(/^the/, "The") || "No price";
 
 export function VenueScreen() {
@@ -33,6 +33,7 @@ export function VenueScreen() {
   const money = d.may(FN, scope, "finance");
   const plots = s.plots.filter((p) => p.scope === scope).toSorted((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
   const deals = s.deals.filter((x) => x.scope === scope);
+  const passes = (id?: string) => { const o = s.organisations.find((y) => y.id === id); return o ? <small>{quotaUsed(s, o.id)} of {o.quota} passes approved</small> : null; };
   const days = (h: NonNullable<SiteDeal["hold"]>) => `${formatDate(h.from)} to ${formatDate(h.to)}`;
   return (
     <ProductionPage title={FN} note="Who trades on the site, where, and for how much." needs={FN} action={canEdit && money && scope ? <button type="button" className="button button-primary" onClick={() => setForm({ deal: emptyDeal(scope, "") })}>Add a trader</button> : undefined}>
@@ -56,13 +57,14 @@ export function VenueScreen() {
           {deals.length ? (
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Agreements">
               <table className="work-table entry">
-                <thead><tr>{["Trader", "Plot", ...(money ? ["Terms", "Sales", "To charge"] : []), ""].map((t, i) => <th key={i} scope="col">{t}</th>)}</tr></thead>
+                <thead><tr>{["Trader", "Plot", "Before they open", ...(money ? ["Terms", "Sales", "To charge"] : []), ""].map((t, i) => <th key={i} scope="col">{t}</th>)}</tr></thead>
                 <tbody>{deals.map((x) => { const charge = chargeOf(x); return (
                   <tr key={x.id}>
-                    <th scope="row">{d.may("Purchases", scope, "read") ? <Link href={supplierHref(x.vendorId)}>{nameOf(x.vendorId)}</Link> : nameOf(x.vendorId)}<small>{x.sells}</small></th>
+                    <th scope="row">{d.may("Purchases", scope, "read") ? <Link href={supplierHref(x.vendorId)}>{nameOf(x.vendorId)}</Link> : nameOf(x.vendorId)}<small>{x.sells}</small>{x.contact ? <small>On site: {x.contact}{x.phone ? `, ${x.phone}` : ""}</small> : null}</th>
                     <td>{x.hold ? <>{plots.find((p) => p.id === x.hold!.plotId)?.label}<small>{days(x.hold)}</small></> : "None"}</td>
+                    <td>{x.ended ? "–" : x.signed ? <><Badge colour="done">Signed off</Badge><small>{personName(x.signed.by)}, <When at={x.signed.at} />{x.signed.note ? `: ${x.signed.note}` : ""}</small></> : traderGaps(s, x).length ? <small>Not yet: {traderGaps(s, x).join(", ")}</small> : <Badge colour="review">Ready to sign off</Badge>}{passes(x.organisationId)}</td>
                     {money ? <><td>{priceText(x)}<small>{x.agreed ? "Agreed" : "Not agreed yet"}{x.basis ? ` · ${x.basis}` : ""}</small></td><td>{x.sales === null ? "Not known" : amount(x.sales, x.currency)}{x.expenses ? <small>{amount(x.expenses, x.currency)} expenses, not taken off</small> : null}</td><td>{x.ended ? "–" : charge === null ? "After the sales" : <b>{amount(charge, x.currency)}</b>}</td></> : null}
-                    <td>{x.ended ? <><Badge>Ended</Badge><small>{x.ended}</small></> : canEdit ? <div className="row-actions">{money ? <button type="button" className="text-button" onClick={() => setForm({ deal: x })}>Edit</button> : null}{x.agreed ? <button type="button" className="text-button" onClick={() => setForm({ hold: x })}>{x.hold ? "Move" : "Hold a plot"}</button> : null}{x.hold ? <button type="button" className="text-button" onClick={() => setProblem(changeProduction((p) => releasePlot(p, x.id)))}>Free the plot</button> : null}<button type="button" className="text-button" onClick={() => setForm({ end: x })}>End</button></div> : null}</td>
+                    <td>{x.ended ? <><Badge>Ended</Badge><small>{x.ended}</small></> : canEdit ? <div className="row-actions">{money ? <button type="button" className="text-button" onClick={() => setForm({ deal: x })}>Edit</button> : null}{canEdit && !x.signed && !traderGaps(s, x).length ? <button type="button" className="text-button" aria-label={`Sign off ${nameOf(x.vendorId)}`} onClick={() => setForm({ sign: x })}>Sign off</button> : null}{x.agreed ? <button type="button" className="text-button" onClick={() => setForm({ hold: x })}>{x.hold ? "Move" : "Hold a plot"}</button> : null}{x.hold ? <button type="button" className="text-button" onClick={() => setProblem(changeProduction((p) => releasePlot(p, x.id)))}>Free the plot</button> : null}<button type="button" className="text-button" onClick={() => setForm({ end: x })}>End</button></div> : null}</td>
                   </tr>
                 ); })}</tbody>
               </table>
@@ -83,6 +85,9 @@ export function VenueScreen() {
               <div className="record-fields two">
                 <SelectField label="Trader" value={r.vendorId} empty="Choose a supplier" options={vendors.map((v) => ({ id: v.id, label: v.name }))} onChange={(vendorId) => set({ vendorId })} />
                 <TextField label="What they sell" value={r.sells} onChange={(sells) => set({ sells })} />
+                <TextField label="Contact on the site" value={r.contact ?? ""} onChange={(contact) => set({ contact })} />
+                <TextField label="Phone on the day" type="tel" value={r.phone ?? ""} onChange={(phone) => set({ phone })} />
+                <SelectField label="Passes" value={r.organisationId ?? ""} empty="No organisation yet" options={s.organisations.filter((o) => o.scope === scope).map((o) => ({ id: o.id, label: o.name }))} onChange={(organisationId) => set({ organisationId })} />
                 <SelectField label="Currency" value={r.currency} options={MONEY} onChange={(currency) => set({ currency })} />
                 <NumberField label="Rent" min={0} step="any" value={r.rent || null} onChange={(n) => set({ rent: n ?? 0 })} />
                 <NumberField label="Share of sales, %" min={0} max={100} step="any" value={r.share || null} onChange={(n) => set({ share: n ?? 0 })} />
@@ -94,6 +99,10 @@ export function VenueScreen() {
               <p className="quiet stacked">Changed terms have to be agreed again. A new company is added under <Link href="/suppliers">Suppliers</Link>.</p>
             </>
           )}
+        </FormModal>
+      ) : "sign" in form ? (
+        <FormModal title={`Sign off ${nameOf(form.sign.vendorId)}`} saveLabel="Sign off" initial={{ note: "" }} onClose={() => setForm(null)} onSave={(r) => changeProduction((x, act) => signOff(x, form.sign.id, r.note, act))}>
+          {(r, set) => <><p>You looked at the stand, and it may open. Other terms or another plot need a new sign-off.</p><Area label="Note" value={r.note} onChange={(note) => set({ note })} /></>}
         </FormModal>
       ) : "hold" in form ? (
         <FormModal title={`Plot for ${nameOf(form.hold.vendorId)}`} saveLabel="Hold" initial={form.hold.hold ?? { plotId: plots[0]?.id ?? "", from: episode?.date ?? "", to: episode?.date ?? "" }} onClose={() => setForm(null)} onSave={(r) => changeProduction((x) => holdPlot(x, form.hold.id, r, nameOf))}>

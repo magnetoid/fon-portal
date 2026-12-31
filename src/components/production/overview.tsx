@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { inControl, lastRelease, openIncidents, timeText, nowAndNext, unreleased } from "@/data/production";
 import { useNow } from "@/data/production-store";
-import { cleared, GATES, gateState } from "@/data/readiness";
+import { cleared, deadlineOf, GATES, gateState } from "@/data/readiness";
 import { rowsToExport } from "@/data/site";
 import { personName } from "@/data/work";
 import { When } from "../cases/parts";
-import { Badge, ProductionPage, useProductionData } from "./parts";
+import { Badge, dayText, ProductionPage, useProductionData } from "./parts";
 
 export function ProductionOverview() {
   const d = useProductionData("Production overview");
@@ -44,6 +44,7 @@ export function ProductionOverview() {
                   <tbody>
                     {places.map((place) => <tr key={place}><th scope="row">{place || "Whole event"}</th>{GATES.map((g) => { const list = needs.filter((r) => r.place === place && r.gate === g.id); const open = list.filter((r) => !cleared(r, today)).length; return <td key={g.id}>{!list.length ? "–" : open ? <Link href={`/readiness?gate=${g.id}`}>{open} of {list.length} open</Link> : "All done"}</td>; })}</tr>)}
                     <tr><th scope="row">Decision</th>{GATES.map((g) => { const x = gateState(s, scope, g.id, today); return <td key={g.id}>{x.stale ? <Badge colour="blocked">Decide again</Badge> : x.last ? <Badge colour={x.last.go ? "done" : "blocked"}>{x.last.go ? "Yes" : "Not yet"}</Badge> : <Badge>Not decided</Badge>}</td>; })}</tr>
+                    <tr><th scope="row">Decide by</th>{GATES.map((g) => { const x = deadlineOf(s, scope, g.id), y = gateState(s, scope, g.id, today); return <td key={g.id}>{x ? <><span className={(!y.last?.go || y.stale) && today && x.by < today ? "loss" : undefined}>{dayText(x.by)}</span><small>{personName(x.ownerId)}</small></> : "–"}</td>; })}</tr>
                   </tbody>
                 </table>
               </div>

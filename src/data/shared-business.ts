@@ -1,5 +1,5 @@
 /** Cases, bookings, approvals, screens, suppliers, purchases and orders between the portal and its database: what is sent, and what may change in it. */
-import { APPROVAL_TYPES, CHANNELS, MONEY, type Approval, type Artists, type Booking, type Cue, type Output } from "./artists";
+import { APPROVAL_TYPES, CHANNELS, CUE_RUNS, MONEY, type Approval, type Artists, type Booking, type Cue, type Output } from "./artists";
 import { CASE_TYPES, PARTY, type Case } from "./cases";
 import { isShared as isSharedEvent } from "./events";
 import { codeOf, isSharedId } from "./numbering";
@@ -70,10 +70,11 @@ const who = text(200);
 const side = oneOf(["fon", "them"]);
 const act = { by: who, at: time };
 const note = shape({ id: text(200), ...act, text: LONG });
-const history = list(shape({ id: text(200), ...act, text: LONG, notify: maybe(side) }), 10_000);
+const history = list(shape({ id: text(200), ...act, text: LONG, notify: maybe(side), signed: maybe(shape({ n: whole, name, role: text() })), swap: maybe(text(80)) }), 10_000);
 const zone: Check = (x) => { try { return isText(x, 80) && !!new Intl.DateTimeFormat("en", { timeZone: x }); } catch { return false; } };
 const localTime: Check = (x) => x === "" || (typeof x === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) && !Number.isNaN(Date.parse(`${x}Z`)));
 const slot = shape({ stage: text(), start: localTime, end: localTime, zone });
+const trip = shape({ id: text(80), way: oneOf(["in", "out"]), by: text(), number: text(), place: text(), at: localTime, people: whole, pickup: localTime, from: text(), to: text(), driver: text() });
 const currency = oneOf(MONEY.map((m) => m.id));
 const offerTerms = shape({
   fee: orNull(amount), currency, deposit: amount, depositDue: maybeDay, balanceDue: maybeDay, expires: maybeDay, announceFrom: maybeDay,
@@ -98,16 +99,17 @@ const CHECKS: Record<BusinessKind, Check> = {
     id: isSharedId, code: text(20), scope: text(80), artist: name, agency: text(), contact: text(), email: text(), ownerId: who, slot,
     hold: orNull(shape({ priority: whole, expires: day })), draft: orNull(offerTerms), dealN: orNull(whole), caseId: orNull(isSharedId),
     offers: list(shape({ n: whole, from: side, ...act, slot, terms: offerTerms, letter: LONG, comment: LONG, answer: oneOf([null, "accepted", "declined", "countered", "replaced"]) }), 200),
-    day: shape({ pickup: LONG, loadIn: LONG, soundcheck: LONG, contact: LONG }), ended: orNull(shape({ kind: oneOf(["declined", "cancelled"]), reason: LONG, at: time })), notes: list(note), history, hidden,
+    day: shape({ pickup: LONG, loadIn: LONG, soundcheck: LONG, contact: LONG, trips: maybe(list(trip, 100)) }), ended: orNull(shape({ kind: oneOf(["declined", "cancelled"]), reason: LONG, at: time })), notes: list(note), history, hidden,
   }),
   approval: shape({ id: isSharedId, bookingId: isSharedId, title: name, type: oneOf(APPROVAL_TYPES.map((t) => t.id)), revoked: LONG, versions: list(shape({ n: whole, ...act, link: realLink, use, answer: oneOf([null, "approved", "changes"]), note: LONG }), 200) }),
   output: shape({ id: isSharedId, scope: text(80), stage: name, resolution: name, ratio: text(), map: LONG, version: whole }),
-  cue: shape({ id: isSharedId, bookingId: isSharedId, title: name, link: realLink, fileVersion: whole, operatorId: who, fallback: LONG, check: orNull(shape({ fileVersion: whole, output: text(80), ...act })) }),
+  cue: shape({ id: isSharedId, bookingId: isSharedId, title: name, link: realLink, fileVersion: whole, operatorId: who, fallback: LONG, check: orNull(shape({ fileVersion: whole, output: text(80), ...act })),
+    offset: maybe(orNull(whole)), timebase: maybe(text()), format: maybe(text()), runs: maybe(list(shape({ what: oneOf(CUE_RUNS.map((r) => r.id)), note: LONG, fileVersion: whole, ...act }), 500)) }),
   vendor: shape({ id: isSharedId, name, category: oneOf(VENDOR_CATEGORIES.map((c) => c.id)), contact: text(), email: text(), city: text(), documents: list(shape({ id: text(80), title: name, link, until: maybeDay }), 500), hidden }),
   purchase: shape({
     id: isSharedId, code: text(20), scope: text(80), title: name, kind: oneOf(["goods", "service"]), department: oneOf(DEPARTMENTS), ownerId: who, approverId: who, site: text(), needBy: maybeDay, budget: orNull(amount), link,
     lines: list(shape({ id: text(80), item: name, quantity: amount, unit: text(), spec: LONG, criteria: LONG }), 500), spec: whole, state: oneOf(["draft", "submitted", "approved", "returned"]), note: LONG,
-    approved: orNull(shape({ spec: whole, budget: amount, ...act })), closed: LONG, history, hidden,
+    approved: orNull(shape({ spec: whole, budget: amount, ...act })), closed: LONG, history, hidden, forBooking: maybe(text(80)), rider: maybe(whole),
     rates: (x) => isRecord(x) && Object.entries(x).every(([k, v]) => currency(k) && amount(v) && v !== 0),
     invites: list(shape({
       vendorId: text(80), at: time, deadline: day, messages: list(note), withdrawn: yes,
@@ -186,6 +188,7 @@ export function whyNotSaved(kind: BusinessKind, before: unknown, after: unknown,
     kept(old?.versions, x.versions, (v, w) => same(without(v, "answer", "note"), without(w, "answer", "note")) && (v.answer === null || (v.answer === w.answer && v.note === w.note)));
   } else if (kind === "cue") {
     const old = before as Cue | null, x = after as Cue;
+    kept(old?.runs, x.runs ?? []);
     need(!x.check || same(old?.check, x.check) || x.check.by === me, NAME);
   } else if (kind === "vendor") kept((before as Vendor | null)?.documents, (after as Vendor).documents);
   else if (kind === "purchase") {

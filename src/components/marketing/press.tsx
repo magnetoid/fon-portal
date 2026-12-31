@@ -12,6 +12,7 @@ import { When } from "../cases/parts";
 import { dateText, FileLink, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, OPTIONS, SelectField, TextField } from "../work/fields";
+import { StaleNote } from "../shared/reach";
 import { MarketingPage, useMarketingData } from "./parts";
 
 type Data = ReturnType<typeof useMarketingData>;
@@ -65,6 +66,7 @@ function ReleaseCard({ d, r, onEdit }: { d: Data; r: Release; onEdit: () => void
       {r.correction ? <p className="returned">{r.correction}. Correct the text and issue a new version.</p> : null}
       {r.review === "changes" ? <p className="returned">{r.note}</p> : null}
       <p style={{ whiteSpace: "pre-wrap" }}>{r.text || "No text yet."}</p>
+      <StaleNote scope={r.scope} texts={[r.title, r.text]} />
       <h3>Facts in the text</h3>
       {r.facts.length ? <ul className="rows">{r.facts.map((f) => <li key={f.id}><div><b>{f.text}</b><small>{f.source}{f.confirmed ? <> · confirmed by {personName(f.confirmed.by)}, <When at={f.confirmed.at} /></> : ""}</small></div>{f.confirmed ? null : <span className="badge badge-review">Not confirmed</span>}{d.canEdit ? <span className="inline-actions wrap">{f.confirmed ? null : <button type="button" className="button button-small" onClick={() => changePress((x, a) => confirmFact(x, r.id, f.id, a))}>Confirm<span className="sr-only">: {f.text}</span></button>}<button type="button" className="text-button" onClick={() => setFact(f)}>Change<span className="sr-only">: {f.text}</span></button><button type="button" className="text-button" onClick={() => changePress((x) => removeFact(x, r.id, f.id))}>Remove<span className="sr-only">: {f.text}</span></button></span> : null}</li>)}</ul> : <p className="quiet">None yet. A text cannot go out without them.</p>}
       {pitches.length ? <><h3>Who knows about it</h3><ul className="rows">{pitches.toReversed().map((p) => <li key={p.id}><div><b>{who(p.journalistId)}</b><small>Version {p.n} · {personName(p.by)}, <When at={p.at} /></small>{p.notes.map((n, i) => <small key={i}>{n.text}</small>)}{old.includes(p) ? <small className="loss">Has a version that is no longer right</small> : null}</div><span className={`badge badge-${PITCH[p.state][1]}`}>{PITCH[p.state][0]}</span>{d.canEdit ? <button type="button" className="text-button" onClick={() => setAnswering(p)}>Add the answer<span className="sr-only"> of {who(p.journalistId)}</span></button> : null}</li>)}</ul></> : null}

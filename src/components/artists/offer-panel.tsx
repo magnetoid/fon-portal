@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { agree, emptyTerms, issue, letterValues, MONEY, payments, money as amount, saveDraft, type Booking, type Status, type Terms } from "@/data/artists";
+import { agree, emptyTerms, issue, letterValues, MONEY, payments, money as amount, saveDraft, signerOf, type Booking, type Status, type Terms } from "@/data/artists";
 import { changeArtists, changeArtistsAndCases } from "@/data/artists-store";
 import { fillIn } from "@/data/settings";
 import { useScopes, useSetup } from "@/data/setup-store";
@@ -14,6 +14,11 @@ import { DateField, NumberField, SelectField, TextField } from "../work/fields";
 import { Area, TermList } from "./parts";
 
 const ANSWER = { accepted: "Accepted", declined: "Declined", countered: "Answered with a counteroffer", replaced: "No longer valid" };
+
+function Signed({ b, n }: { b: Booking; n: number }) {
+  const s = signerOf(b, n);
+  return s ? <p>Accepted by <b>{s.name}</b>{s.role ? `, ${s.role}` : ""}, <When at={s.at} /></p> : null;
+}
 
 /** The draft, the version that counts now, and every version before it. */
 export function OfferPanel({ b, status, canEdit, money }: { b: Booking; status: Status; canEdit: boolean; money: boolean }) {
@@ -66,6 +71,7 @@ export function OfferPanel({ b, status, canEdit, money }: { b: Booking; status: 
             <summary><b>Version {o.n}</b><span className="quiet">{o.from === "fon" ? `From FoN, ${personName(o.by)}` : `From ${b.agency || b.artist}`} <When at={o.at} /></span><span className="badge">{b.dealN === o.n ? "Agreed" : o.answer ? ANSWER[o.answer] : o.from === "them" ? "Waiting for FoN" : "Waiting for an answer"}</span></summary>
             <div>
               {money && o.comment ? <p>“{o.comment}”</p> : null}
+              <Signed b={b} n={o.n} />
               <TermList terms={o.terms} before={b.offers.find((x) => x.n === o.n - 1)?.terms} money={money} />
               {money && o.letter ? <Sheet stationery={stationery} body={o.letter} /> : null}
             </div>

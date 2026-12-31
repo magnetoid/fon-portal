@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { riderChanged, riderOf } from "@/data/artists";
 import { purchaseSteps, type PurchaseStep } from "@/data/purchases";
 import { usePurchasing } from "@/data/purchases-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { inEpisode, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
+import { useArtistData } from "../artists/parts";
 import { purchaseHref } from "./parts";
 
 /** Purchasing that waits for one person, or for anybody when `personId` is empty. */
 export function usePurchaseSteps(roleId: string, episodeId: string, personId: string) {
   const may = useAccess(roleId);
-  return purchaseSteps(usePurchasing(), useToday(), personId).filter((x) => inEpisode(x, episodeId) && may("Purchases", x.scope, x.text === "Approve the purchase" ? "approve" : "edit"));
+  const s = usePurchasing(), { s: artists, cases } = useArtistData();
+  const riders = s.purchases.filter((p) => p.forBooking && !p.closed && (!personId || p.ownerId === personId) && may("Bookings", p.scope, "read") && riderChanged(riderOf(artists.bookings.find((b) => b.id === p.forBooking), cases), p.rider)).map((p): PurchaseStep => ({ id: `${p.id} rider`, purchaseId: p.id, scope: p.scope, title: p.title, text: "Check the changed rider", tab: "request", ownerId: p.ownerId }));
+  return [...purchaseSteps(s, useToday(), personId), ...riders].filter((x) => inEpisode(x, episodeId) && may("Purchases", x.scope, x.text === "Approve the purchase" ? "approve" : "edit"));
 }
 
 export function PurchaseSteps({ steps }: { steps: PurchaseStep[] }) {

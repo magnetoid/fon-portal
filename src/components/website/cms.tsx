@@ -13,7 +13,7 @@ import { useProduction } from "@/data/production-store";
 import { useAccess } from "@/data/settings-store";
 import type { Episode } from "@/data/setup";
 import { useScopes, useSetup } from "@/data/setup-store";
-import { addEvent, addPost, addRecording, catalogue, changesOf, checkRecording, dateLine, docOf, drift, emptyEvent, freeTexts, fromEpisode, isChanged, nameOf, newerText, PAGES, problemOf, publicSets, publish, published, removeRecording, restore, saveSeason, setOwner, stageOf, takeOffline, takeSets, takeText, type Around, type Doc, type EventContent, type List, type PageContent, type Post, type PostContent, type R, type Website } from "@/data/website";
+import { addEvent, addPost, addRecording, catalogue, changesOf, checkRecording, dateLine, docOf, drift, emptyEvent, freeTexts, fromEpisode, isChanged, nameOf, newerText, PAGES, problemOf, publicSets, publish, published, removeRecording, restore, saveSeason, setOwner, stageOf, takeOffline, takeDetails, takeSets, takeText, type Around, type Doc, type EventContent, type List, type PageContent, type Post, type PostContent, type R, type Website } from "@/data/website";
 import { changeWebsite, resetWebsite, useWebsite } from "@/data/website-store";
 import { CURRENT_PERSON_ID, personName, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
@@ -145,7 +145,7 @@ function EventCard({ d, episode }: { d: Doc<EventContent>; episode?: Episode }) 
     <DocCard list="events" d={d} href={`/website/events/${published(d)?.slug ?? c.slug}`} hints={drift(d, episode, p, a)}
       notes={stage === "event" && sets ? [...(c.from ? [`The draft has timetable version ${c.from}.`] : []), ...sets.held.map((x) => `Not in the lineup yet. ${x}`)] : []}
       note={`${episode ? `${episode.code}, run in the portal` : "Only on the website"} · Season ${c.season} · ${stage === "concept" ? "did not open" : dateLine(c)}`}
-      extra={sets?.n && stage === "event" && may(FN, d.scope, "edit") ? <><button type="button" className="button" onClick={() => setProblem(changeWebsite((s, act) => takeSets(s, d.id, p, a, act)))}>Take the timetable, version {sets.n}</button><Problem text={problem} /></> : null} />
+      extra={episode && stage === "event" && may(FN, d.scope, "edit") ? <><button type="button" className="button" onClick={() => setProblem(changeWebsite((s, act) => takeDetails(s, d.id, episode, act)))}>Take the details from Setup</button>{sets?.n ? <button type="button" className="button" onClick={() => setProblem(changeWebsite((s, act) => takeSets(s, d.id, p, a, act)))}>Take the timetable, version {sets.n}</button> : null}<Problem text={problem} /></> : null} />
   );
 }
 function Events() {

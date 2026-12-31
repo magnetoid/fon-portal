@@ -35,11 +35,13 @@ function together(id: string): string[] {
   const purchaseId = orders.find((o) => o.id === key)?.purchaseId;
   return purchaseId ? [businessId("purchase", purchaseId), ...orders.filter((o) => o.purchaseId === purchaseId && o.id !== key).map((o) => businessId("order", o.id))] : [];
 }
+/** Two sets that changed places. One after the other, the first would land on the time of the second. */
+const atOnce = (id: string) => { const [kind, key] = id.split(":"); return kind !== "booking" ? [] : [...new Set(getArtists().bookings.find((b) => b.id === key)?.history.flatMap((h) => (h.swap ? [businessId("booking", h.swap)] : [])))]; };
 const hiddenIn = (e: BusinessEntry) => ("hidden" in e.record ? e.record.hidden : undefined);
 
 const sync = createRecordSync<BusinessEntry, SavedBusiness>({
   key: "fon-business-sync-v1", url: "/api/business", afterTyping: 800, lookAgain: 30_000,
-  all, setAll, name: nameOf, isShared: (e) => isSharedBusiness(e, now(), getEpisodes()), toInput: toBusinessInput, fromSaved: toBusinessEntry, onChange: onBusinessChange, together,
+  all, setAll, name: nameOf, isShared: (e) => isSharedBusiness(e, now(), getEpisodes()), toInput: toBusinessInput, fromSaved: toBusinessEntry, onChange: onBusinessChange, together, atOnce,
   // Somebody's rights changed, so they now see more or less of the same version.
   differs: (saved, here) => hiddenIn(saved) !== hiddenIn(here),
   parent: (e) => (e.kind === "approval" || e.kind === "cue" ? businessId("booking", e.record.bookingId) : e.kind === "order" ? businessId("purchase", e.record.purchaseId) : null),

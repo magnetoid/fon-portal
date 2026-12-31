@@ -9,10 +9,12 @@ import { changeProduction, useNow } from "@/data/production-store";
 import { cleared, forGate } from "@/data/readiness";
 import { CURRENT_PERSON_ID, personName } from "@/data/work";
 import { Area } from "../artists/parts";
+import { Pickups } from "../artists/pickups";
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, Person, SelectField, TextField } from "../work/fields";
 import { Badge, ProductionPage, useProductionData, type ProductionData } from "./parts";
+import { Cues } from "./cues";
 import { OfflineCopy, OfflineLog } from "./offline";
 import { SaveRelease } from "./save-release";
 
@@ -41,6 +43,8 @@ export function ShowDayScreen() {
           {pending ? <div className="returned"><b>Waiting for {personName(pending.to)} to take control.</b> {pending.note}{pending.open.length ? ` ${pending.open.length} open ${pending.open.length === 1 ? "incident goes" : "incidents go"} along.` : ""}{canEdit ? <div className="inline-actions wrap stacked">{pending.to === CURRENT_PERSON_ID ? <button type="button" className="button button-small button-primary" onClick={() => run((x, act) => takeOver(x, pending.id, act))}>Take control</button> : null}{pending.from === CURRENT_PERSON_ID ? <button type="button" className="text-button" onClick={() => run((x, act) => recallHandover(x, pending.id, act))}>Take the handover back</button> : null}</div> : null}</div> : null}
         </section>
         <Now d={d} />
+        <Cues d={d} />
+        {scope && (d.may("Advancing", scope, "read") || d.may("Bookings", scope, "read")) ? <Pickups s={d.artists} scope={scope} /> : null}
         {scope ? <OfflineLog d={d} /> : null}
         <section className="panel" aria-label="Open incidents">
           <h2>Open incidents</h2>

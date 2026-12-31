@@ -1,11 +1,12 @@
 "use client";
 
+import { riderOf } from "@/data/artists";
 import { emptyLine, savePurchase, type Line, type Purchase, type PurchaseInput } from "@/data/purchases";
 import { changePurchasing } from "@/data/purchases-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, type Department } from "@/data/work";
-import { Area } from "../artists/parts";
+import { Area, useArtistData } from "../artists/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
@@ -15,9 +16,10 @@ const KINDS = [{ id: "goods", label: "Goods" }, { id: "service", label: "Service
 export function PurchaseForm({ purchase, scope, money, onSaved, onClose }: { purchase?: Purchase; scope: string; money: boolean; onSaved?: (id: string) => void; onClose: () => void }) {
   const may = useAccess(useWorkspace().roleId);
   const scopes = useScopes().filter((x) => may("Purchases", x.id, "edit"));
+  const { s: artists, cases } = useArtistData();
   const initial: PurchaseInput = purchase
-    ? { scope: purchase.scope, title: purchase.title, kind: purchase.kind, department: purchase.department, ownerId: purchase.ownerId, approverId: purchase.approverId, site: purchase.site, needBy: purchase.needBy, budget: purchase.budget, link: purchase.link, lines: purchase.lines }
-    : { scope, title: "", kind: "goods", department: "Production", ownerId: CURRENT_PERSON_ID, approverId: "finance-lead", site: "", needBy: null, budget: null, link: "", lines: [emptyLine([])] };
+    ? { scope: purchase.scope, title: purchase.title, kind: purchase.kind, department: purchase.department, ownerId: purchase.ownerId, approverId: purchase.approverId, site: purchase.site, needBy: purchase.needBy, budget: purchase.budget, link: purchase.link, forBooking: purchase.forBooking ?? "", rider: purchase.rider, lines: purchase.lines }
+    : { scope, title: "", kind: "goods", department: "Production", ownerId: CURRENT_PERSON_ID, approverId: "finance-lead", site: "", needBy: null, budget: null, link: "", forBooking: "", lines: [emptyLine([])] };
   return (
     <FormModal title={purchase ? `Edit ${purchase.code}` : "New purchase request"} saveLabel={purchase ? "Save" : "Open request"} initial={initial} onClose={onClose} onSave={(r) => {
       let id = purchase?.id ?? "";
@@ -31,16 +33,18 @@ export function PurchaseForm({ purchase, scope, money, onSaved, onClose }: { pur
     }}>
       {(r, set) => {
         const line = (id: string, change: Partial<Line>) => set({ lines: r.lines.map((l) => (l.id === id ? { ...l, ...change } : l)) });
+        const sets = may("Bookings", r.scope, "read") ? artists.bookings.filter((b) => b.scope === r.scope && (!b.ended || b.id === r.forBooking)) : [];
         return (
           <>
             {purchase?.state === "approved" ? <p className="quiet">A new budget, delivery place, day, file or line needs a new approval. Quotes for the old lines cannot be ordered.</p> : null}
             <div className="record-fields two stacked">
               <TextField label="What is it for" value={r.title} onChange={(title) => set({ title })} />
               <SelectField label="Type" value={r.kind} options={KINDS} onChange={(kind) => set({ kind: kind as Purchase["kind"] })} />
-              {purchase ? null : <SelectField label="Episode" value={r.scope} options={scopes} onChange={(v) => set({ scope: v })} />}
+              {purchase ? null : <SelectField label="Episode" value={r.scope} options={scopes} onChange={(v) => set({ scope: v, forBooking: "", rider: 0 })} />}
               <SelectField label="Department" value={r.department} options={OPTIONS.department} onChange={(d) => set({ department: d as Department })} />
               <SelectField label="Buyer" value={r.ownerId} options={OPTIONS.people} onChange={(ownerId) => set({ ownerId })} />
               <SelectField label="Approver" value={r.approverId} options={OPTIONS.people} onChange={(approverId) => set({ approverId })} />
+              {sets.length ? <SelectField label="For an artist" value={r.forBooking ?? ""} empty="No artist" options={sets.map((b) => ({ id: b.id, label: b.artist }))} onChange={(forBooking) => set({ forBooking, rider: riderOf(sets.find((b) => b.id === forBooking), cases) })} /> : null}
               <TextField label="Delivery place" value={r.site} onChange={(site) => set({ site })} />
               <DateField label="Needed by" value={r.needBy} onSave={(needBy) => set({ needBy })} />
               {money ? <NumberField label="Budget in EUR, before tax" min={0} value={r.budget} onChange={(budget) => set({ budget })} /> : null}

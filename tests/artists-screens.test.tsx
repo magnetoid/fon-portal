@@ -69,7 +69,40 @@ it("prepares and sends an offer, and the artist can answer it", async () => {
   search = "booking=b3&tab=artist";
   show(<BookingsScreen />);
   await click("Accept version 1");
+  await userEvent.click(modal().getByText("Accept the offer"));
+  expect(modal().getByRole("alert")).toBeTruthy();
+  await userEvent.type(modal().getByLabelText("Your full name"), "Kim Vale");
+  await userEvent.type(modal().getByLabelText("Your role, such as manager"), "Agent");
+  await userEvent.click(modal().getByText("Accept the offer"));
   expect(screen.getByText("Accepted, to confirm")).toBeTruthy();
+  cleanup();
+  search = "booking=b3";
+  show(<BookingsScreen />);
+  expect(screen.getByText("Kim Vale", { selector: "b" })).toBeTruthy();
+});
+
+it("swaps two agreed sets, and lists the journeys of the show day", async () => {
+  search = "booking=b2";
+  const { unmount } = show(<BookingsScreen />);
+  expect(screen.queryByRole("button", { name: "Swap with another set" })).toBeNull();
+  await click("Agree to version 2");
+  await click("Swap with another set");
+  await userEvent.click(modal().getByText("Swap the sets"));
+  expect(saved<Artists>("fon-artists-v1").bookings.slice(0, 2).map((b) => b.slot.start.slice(11))).toEqual(["21:30", "23:30"]);
+  unmount();
+  search = "booking=b1&tab=day";
+  show(<BookingsScreen />);
+  await click("Edit the day");
+  await userEvent.click(modal().getByText("Add a journey"));
+  fireEvent.change(modal().getByLabelText("Flight, train, van or car"), { target: { value: "Flight" } });
+  fireEvent.change(modal().getByLabelText("Airport or station"), { target: { value: "LIS" } });
+  fireEvent.change(modal().getByLabelText("Arrives at"), { target: { value: "2027-03-13T14:00" } });
+  fireEvent.change(modal().getByLabelText("Pickup time"), { target: { value: "2027-03-13T14:40" } });
+  await userEvent.click(modal().getByText("Save"));
+  cleanup();
+  search = "";
+  show(<AdvancingScreen />);
+  expect(region("Pickups").getByText("No driver")).toBeTruthy();
 });
 
 it("hides fees, letters and notes from a role without those rights", async () => {

@@ -12,7 +12,10 @@ export type Requirement = {
   /** The last day the document has to be valid, usually the end of load-out. */
   needed: string | null;
   evidence: Evidence[]; waived: { reason: string; by: string; at: string } | null;
+  /** What happens on the night when this never arrives. */
+  without?: string;
 };
+export type Deadline = { scope: Scope; gate: Gate; by: string; ownerId: string };
 export type Decision = { id: string; scope: Scope; gate: Gate; go: boolean; note: string; by: string; at: string };
 
 export type State = "missing" | "submitted" | "returned" | "reviewed" | "expired" | "waived";
@@ -38,7 +41,7 @@ export function saveRequirement(s: Production, input: Requirement): R {
   if (!input.title.trim()) return "Enter what has to be proven.";
   const old = s.requirements.find((r) => r.id === input.id);
   // Evidence and waivers change only through their own steps.
-  const next = { ...input, title: input.title.trim(), place: input.place.trim(), id: input.id || nextId("q", s.requirements), evidence: old?.evidence ?? [], waived: old?.waived ?? null };
+  const next = { ...input, title: input.title.trim(), place: input.place.trim(), ...(input.without === undefined ? {} : { without: input.without.trim() }), id: input.id || nextId("q", s.requirements), evidence: old?.evidence ?? [], waived: old?.waived ?? null };
   const twin = s.requirements.find((r) => r.id !== next.id && r.scope === next.scope && r.gate === next.gate && r.title.toLowerCase() === next.title.toLowerCase() && r.place.toLowerCase() === next.place.toLowerCase());
   return twin ? "This requirement is already on the list." : { ...s, requirements: swap(s.requirements, next) };
 }
@@ -90,6 +93,12 @@ export function decideGate(s: Production, scope: Scope, gate: Gate, go: boolean,
   if (!go && !note.trim()) return "Say why not.";
   return { ...s, decisions: [...s.decisions, { id: nextId("g", s.decisions), scope, gate, go, note: note.trim(), ...act }] };
 }
+export const deadlineOf = (s: Production, scope: Scope, gate: Gate) => s.deadlines?.find((d) => d.scope === scope && d.gate === gate);
+export function saveDeadline(s: Production, input: Deadline): R {
+  const rest = (s.deadlines ?? []).filter((d) => !(d.scope === input.scope && d.gate === input.gate));
+  if (!input.by) return { ...s, deadlines: rest };
+  return input.ownerId ? { ...s, deadlines: [...rest, input] } : "Choose who decides.";
+}
 /** `stale`: something stopped being cleared after the yes, so the yes no longer counts. */
 export function gateState(s: Production, scope: Scope, gate: Gate, today: string) {
   const list = forGate(s, scope, gate);
@@ -98,7 +107,12 @@ export function gateState(s: Production, scope: Scope, gate: Gate, today: string
   return { total: list.length, open, last, stale: !!last?.go && open.length > 0 };
 }
 
-export const readinessSteps = (s: Production, today: string) => s.requirements.flatMap((r) => {
+const decisionSteps = (s: Production, today: string) => (s.deadlines ?? []).flatMap((d) => {
+  const { last, stale, open } = gateState(s, d.scope, d.gate, today);
+  if (!today || d.by > addDays(today, 7) || (last?.go && !stale)) return [];
+  return [{ id: `${d.scope} ${d.gate} decide`, text: "Decide on an opening", title: `${gateLabel(d.gate)}${open.length ? `, ${open.length} still open` : ""}`, scope: d.scope, ownerId: d.ownerId, href: `/readiness?gate=${d.gate}&episode=${d.scope}`, fn: "Readiness & documents" }];
+});
+export const readinessSteps = (s: Production, today: string) => [...decisionSteps(s, today), ...s.requirements.flatMap((r) => {
   const state = stateOf(r, today);
   const step = (text: string, ownerId: string) => [{ id: `${r.id} ${text}`, text, title: r.title, scope: r.scope, ownerId, href: `/readiness?requirement=${r.id}`, fn: "Readiness & documents" }];
   if (state === "submitted") return step("Review a document", r.reviewerId);
@@ -106,5 +120,5 @@ export const readinessSteps = (s: Production, today: string) => s.requirements.f
   if (state === "expired" || endsSoon(r, today)) return step("Renew a document", r.ownerId);
   // A missing document asks for attention two weeks before it is due.
   return state === "missing" && r.due && today && r.due <= addDays(today, 14) ? step("Send a document", r.ownerId) : [];
-});
+})];
 export const reviewText = (e: Evidence) => (e.review ? `${e.review.ok ? "Accepted" : "Returned"} by ${personName(e.review.by)}${e.review.note ? `: ${e.review.note}` : ""}` : "Waiting for review");

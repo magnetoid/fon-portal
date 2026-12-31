@@ -8,7 +8,7 @@ import { useSetup } from "@/data/setup-store";
 import { useToday } from "@/data/work-store";
 import { FormModal } from "../settings/form-modal";
 import { Sheet } from "../setup/documents-view";
-import { NumberField } from "../work/fields";
+import { NumberField, TextField } from "../work/fields";
 import { Area, TermList, usageText } from "./parts";
 
 type Seen = ReturnType<typeof artistView>;
@@ -41,21 +41,28 @@ export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen
   const { stationery } = useSetup();
   const [countering, setCountering] = useState(false);
   const [problem, setProblem] = useState("");
-  const answer = (kind: "accepted" | "declined") => setProblem(changeArtists((s, act) => respond(s, id, offer.n, kind, {}, "", today, act), PARTY));
+  const [accepting, setAccepting] = useState(false);
+  const decline = () => setProblem(changeArtists((s, act) => respond(s, id, offer.n, "declined", {}, "", today, act), PARTY));
   return (
     <article className="revision">
       <p><b>Version {offer.n}</b> <span className="badge">{offer.agreed ? "Agreed" : offer.from === "them" ? "FoN is reading your counteroffer" : offer.answer === "accepted" ? "You accepted. FoN confirms next" : offer.answer === "declined" ? "You declined" : "Waiting for you"}</span></p>
+      {offer.signed ? <p>Accepted by {offer.signed}.</p> : null}
       {offer.comment ? <p>“{offer.comment}”</p> : null}
       <TermList terms={offer.terms} money />
       {offer.letter ? <Sheet stationery={stationery} body={offer.letter} /> : null}
       {offer.from === "fon" && !offer.answer ? (
         <div className="inline-actions wrap">
-          <button type="button" className="button button-small button-primary" onClick={() => answer("accepted")}>Accept version {offer.n}</button>
+          <button type="button" className="button button-small button-primary" onClick={() => setAccepting(true)}>Accept version {offer.n}</button>
           <button type="button" className="button button-small" onClick={() => setCountering(true)}>Send a counteroffer</button>
-          <button type="button" className="button button-small" onClick={() => window.confirm("Decline this offer? The booking ends.") && answer("declined")}>Decline</button>
+          <button type="button" className="button button-small" onClick={() => window.confirm("Decline this offer? The booking ends.") && decline()}>Decline</button>
         </div>
       ) : null}
       {problem ? <p role="alert" className="field-error">{problem}</p> : null}
+      {accepting ? (
+        <FormModal title={`Accept version ${offer.n}`} saveLabel="Accept the offer" initial={{ name: "", role: "" }} onClose={() => setAccepting(false)} onSave={(signer) => changeArtists((s, act) => respond(s, id, offer.n, "accepted", {}, "", today, act, signer), PARTY)}>
+          {(r, set) => <><p>You accept these terms for the artist. FoN keeps your name with this version. The contract follows.</p><div className="record-fields two"><TextField label="Your full name" value={r.name} onChange={(name) => set({ name })} /><TextField label="Your role, such as manager" value={r.role} onChange={(role) => set({ role })} /></div></>}
+        </FormModal>
+      ) : null}
       {countering ? (
         <FormModal title="Counteroffer" saveLabel="Send counteroffer" initial={{ fee: offer.terms.fee, deposit: offer.terms.deposit, billing: offer.terms.billing, travel: offer.terms.travel, comment: "" }} onClose={() => setCountering(false)} onSave={({ comment, ...change }) => changeArtists((s, act) => respond(s, id, offer.n, "counter", change, comment, today, act), PARTY)}>
           {(r, set) => (

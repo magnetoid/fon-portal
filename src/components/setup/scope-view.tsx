@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { evaluate, euro } from "@/data/plan";
-import { checkEpisode, dueChanges, FUNCTIONS_OF_AN_EVENT, planOf, stillOpen } from "@/data/setup";
+import { checkEpisode, dueChanges, FUNCTIONS_OF_AN_EVENT, moveDate, planOf, stillOpen } from "@/data/setup";
 import { useSetup } from "@/data/setup-store";
-import { formatDate } from "@/data/work";
+import { CURRENT_PERSON_ID, formatDate, personName } from "@/data/work";
 import { useToday, useWork } from "@/data/work-store";
+import { When } from "../cases/parts";
+import { ReachPanel } from "../shared/reach";
 import { TextField } from "../work/fields";
 import { DetailFields, useEpisode, WorkPicker } from "./episode-parts";
 
@@ -18,6 +20,8 @@ export function ScopeView() {
   const [error, setError] = useState("");
   // Only the detail fields wait for Save. The work list saves at once.
   const shown = draft ?? episode;
+  const [reason, setReason] = useState("");
+  const leaves = !!episode.date && shown.date !== episode.date;
   const moving = dueChanges(work, episode).length;
   const open = stillOpen(episode);
   function saveDetails() {
@@ -25,8 +29,11 @@ export function ScopeView() {
     setError(problem);
     if (problem) return;
     const { name, formatId, ownerId, venue, city, date, capacity, timeZone, venueContact, handover } = shown;
-    save({ name: name.trim(), formatId, ownerId, venue, city, date, capacity, timeZone, venueContact, handover });
+    const move = moveDate(episode, date, reason, { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
+    if (typeof move === "string") return setError(move);
+    save({ name: name.trim(), formatId, ownerId, venue, city, ...move, capacity, timeZone, venueContact, handover });
     setDraft(null);
+    setReason("");
   }
   return (
     <>
@@ -38,10 +45,13 @@ export function ScopeView() {
           <TextField label="Venue contact" value={shown.venueContact} onChange={(venueContact) => setDraft({ ...shown, venueContact })} />
           <TextField label="Handover notes" value={shown.handover} onChange={(handover) => setDraft({ ...shown, handover })} />
         </div>
+        {leaves ? <div className="stacked"><TextField label={`Why the event leaves ${formatDate(episode.date!)} ${episode.date!.slice(0, 4)}`} value={reason} onChange={setReason} /><p className="quiet">Nothing else moves by itself. After you save, the list below names every place that still has the old date.</p></div> : null}
         {error ? <p role="alert" className="field-error">{error}</p> : null}
         <div className="form-actions"><button type="button" className="button button-primary" disabled={!draft} onClick={saveDetails}>Save details</button></div>
         {moving ? <p role="status">{moving} {moving === 1 ? "deadline" : "deadlines"} can move with the event date. <Link href="/setup?view=tasks">Review them</Link></p> : null}
+        {episode.moves?.length ? <details><summary>The date moved {episode.moves.length === 1 ? "once" : `${episode.moves.length} times`}</summary><ul className="rows">{episode.moves.toReversed().map((m) => <li key={m.at}><div><b>{formatDate(m.from)} {m.from.slice(0, 4)} to {m.to ? `${formatDate(m.to)} ${m.to.slice(0, 4)}` : "no date yet"}</b><small>{m.reason} · {personName(m.by)}, <When at={m.at} /></small></div></li>)}</ul></details> : null}
       </section>
+      <ReachPanel episode={episode} />
       <section className="panel">
         <h2>Work this episode needs</h2>
         <p>Choosing work creates no tasks. Removing it here keeps tasks that already exist. <Link href="/setup?view=tasks">Open the task generator</Link></p>

@@ -10,6 +10,8 @@ export type Plot = { id: string; scope: Scope; label: string; location: string; 
 export type SiteDeal = {
   id: string; scope: Scope; vendorId: string; sells: string; currency: string; rent: number; share: number; minimum: number; basis: string; agreed: boolean;
   hold: { plotId: string; from: string; to: string } | null; sales: number | null; expenses: number; ended: string;
+  /** Who answers on the site, the organisation whose passes they use, and the yes of production before they open. */
+  contact?: string; phone?: string; organisationId?: string; signed?: { by: string; at: string; note: string } | null;
 };
 export const emptyPlot = (scope: Scope): Plot => ({ id: "", scope, label: "", location: "", size: "", needs: "" });
 export function savePlot(s: Production, input: Plot): R {
@@ -28,7 +30,8 @@ export function saveDeal(s: Production, input: SiteDeal): R {
   if (input.sales !== null && !input.agreed) return "Agree the terms before you enter the sales.";
   // A yes belongs to the terms it was given for.
   const agreed = input.agreed && !(old?.agreed && terms(old) !== terms(input));
-  return { ...s, deals: swap(s.deals, { ...input, agreed, id: input.id || nextId("d", s.deals), hold: old?.hold ?? null, ended: "" }) };
+  const signed = agreed && old && terms(old) === terms(input) && old.sells === input.sells ? old.signed : null;
+  return { ...s, deals: swap(s.deals, { ...input, ...(signed || old?.signed ? { signed } : {}), agreed, id: input.id || nextId("d", s.deals), hold: old?.hold ?? null, ended: "" }) };
 }
 const live = (s: Production) => s.deals.filter((d) => !d.ended);
 export const holderOfPlot = (s: Production, plotId: string) => live(s).filter((d) => d.hold?.plotId === plotId);
@@ -42,9 +45,19 @@ export function holdPlot(s: Production, dealId: string, hold: { plotId: string; 
   if (hold.to < hold.from) return "The last day is before the first.";
   const other = holderOfPlot(s, hold.plotId).find((x) => x.id !== dealId && x.hold!.from <= hold.to && hold.from <= x.hold!.to);
   if (other) return `${nameOf(other.vendorId)} has this plot from ${formatDate(other.hold!.from)} to ${formatDate(other.hold!.to)}.`;
-  return { ...s, deals: swap(s.deals, { ...d, hold }) };
+  return { ...s, deals: swap(s.deals, { ...d, hold, ...(d.signed ? { signed: null } : {}) }) };
 }
-export const releasePlot = (s: Production, dealId: string): Production => ({ ...s, deals: s.deals.map((d) => (d.id === dealId ? { ...d, hold: null } : d)) });
+/** What still stops a trader from opening. */
+export function traderGaps(s: Production, d: SiteDeal): string[] {
+  const org = s.organisations.find((o) => o.id === d.organisationId);
+  return [...(d.agreed ? [] : ["the terms are not agreed"]), ...(d.hold ? [] : ["no plot is held"]), ...(d.contact?.trim() ? [] : ["nobody answers on the site"]), ...(!org ? ["no passes are linked"] : quotaUsed(s, org.id) ? [] : ["no pass is approved"])];
+}
+export function signOff(s: Production, dealId: string, note: string, act: Act): R {
+  const d = s.deals.find((x) => x.id === dealId)!, gaps = traderGaps(s, d);
+  if (d.ended) return "This agreement has ended.";
+  return gaps.length ? `Not yet: ${gaps.join(", ")}.` : { ...s, deals: swap(s.deals, { ...d, signed: { ...act, note: note.trim() } }) };
+}
+export const releasePlot = (s: Production, dealId: string): Production => ({ ...s, deals: s.deals.map((d) => (d.id === dealId ? { ...d, hold: null, ...(d.signed ? { signed: null } : {}) } : d)) });
 export function endDeal(s: Production, dealId: string, reason: string): R {
   if (!reason.trim()) return "Say why it ends.";
   return { ...s, deals: s.deals.map((d) => (d.id === dealId ? { ...d, ended: reason.trim(), hold: null } : d)) };
@@ -59,7 +72,7 @@ export type Category = { id: string; scope: Scope; name: string; zoneIds: string
 export type Organisation = { id: string; scope: Scope; name: string; contact: string; categoryId: string; quota: number };
 export type PassState = "submitted" | "returned" | "approved" | "revoked";
 /** `zoneIds` is a copy from the moment of approval, so a later change of the category does not widen a pass. */
-export type Nomination = { id: string; organisationId: string; name: string; role: string; version: number; state: PassState; note: string; zoneIds: string[] };
+export type Nomination = { id: string; organisationId: string; name: string; role: string; version: number; state: PassState; note: string; zoneIds: string[]; /** The pass that this one took the place of. */ replaces?: string };
 export type Row = { key: string; nominationId: string; version: number; action: "issue" | "revoke"; name: string; organisation: string; category: string; zone: string; date: string; gate: string; answer: "waiting" | "accepted" | "rejected"; reason: string };
 export type Batch = { id: string; scope: Scope; code: string; at: string; by: string; rows: Row[] };
 
@@ -121,6 +134,33 @@ export function correctPass(s: Production, id: string, change: { name: string; r
   if (s.nominations.some((x) => x.id !== id && x.organisationId === n.organisationId && x.state !== "revoked" && same(x.name, name))) return "This name was already sent.";
   return putPass(s, { ...n, name, role: change.role.trim(), version: n.version + 1, state: "submitted", note: "" });
 }
+
+/** Somebody else comes. The old pass ends in the same step, so two people never share one place. */
+export function replacePass(s: Production, id: string, version: number, change: { name: string; role: string }, reason: string): R {
+  const n = s.nominations.find((x) => x.id === id)!, name = clean(change.name);
+  if (n.version !== version) return "The name was corrected in the meantime. Read it again.";
+  if (n.state === "revoked") return "This pass has ended.";
+  if (!name) return "Enter who comes instead.";
+  if (!reason.trim()) return "Say why somebody else comes.";
+  if (s.nominations.some((x) => x.organisationId === n.organisationId && x.state !== "revoked" && same(x.name, name))) return "This name was already sent.";
+  const ended = putPass(s, { ...n, state: "revoked", note: `Replaced by ${name}: ${reason.trim()}` });
+  return { ...ended, nominations: [...ended.nominations, { id: nextId("n", ended.nominations), organisationId: n.organisationId, name, role: change.role.trim(), version: 1, state: "submitted", note: "", zoneIds: [], replaces: id }] };
+}
+export type GateRow = { key: string; zone: Zone; name: string; role: string; organisation: string; answer: "yes" | "ask" | "no"; text: string };
+/** Whom a gate lets in on one day. A pass that ended says no at once, also while the provider still has to remove it. */
+export function gateList(s: Production, scope: Scope): GateRow[] {
+  const order = { no: 0, ask: 1, yes: 2 };
+  return s.nominations.filter((n) => orgOf(s, n).scope === scope).flatMap((n) => n.zoneIds.flatMap((id): GateRow[] => {
+    const zone = s.zones.find((z) => z.id === id);
+    if (!zone) return [];
+    // The reason stays in the office: it can be about somebody's health.
+    const next = s.nominations.find((x) => x.replaces === n.id);
+    const provider = passZones(s, n).find((z) => z.zone.id === id)?.state;
+    const [answer, text]: [GateRow["answer"], string] = n.state === "revoked" ? ["no", next ? `Replaced by ${next.name}` : "This pass has ended"] : n.state !== "approved" ? ["ask", "The name changed and is being reviewed"] : provider === "accepted" ? ["yes", "Has a pass"] : ["ask", "Approved, but the provider has not confirmed the pass"];
+    return [{ key: `${n.id}-${id}`, zone, name: n.name, role: n.role, organisation: orgOf(s, n).name, answer, text }];
+  })).sort((a, b) => a.zone.date.localeCompare(b.zone.date) || a.zone.gate.localeCompare(b.zone.gate) || a.zone.name.localeCompare(b.zone.name) || order[a.answer] - order[b.answer] || a.name.localeCompare(b.name));
+}
+export const gateCsv = (rows: GateRow[]): (string | number)[][] => [["Date", "Gate", "Zone", "Let in", "Name", "Role", "Organisation", "Why"], ...rows.map((r) => [r.zone.date, r.zone.gate, r.zone.name, { yes: "Yes", ask: "Ask the office", no: "No" }[r.answer], r.name, r.role, r.organisation, r.text])];
 
 const lastRow = (s: Production, key: string) => s.batches.findLast((b) => b.rows.some((r) => r.key === key))?.rows.find((r) => r.key === key);
 const content = (r: Row) => [r.name, r.organisation, r.category, r.zone, r.date, r.gate].join("|");

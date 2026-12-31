@@ -7,6 +7,8 @@ import { TopBar } from "@/components/top-bar";
 import { MyWork } from "@/components/work/my-work";
 import { WorkspaceProvider } from "@/components/workspace";
 import type { Purchasing } from "@/data/purchases";
+import { itemNamed, submit } from "@/data/cases";
+import { changeCase, getCases, resetCases } from "@/data/cases-store";
 import { resetPurchasing } from "@/data/purchases-store";
 import { FUNCTIONS, grantKey } from "@/data/settings";
 import { resetSettings, updateSettings } from "@/data/settings-store";
@@ -133,4 +135,29 @@ it("puts waiting purchases in My Work", async () => {
   show(<MyWork />);
   await userEvent.selectOptions(screen.getByLabelText(/^Owner|^Person|^Whose/), "creative-lead");
   expect(region("From purchases").getAllByRole("link").map((l) => l.textContent)).toContain("Approve the purchase");
+});
+
+it("asks to check a purchase again when the artist sends a new rider", async () => {
+  resetCases();
+  const { unmount } = show(<PurchasesScreen />);
+  await click("New purchase request");
+  type("What is it for", "Keyboard");
+  type("Item or service", "Keyboard");
+  await userEvent.selectOptions(modal().getByLabelText("For an artist"), "b1");
+  await userEvent.click(modal().getByText("Open request"));
+  unmount();
+  const n = saved().purchases[3].rider!;
+  expect(saved().purchases[3].forBooking).toBe("b1");
+  search = "purchase=r4";
+  const second = show(<PurchasesScreen />);
+  expect(screen.queryByText(/The rider of Nova Prado changed/)).toBeNull();
+  second.unmount();
+  const rider = () => itemNamed(getCases().find((c) => c.id === "c3")!, "Technical rider and stage plot")!;
+  while (rider().revisions.length < Math.max(n + 1, 2)) expect(changeCase("c3", (c, act) => submit(c, rider().id, rider().revisions.length, { text: "Two keyboards", link: "" }, act))).toBe("");
+  show(<PurchasesScreen />);
+  expect(screen.getByText(/The rider of Nova Prado changed/)).toBeTruthy();
+  await click(/^I checked version/);
+  expect(screen.queryByText(/The rider of Nova Prado changed/)).toBeNull();
+  expect(saved().purchases[3].rider).toBe(rider().revisions.length);
+  resetCases();
 });

@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { money as amount } from "@/data/artists";
-import { closePurchase, decidePurchase, leftToOrder, ordersOf, purchaseStatus, submitPurchase, vendorById, type Purchase, type Purchasing } from "@/data/purchases";
+import { checkRider, closePurchase, decidePurchase, leftToOrder, ordersOf, purchaseStatus, submitPurchase, vendorById, type Purchase, type Purchasing } from "@/data/purchases";
+import { riderChanged, riderOf } from "@/data/artists";
 import { changePurchasing, usePurchasing } from "@/data/purchases-store";
 import { PARTY } from "@/data/cases";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { inEpisode, personName, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
-import { Area } from "../artists/parts";
+import { Area, bookingHref, useArtistData } from "../artists/parts";
 import { DueText, When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
 import { OPTIONS, SelectField } from "../work/fields";
@@ -91,6 +92,9 @@ function PurchaseView({ s, p, tab: asked }: { s: Purchasing; p: Purchase; tab: s
   const mayDecide = may("Purchases", p.scope, "approve") && money && p.state === "submitted" && !p.closed;
   const tab = TABS.find((t) => t.id === asked)?.id ?? "request";
   const ordered = leftToOrder(s, p);
+  const { s: artists, cases } = useArtistData();
+  const artist = p.forBooking && may("Bookings", p.scope, "read") ? artists.bookings.find((b) => b.id === p.forBooking) : undefined;
+  const rider = riderOf(artist, cases);
   return (
     <div className="setup">
       <p className="record-path"><Link href="/purchases">Purchases</Link> / {p.code} / {scopeLabel(scopes, p.scope)}</p>
@@ -104,6 +108,7 @@ function PurchaseView({ s, p, tab: asked }: { s: Purchasing; p: Purchase; tab: s
           </div>
         ) : null}
         <Problem text={problem} />
+        {artist && !p.closed && riderChanged(rider, p.rider) ? <div className="returned stacked"><b>The rider of {artist.artist} changed.</b> It has version {rider}, and this request was worked out from version {p.rider || 1}. Check the lines and the cost before anything is ordered or changed. {canEdit ? <button type="button" className="button button-small" onClick={() => setProblem(changePurchasing((x, act) => checkRider(x, p.id, rider, act)))}>I checked version {rider}</button> : null}</div> : null}
         {p.closed ? <p className="returned stacked"><b>Closed:</b> {p.closed}</p> : null}
         {p.state === "returned" ? <p className="returned stacked"><b>Returned:</b> {p.note}</p> : null}
       </section>
@@ -116,6 +121,7 @@ function PurchaseView({ s, p, tab: asked }: { s: Purchasing; p: Purchase; tab: s
           <section className="panel" aria-label="Request">
             <dl className="summary">
               <div><dt>Delivery place</dt><dd>{p.site || "To confirm"}</dd></div>
+              {artist ? <div><dt>For</dt><dd><Link href={bookingHref(artist.id, "day")}>{artist.artist}</Link></dd></div> : null}
               <div><dt>Needed by</dt><dd>{dateText(p.needBy)}</dd></div>
               {money ? <div><dt>Budget before tax</dt><dd>{p.budget === null ? "Not set" : amount(p.budget, "EUR")}</dd></div> : null}
               <div><dt>Specification</dt><dd>Version {p.spec}{p.link ? <> · <FileLink link={p.link} /></> : null}</dd></div>

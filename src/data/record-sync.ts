@@ -29,6 +29,8 @@ type Options<T extends { id: string }, S extends Saved> = {
   within?: (id: string) => string[];
   /** Records that a new one may only be saved with, all or none. Then `url` takes a list and answers with `versions`. */
   together?: (id: string) => string[];
+  /** Records that changed in one step and make no sense apart. They go in one request also when none of them is new. */
+  atOnce?: (id: string) => string[];
   /** What to do with a new record that may not be saved. Answers with a sentence for the person, or nothing. */
   refusedNew: (record: T) => string;
   /** Sends whatever else is waiting, before the records are read again. */
@@ -123,8 +125,9 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     if (sending.has(id) || !name.trim() || run !== running) return;
     const version = state.get().versions[id] ?? 0;
     // Only when something in it is new. Two old records are saved one by one.
-    const others = (o.together?.(id) ?? []).flatMap((x) => { const r = x === id || !isWaiting(x) || sending.has(x) ? null : find(x); return r && o.isShared(r) ? [r] : []; });
-    const group = others.length && [record, ...others].some((r) => !isKnown(r.id)) ? [record, ...others] : [record];
+    const ready = (ids: string[] = []) => ids.flatMap((x) => { const r = x === id || !isWaiting(x) || sending.has(x) ? null : find(x); return r && o.isShared(r) ? [r] : []; });
+    const others = ready(o.together?.(id)), pair = ready(o.atOnce?.(id));
+    const group = pair.length ? [record, ...pair] : others.length && [record, ...others].some((r) => !isKnown(r.id)) ? [record, ...others] : [record];
     const before = new Map(group.map((r) => [r.id, state.get().versions[r.id] ?? 0]));
     const inputs = group.map((r) => o.toInput(r, before.get(r.id)!));
     const newOnes = group.length > 1 ? group.filter((r) => !before.get(r.id)).map((r) => r.id) : [];

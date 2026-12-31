@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PurchasesScreen } from "@/components/purchases/purchases";
 import { WorkspaceProvider } from "@/components/workspace";
-import { addNote, agree, askApproval, endBooking, emptyTerms, issue, respond, SAMPLE_ARTISTS, saveDraft, startBooking } from "@/data/artists";
+import { addNote, agree, askApproval, endBooking, emptyTerms, issue, respond, SAMPLE_ARTISTS, saveDraft, startBooking, swapSets } from "@/data/artists";
 import { changeArtists, changeArtistsAndCases, getArtists, resetArtists } from "@/data/artists-store";
 import { forgetBusiness, syncBusiness } from "@/data/business-sync";
 import { PARTY, SAMPLE_CASES, say, type Case } from "@/data/cases";
@@ -102,6 +102,18 @@ it("shares what people make, and never the samples or what belongs to them", asy
   expect(puts.map((p) => p.map((e) => e.kind))).toEqual([["booking"], ["approval"], ["case"]]);
   resetArtists(); resetCases();
   expect([getArtists().bookings.length, getArtists().bookings[0].notes, getCases().some((c) => c.party === "Quay")]).toEqual([SAMPLE_ARTISTS.bookings.length + 1, [], true]);
+});
+
+it("sends two sets that change places in one request", async () => {
+  await begin();
+  const one = offered("Oda"), two = offered("Uma");
+  good(changeArtists((s, act) => { const b = s.bookings.find((x) => x.id === two)!; return addNote({ ...s, bookings: s.bookings.map((x) => (x === b ? { ...b, slot: { ...slot, start: "2027-03-13T22:00", end: "2027-03-13T23:00" } } : x)) }, two, "Later", act); }));
+  for (const id of [one, two]) good(changeArtistsAndCases((s, cases, act) => agree(s, cases, id, 1, act)));
+  await tick(2000); puts = [];
+  good(changeArtists((s, act) => swapSets(s, one, two, act)));
+  await tick(2000);
+  expect(puts.map((p) => p.map((e) => e.record.id).toSorted())).toEqual([[one, two].toSorted()]);
+  expect([booking(one).slot.start, booking(two).slot.start]).toEqual(["2027-03-13T22:00", "2027-03-13T20:00"]);
 });
 
 it("saves an agreed offer with its case, and keeps neither when somebody was faster", async () => {

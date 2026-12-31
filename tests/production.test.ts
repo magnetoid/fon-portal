@@ -42,7 +42,8 @@ describe("timetable", () => {
     const now = lastRelease(s, E)!;
     expect(now.changes.find((c) => c.id === "b1")!.text).toEqual(["Time: 13 Mar, 23:30 to 01:00 to 14 Mar, 00:15 to 01:15", "Stage: Main stage to Garden stage"]);
     expect(s.releases[0]).toBe(before);
-    expect(affected(now)).toEqual(["production-lead"]);
+    // The operator of a visual cue has to know about a new time as well.
+    expect(affected(now)).toEqual(["production-lead", "creative-lead"]);
     const read = ok(acknowledge(s, now.id, me));
     expect(waitingAcks(lastRelease(read, E)!)).toEqual([]);
     expect(acknowledge(read, now.id, me)).toMatch(/Nothing here waits/);

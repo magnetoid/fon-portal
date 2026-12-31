@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { bookingById, cueState, hasSlot, outputFor, passCue, saveCue, saveOutput, slotText, type Cue, type CueState, type Output } from "@/data/artists";
+import { bookingById, cueState, hasSlot, lastRun, outputFor, passCue, runLabel, saveCue, saveOutput, slotText, type Cue, type CueState, type Output } from "@/data/artists";
 import { changeArtists } from "@/data/artists-store";
 import { useAccess } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, inEpisode, personName, scopeLabel } from "@/data/work";
 import { When } from "../cases/parts";
 import { FormModal } from "../settings/form-modal";
-import { OPTIONS, SelectField, TextField } from "../work/fields";
+import { NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 import { ArtistsPage, bookingHref, useArtistData } from "./parts";
 
@@ -22,7 +22,7 @@ export function VisualsScreen() {
   const scopes = useScopes();
   const { s } = useArtistData();
   const [output, setOutput] = useState<Omit<Output, "id" | "version"> | null>(null);
-  const [cue, setCue] = useState<(Omit<Cue, "id" | "fileVersion" | "check"> & { id: string | null }) | null>(null);
+  const [cue, setCue] = useState<(Omit<Cue, "id" | "fileVersion" | "check" | "runs"> & { id: string | null }) | null>(null);
   const [problem, setProblem] = useState("");
   const here = (scope: string) => inEpisode({ scope }, episodeId) && may(FN, scope, "read");
   const outputs = s.outputs.filter((o) => here(o.scope));
@@ -33,7 +33,7 @@ export function VisualsScreen() {
   // Stages come from the bookings, so a screen without details is easy to see.
   const missing = [...new Map(sets.filter((b) => !outputFor(s, b)).map((b) => [`${b.scope} ${b.slot.stage.trim().toLowerCase()}`, b])).values()];
   return (
-    <ArtistsPage title={FN} note="What plays on the screens during each set, and whether it was tested." needs={FN} action={sets.length ? <button type="button" className="button button-primary" onClick={() => setCue({ id: null, bookingId: sets[0].id, title: "", link: "", operatorId: CURRENT_PERSON_ID, fallback: "" })}>Add a cue</button> : undefined}>
+    <ArtistsPage title={FN} note="What plays on the screens during each set, and whether it was tested." needs={FN} action={sets.length ? <button type="button" className="button button-primary" onClick={() => setCue({ id: null, bookingId: sets[0].id, title: "", link: "", operatorId: CURRENT_PERSON_ID, fallback: "", offset: null, timebase: "", format: "" })}>Add a cue</button> : undefined}>
       <div className="setup">
         <section className="panel" aria-label="Screens">
           <header><div><h2>Screens</h2><p>A change here asks for a new test of every cue on that stage.</p></div>{first ? <button type="button" className="button button-small" onClick={() => setOutput({ scope: first.id, stage: "", resolution: "", ratio: "", map: "" })}>Add a stage</button> : null}</header>
@@ -52,10 +52,10 @@ export function VisualsScreen() {
                 const state = cueState(s, q);
                 return (
                   <tr key={q.id}>
-                    <th scope="row"><a href={q.link} target="_blank" rel="noopener noreferrer">{q.title}</a><small>File version {q.fileVersion}</small></th>
+                    <th scope="row"><a href={q.link} target="_blank" rel="noopener noreferrer">{q.title}</a><small>{[q.offset != null ? `${q.offset} min into the set` : "", `File version ${q.fileVersion}`, q.format, q.timebase].filter(Boolean).join(" · ")}</small></th>
                     <td><Link href={bookingHref(b.id)}>{b.artist}</Link><small>{b.ended ? "This booking has ended" : slotText(b.slot)}</small></td>
                     <td>{q.fallback || "Nothing yet"}</td><td>{personName(q.operatorId)}</td>
-                    <td><span className={`badge badge-${STATES[state][1]}`}>{STATES[state][0]}</span>{q.check ? <small>{personName(q.check.by)} <When at={q.check.at} /></small> : null}</td>
+                    <td><span className={`badge badge-${STATES[state][1]}`}>{STATES[state][0]}</span>{q.check ? <small>{personName(q.check.by)} <When at={q.check.at} /></small> : null}{lastRun(q) ? <small>{runLabel(lastRun(q)!)}, <When at={lastRun(q)!.at} />{lastRun(q)!.note ? `: ${lastRun(q)!.note}` : ""}</small> : null}</td>
                     <td>{may(FN, b.scope, "edit") && !b.ended ? <div className="row-actions">{state === "ready" ? null : <button type="button" className="text-button" onClick={() => setProblem(changeArtists((x, act) => passCue(x, q.id, act)))}>It played correctly</button>}<button type="button" className="text-button" onClick={() => setCue({ id: q.id, bookingId: q.bookingId, title: q.title, link: q.link, operatorId: q.operatorId, fallback: q.fallback })}>Edit</button></div> : null}</td>
                   </tr>
                 );
@@ -85,6 +85,9 @@ export function VisualsScreen() {
                 {cue.id ? null : <SelectField label="Set" value={r.bookingId} options={sets.map((b) => ({ id: b.id, label: `${b.artist}, ${b.slot.stage}` }))} onChange={(bookingId) => set({ bookingId })} />}
                 <TextField label="Link to the file" placeholder="https://" value={r.link} onChange={(link) => set({ link })} />
                 <SelectField label="Operator" value={r.operatorId} options={OPTIONS.people} onChange={(operatorId) => set({ operatorId })} />
+                <NumberField label="Starts, minutes into the set" min={0} value={r.offset ?? null} onChange={(offset) => set({ offset })} />
+                <TextField label="File format" placeholder="HAP, 3840 × 1080" value={r.format ?? ""} onChange={(format) => set({ format })} />
+                <TextField label="Timecode or clock it follows" placeholder="25 fps, from 01:00:00:00" value={r.timebase ?? ""} onChange={(timebase) => set({ timebase })} />
               </div>
               <div className="stacked"><TextField label="What plays if this file fails" value={r.fallback} onChange={(fallback) => set({ fallback })} /></div>
               {cue.id ? <p className="quiet stacked">A new link is a new file version and needs a new test.</p> : null}

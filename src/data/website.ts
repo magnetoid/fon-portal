@@ -11,7 +11,7 @@ import type { Press } from "./press";
 import { lastRelease, showDay, type Production } from "./production";
 import type { Knowledge } from "./settings";
 import type { Episode } from "./setup";
-import { formatDate, safeLink, type Scope } from "./work";
+import { addDays, formatDate, safeLink, type Scope } from "./work";
 
 /* ---------- Records ---------- */
 
@@ -237,6 +237,14 @@ export function takeSets(s: Website, id: string, p: Production, a: Pick<Around, 
   const next = publicSets(p, d.scope, a);
   if (!next.n) return "No timetable is released for this event yet.";
   return put(s, "events", { ...d, draft: { ...d.draft, sets: next.sets, doors: d.draft.start ? next.doors : d.draft.doors, from: next.n } }, act, `Took timetable version ${next.n}`);
+}
+/** Date, place and time zone from Setup into the draft. The name stays, because the public one may differ on purpose. */
+export function takeDetails(s: Website, id: string, e: Episode, act: Act): R {
+  const d = s.events.find((x) => x.id === id)!, c = d.draft;
+  const days = c.start && c.end ? Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86_400_000) : 0;
+  const moved = !!e.date && e.date !== c.start;
+  const next: EventContent = { ...c, venue: e.venue || c.venue, city: e.city || c.city, zone: e.timeZone || c.zone, ...(moved ? { start: e.date, end: c.end ? addDays(e.date!, days) : c.end, news: c.news === "postponed" ? undefined : c.news } : {}) };
+  return JSON.stringify(next) === JSON.stringify(c) ? "The draft already has the details from Setup." : put(s, "events", { ...d, draft: next }, act, "Took the details from Setup");
 }
 /** Where the public page and the portal say different things. */
 export function drift(d: Doc<EventContent>, e: Episode | undefined, p: Production, a: Pick<Around, "names" | "today">): string[] {

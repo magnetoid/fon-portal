@@ -3,7 +3,7 @@
  * An agreed offer opens an artist case (cases.ts), which holds the contract and the advancing. A set is confirmed only when that contract is accepted.
  * Every change returns a new record, or a sentence that says why nothing changed.
  */
-import { decide, finish, isDone, itemNamed, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Hidden, type HistoryEntry, type Side } from "./cases";
+import { decide, finish, isDone, itemNamed, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Hidden, type HistoryEntry, type Side, type Signature } from "./cases";
 import { momentOf } from "./hiring";
 import { codeOf, nextId } from "./numbering";
 import { formatDate, personName, safeLink, type Scope } from "./work";
@@ -17,10 +17,12 @@ export type Terms = {
 };
 /** Offers are never changed. `from` says who proposed these terms, and only the last version can be answered. */
 export type Offer = { n: number; from: Side; by: string; at: string; slot: Slot; terms: Terms; letter: string; comment: string; answer: null | "accepted" | "declined" | "countered" | "replaced" };
+/** One journey of the party. Times are local at the venue, and `at` is when they land or leave. */
+export type Trip = { id: string; way: "in" | "out"; by: string; number: string; place: string; at: string; people: number; pickup: string; from: string; to: string; driver: string };
 export type Booking = {
   id: string; code: string; scope: Scope; artist: string; agency: string; contact: string; email: string; ownerId: string; slot: Slot;
   hold: { priority: number; expires: string } | null; draft: Terms | null; offers: Offer[]; dealN: number | null; caseId: string | null;
-  day: { pickup: string; loadIn: string; soundcheck: string; contact: string };
+  day: { pickup: string; loadIn: string; soundcheck: string; contact: string; trips?: Trip[] };
   ended: { kind: "declined" | "cancelled"; reason: string; at: string } | null;
   /** Staff only. */
   notes: { id: string; by: string; at: string; text: string }[]; history: HistoryEntry[];
@@ -34,14 +36,22 @@ export type Approval = { id: string; bookingId: string; title: string; type: str
 export const APPROVAL_TYPES = ["Photo", "Artwork", "Text", "Recording", "Merchandise"].map((t) => ({ id: t, label: t }));
 /** What a stage's screens need. Every change is a new version. */
 export type Output = { id: string; scope: Scope; stage: string; resolution: string; ratio: string; map: string; version: number };
-export type Cue = { id: string; bookingId: string; title: string; link: string; fileVersion: number; operatorId: string; fallback: string; check: { fileVersion: number; output: string; by: string; at: string } | null };
+export const CUE_RUNS = [{ id: "released", label: "Released" }, { id: "played", label: "Played" }, { id: "fallback", label: "The fallback played" }, { id: "skipped", label: "Not used" }] as const;
+export type CueRun = { what: (typeof CUE_RUNS)[number]["id"]; note: string; fileVersion: number; by: string; at: string };
+export type Cue = {
+  id: string; bookingId: string; title: string; link: string; fileVersion: number; operatorId: string; fallback: string; check: { fileVersion: number; output: string; by: string; at: string } | null;
+  /** Minutes after the start of the set, the clock the file follows, and the format of the file. */
+  offset?: number | null; timebase?: string; format?: string;
+  /** What really happened on the night. Never changed afterwards. */
+  runs?: CueRun[];
+};
 export type Artists = { bookings: Booking[]; approvals: Approval[]; outputs: Output[]; cues: Cue[] };
 type R = Artists | string;
 
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
 export const bookingById = (s: Artists, id: string) => s.bookings.find((b) => b.id === id)!;
 const withBooking = (s: Artists, b: Booking): Artists => ({ ...s, bookings: swap(s.bookings, b) });
-const log = (b: Booking, act: Act, text: string, notify?: Side): Booking => ({ ...b, history: [...b.history, { id: `h${b.history.length + 1}`, ...act, text, ...(notify ? { notify } : {}) }] });
+const log = (b: Booking, act: Act, text: string, notify?: Side, more: Partial<HistoryEntry> = {}): Booking => ({ ...b, history: [...b.history, { id: `h${b.history.length + 1}`, ...act, text, ...(notify ? { notify } : {}), ...more }] });
 
 /* ---------- Where a booking stands ---------- */
 
@@ -110,6 +120,20 @@ export function editBooking(s: Artists, id: string, change: Partial<NewBooking>,
   }
   const open = b.dealN === null ? b.offers.map((o, i) => (i === b.offers.length - 1 && (o.answer === null || o.answer === "accepted") ? { ...o, answer: "replaced" as const } : o)) : b.offers;
   return withBooking(s, log({ ...next, offers: open }, act, `Moved the set to ${slotText(next.slot)}`, b.offers.length ? "them" : undefined));
+}
+/** Agreed sets that may change places with this one. */
+export const swapsFor = (s: Artists, b: Booking) => (b.ended || b.dealN === null || !hasSlot(b.slot) ? [] : s.bookings.filter((x) => x.id !== b.id && x.scope === b.scope && !x.ended && x.dealN !== null && hasSlot(x.slot)));
+/** Two agreed sets take each other's stage and time in one step, so nobody has to park one of them somewhere first. */
+export function swapSets(s: Artists, id: string, otherId: string, act: Act): R {
+  const a = bookingById(s, id), b = swapsFor(s, a).find((x) => x.id === otherId);
+  if (!b) return "Only two agreed sets of the same event can change places.";
+  const move = (x: Booking, to: Booking) => log({ ...x, slot: to.slot }, act, `Changed places with ${to.artist}. The set is now ${slotText(to.slot)}`, "them", { swap: to.id });
+  const next = withBooking(withBooking(s, move(a, b)), move(b, a));
+  for (const x of [a.id, b.id]) {
+    const moved = bookingById(next, x), other = taken(next, moved);
+    if (other) return `${other.artist} already has this time on ${moved.slot.stage}.`;
+  }
+  return next;
 }
 export function placeHold(s: Artists, id: string, hold: { priority: number; expires: string }, today: string, cases: Case[], act: Act): R {
   const b = bookingById(s, id);
@@ -181,7 +205,7 @@ export function issue(s: Artists, id: string, seen: number, letter: string, toda
 }
 
 /** The agent answers one exact version. A counteroffer is a new version, and the old one stays readable. */
-export function respond(s: Artists, id: string, n: number, kind: "accepted" | "declined" | "counter", change: Partial<Terms>, comment: string, today: string, act: Act): R {
+export function respond(s: Artists, id: string, n: number, kind: "accepted" | "declined" | "counter", change: Partial<Terms>, comment: string, today: string, act: Act, signer?: { name: string; role: string }): R {
   const b = bookingById(s, id);
   const last = b.offers.at(-1);
   if (b.ended) return ENDED;
@@ -191,7 +215,11 @@ export function respond(s: Artists, id: string, n: number, kind: "accepted" | "d
   if (last.from !== "fon" || last.answer) return "This offer was already answered.";
   if (last.terms.expires! < today) return "This offer has expired. Ask FoN for a new one.";
   const answered = (answer: Offer["answer"]) => ({ ...b, offers: b.offers.with(-1, { ...last, answer }) });
-  if (kind === "accepted") return withBooking(s, log(answered("accepted"), act, `Accepted offer version ${n}`, "fon"));
+  if (kind === "accepted") {
+    const name = signer?.name.trim() ?? "", role = signer?.role.trim() ?? "";
+    if (signer && !name) return "Enter the full name of the person who accepts.";
+    return withBooking(s, log(answered("accepted"), act, `Accepted offer version ${n}${name ? `, signed by ${name}${role ? `, ${role}` : ""}` : ""}`, "fon", name ? { signed: { n, name, role } } : {}));
+  }
   if (kind === "declined") return withBooking(s, log({ ...answered("declined"), hold: null, ended: { kind: "declined", reason: comment.trim() || "Declined by the artist", at: act.at } }, act, `Declined offer version ${n}`, "fon"));
   const terms = { ...last.terms, ...change };
   if (!changedTerms(terms, last.terms).length && !comment.trim()) return "Change a term, or say what should change.";
@@ -200,6 +228,9 @@ export function respond(s: Artists, id: string, n: number, kind: "accepted" | "d
   const next = answered("countered");
   return withBooking(s, log({ ...next, offers: [...next.offers, { n: n + 1, from: "them", ...act, slot: last.slot, terms, letter: "", comment: comment.trim(), answer: null }] }, act, `Sent a counteroffer, version ${n + 1}`, "fon"));
 }
+
+/** Who accepted a version. It lives in the history, so only people who may read that see the name. */
+export const signerOf = (b: Booking, n: number): (Signature & { at: string }) | null => { const e = b.history.findLast((x) => x.signed?.n === n); return e ? { ...e.signed!, at: e.at } : null; };
 
 /** The booking team confirms terms that both sides accept. This opens the case and the payment schedule, once. */
 export function agree(s: Artists, cases: Case[], id: string, n: number, act: Act): { artists: Artists; cases: Case[] } | string {
@@ -256,18 +287,43 @@ export function announcement(b: Booking, cases: Case[], today: string): { artist
 
 /* ---------- Day sheet ---------- */
 
-export const setDay = (s: Artists, id: string, day: Booking["day"], act: Act): R => withBooking(s, log({ ...bookingById(s, id), day }, act, "Changed the show day plan"));
+export const emptyTrip = (trips: Trip[]): Trip => ({ id: `t${Math.max(0, ...trips.map((t) => Number(t.id.slice(1)))) + 1}`, way: "in", by: "", number: "", place: "", at: "", people: 1, pickup: "", from: "", to: "", driver: "" });
+function checkTrip(t: Trip): string {
+  const name = t.way === "in" ? "arrival" : "departure";
+  if (!t.at) return `Enter the time of every ${name}.`;
+  if (!Number.isInteger(t.people) || t.people < 1) return `Enter how many people travel on every ${name}.`;
+  if (t.pickup && t.way === "in" && t.pickup < t.at) return "A pickup is planned before the party arrives.";
+  return t.pickup && t.way === "out" && t.pickup > t.at ? "A pickup is planned after the party leaves." : "";
+}
+export function setDay(s: Artists, id: string, day: Booking["day"], act: Act): R {
+  const { trips = [], ...rest } = day;
+  const problem = trips.map(checkTrip).find(Boolean);
+  if (problem) return problem;
+  return withBooking(s, log({ ...bookingById(s, id), day: trips.length ? { ...rest, trips: trips.toSorted((a, b) => a.at.localeCompare(b.at)) } : rest }, act, "Changed the show day plan"));
+}
+const moment = (local: string) => `${formatDate(local.slice(0, 10))}, ${local.slice(11)}`;
+export const tripText = (t: Trip) => `${t.way === "in" ? "Arrives" : "Leaves"} ${moment(t.at)}${t.place ? `, ${t.place}` : ""}${t.by || t.number ? ` (${[t.by, t.number].filter(Boolean).join(" ")})` : ""}`;
+export const rideText = (t: Trip) => (t.pickup ? `Pickup ${moment(t.pickup)}${t.from ? `, ${t.from}` : ""}${t.to ? ` to ${t.to}` : ""}${t.driver ? `, driver ${t.driver}` : ""}` : "No pickup yet");
+/** Every journey of one event in the order of the day, for whoever sends the cars. */
+export const pickups = (s: Artists, scope: Scope) => s.bookings.filter((b) => b.scope === scope && !b.ended).flatMap((b) => (b.day.trips ?? []).map((trip) => ({ booking: b, trip }))).sort((x, y) => (x.trip.pickup || x.trip.at).localeCompare(y.trip.pickup || y.trip.at));
 /** Built from the set and the accepted answers, so a change in either one shows that the sheet is out of date. */
 export function daySheet(b: Booking, c: Case): string {
   const travel = itemNamed(c, "Travel and transfers");
   const version = travel?.revisions.findLast((r) => r.decisions.at(-1)?.kind === "accepted")?.n;
   const line = (label: string, text: string) => `${label}: ${text.trim() || "to confirm"}`;
-  return [`${b.artist}, ${slotText(b.slot)} (${b.slot.zone})`, line("Pickup", b.day.pickup), line("Load-in", b.day.loadIn), line("Soundcheck", b.day.soundcheck), line("Contact on the day", b.day.contact), line("Artist liaison", personName(b.ownerId)), line("Travel", version ? `accepted version ${version}` : "")].join("\n");
+  return [`${b.artist}, ${slotText(b.slot)} (${b.slot.zone})`, line("Pickup", b.day.pickup), line("Load-in", b.day.loadIn), line("Soundcheck", b.day.soundcheck), line("Contact on the day", b.day.contact), line("Artist liaison", personName(b.ownerId)), line("Travel", version ? `accepted version ${version}` : ""), ...(b.day.trips ?? []).map((t) => `${tripText(t)}, ${t.people} ${t.people === 1 ? "person" : "people"}. ${rideText(t)}`)].join("\n");
 }
 export function sheetState(b: Booking, c: Case): "none" | "current" | "old" {
   const last = itemNamed(c, "Day sheet")?.revisions.at(-1);
   return !last ? "none" : last.text === daySheet(b, c) ? "current" : "old";
 }
+
+/* ---------- Rider ---------- */
+
+/** The newest version of the technical rider. A second one is a change that others have to look at. */
+export const riderOf = (b: Booking | undefined, cases: Case[]): number => { const c = b && caseOf(b, cases); return (c && itemNamed(c, "Technical rider and stage plot")?.revisions.length) || 0; };
+/** `seen` is the version somebody last worked with. The first rider is no change. */
+export const riderChanged = (n: number, seen: number | undefined) => n > Math.max(1, seen ?? 1);
 
 /* ---------- Approvals ---------- */
 
@@ -324,14 +380,16 @@ export function saveOutput(s: Artists, input: Omit<Output, "id" | "version">): R
   if (old && old.resolution === next.resolution && old.ratio === next.ratio && old.map === next.map) return s;
   return { ...s, outputs: swap(s.outputs, { ...next, id: old?.id ?? nextId("o", s.outputs), version: (old?.version ?? 0) + 1 }) };
 }
-export function saveCue(s: Artists, input: Pick<Cue, "bookingId" | "title" | "link" | "operatorId" | "fallback"> & { id: string | null }): R {
+export function saveCue(s: Artists, input: Pick<Cue, "bookingId" | "title" | "link" | "operatorId" | "fallback" | "offset" | "timebase" | "format"> & { id: string | null }): R {
   const link = safeLink(input.link);
   if (!input.title.trim()) return "Enter the track or cue.";
   if (!link) return "Paste a full link that starts with https://";
   const b = bookingById(s, input.bookingId);
   if (b.ended || !hasSlot(b.slot)) return "Choose a set with a stage and a time.";
+  const offset = input.offset ?? null, length = (momentOf(b.slot.end, b.slot.zone) - momentOf(b.slot.start, b.slot.zone)) / 60_000;
+  if (offset !== null && (!Number.isInteger(offset) || offset < 0 || offset >= length)) return `The set lasts ${length} minutes, so the cue has to start within it.`;
   const old = s.cues.find((c) => c.id === input.id);
-  return { ...s, cues: swap(s.cues, { ...input, title: input.title.trim(), fallback: input.fallback.trim(), link, id: old?.id ?? nextId("q", s.cues), fileVersion: old ? old.fileVersion + Number(old.link !== link) : 1, check: old?.check ?? null }) };
+  return { ...s, cues: swap(s.cues, { ...(old?.runs ? { runs: old.runs } : {}), ...input, offset, timebase: input.timebase?.trim() ?? "", format: input.format?.trim() ?? "", title: input.title.trim(), fallback: input.fallback.trim(), link, id: old?.id ?? nextId("q", s.cues), fileVersion: old ? old.fileVersion + Number(old.link !== link) : 1, check: old?.check ?? null }) };
 }
 const outputKey = (o: Output) => `${o.id} v${o.version}`;
 export type CueState = "no-output" | "untested" | "again" | "ready";
@@ -350,6 +408,18 @@ export function passCue(s: Artists, id: string, act: Act): R {
   return { ...s, cues: swap(s.cues, { ...q, check: { fileVersion: q.fileVersion, output: outputKey(o), ...act } }) };
 }
 
+export const lastRun = (q: Cue) => q.runs?.at(-1);
+export const runLabel = (r: CueRun) => CUE_RUNS.find((x) => x.id === r.what)!.label;
+/** Written down on the night, by whoever is at the desk. */
+export function recordCue(s: Artists, id: string, what: CueRun["what"], note: string, act: Act): R {
+  const q = s.cues.find((c) => c.id === id)!;
+  if (bookingById(s, q.bookingId).ended) return ENDED;
+  if (lastRun(q)?.what === what) return "This is already written down.";
+  if (what === "played" && lastRun(q)?.what !== "released") return "Release the cue first.";
+  if ((what === "fallback" || what === "skipped") && !note.trim()) return what === "fallback" ? "Say what went wrong with the file." : "Say why it was not used.";
+  return { ...s, cues: swap(s.cues, { ...q, runs: [...(q.runs ?? []), { what, note: note.trim(), fileVersion: q.fileVersion, ...act }] }) };
+}
+
 /* ---------- What the artist or agent sees ---------- */
 
 /** One booking only. Notes, holds, other artists and drafts never appear. */
@@ -359,7 +429,7 @@ export function artistView(s: Artists, b: Booking) {
   const agreed = deal(b), slot = agreed ? b.slot : last?.slot ?? b.slot;
   return {
     code: b.code, artist: b.artist, contact: personName(b.ownerId), ended: !!b.ended, set: b.offers.length ? slotText(slot) : "", moved: agreed && slotText(agreed.slot) !== slotText(b.slot) ? slotText(agreed.slot) : "",
-    offer: last ? { n: last.n, from: last.from, terms: last.terms, letter: last.letter, comment: last.comment, answer: last.answer, agreed: b.dealN === last.n } : null,
+    offer: last ? { n: last.n, from: last.from, terms: last.terms, letter: last.letter, comment: last.comment, answer: last.answer, agreed: b.dealN === last.n, signed: signerOf(b, last.n)?.name ?? "" } : null,
     approvals: s.approvals.filter((a) => a.bookingId === b.id && !a.revoked).map((a) => { const v = a.versions.at(-1)!; return { id: a.id, title: a.title, type: a.type, n: v.n, link: v.link, use: v.use, answer: v.answer, note: v.note }; }),
   };
 }

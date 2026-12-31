@@ -150,3 +150,58 @@ it("sums up the openings, and puts production steps into My Work", async () => {
   show(<MyWork />);
   expect(region("From production").getByText("Take control of the show day")).toBeTruthy();
 });
+
+it("shows a finer scale, and what a changed time still has to reach", async () => {
+  show(<ScheduleScreen />);
+  expect(region("Timetable").queryByText("22:15")).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText("Scale"), "15");
+  expect(region("Timetable").getAllByText("22:15").length).toBeGreaterThan(0);
+  expect(region("What a change still has to reach").getByText(/not released/)).toBeTruthy();
+});
+
+it("writes down what the visual cues did", async () => {
+  show(<ShowDayScreen />);
+  await click("Release: Opening loop");
+  await click("Fallback: Opening loop");
+  await userEvent.click(modal().getByText("Write it down"));
+  expect(modal().getByRole("alert")).toBeTruthy();
+  type("What went wrong with the file", "The player stopped");
+  await userEvent.click(modal().getByText("Write it down"));
+  expect(region("Visual cues").getByText(/The player stopped/)).toBeTruthy();
+});
+
+it("sets the day of a decision, and shows it in the overview", async () => {
+  const { unmount } = show(<ReadinessScreen />);
+  await click(/^Decision day: .*oors/);
+  fireEvent.change(modal().getByLabelText("Decide by"), { target: { value: "2026-12-30" } });
+  fireEvent.blur(modal().getByLabelText("Decide by"));
+  await userEvent.click(modal().getByText("Save"));
+  expect(saved().deadlines).toMatchObject([{ gate: "doors", by: "2026-12-30" }]);
+  unmount();
+  show(<ProductionOverview />);
+  expect(screen.getByRole("rowheader", { name: "Decide by" })).toBeTruthy();
+});
+
+it("replaces a pass, and the gate list says no to the old one", async () => {
+  show(<AccreditationScreen />);
+  await click("Replace Ana Vale");
+  type("Full name", "Rui Costa");
+  type("Why somebody else comes", "Ill");
+  await userEvent.click(modal().getByText("Replace"));
+  await click("Gate list");
+  expect(within(region("Names at this gate").getByText("Ana Vale").closest("tr")!).getByText("Do not let in")).toBeTruthy();
+  expect(region("Names at this gate").queryByText("Rui Costa")).toBeNull();
+});
+
+it("signs a trader off when nothing is missing", async () => {
+  show(<VenueScreen />);
+  expect(screen.getByText(/nobody answers on the site/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Sign off/ })).toBeNull();
+  await userEvent.click(within(screen.getByText("T-shirts and posters").closest("tr")!).getByText("Edit"));
+  type("Contact on the site", "Rui");
+  await userEvent.selectOptions(modal().getByLabelText("Passes"), "o1");
+  await userEvent.click(modal().getByText("Save"));
+  await click(/^Sign off/);
+  await userEvent.click(modal().getByText("Sign off"));
+  expect(screen.getByText("Signed off")).toBeTruthy();
+});

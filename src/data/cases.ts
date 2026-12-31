@@ -83,7 +83,10 @@ export type CaseItem = {
 };
 export type Entry = { id: string; at: string; by: string; text: string };
 /** `notify` is a message somebody should get. It stays listed until an email service sends it. */
-export type HistoryEntry = Entry & { notify?: Side };
+/** Who said yes for the other side, to one version of the offer. */
+export type Signature = { n: number; name: string; role: string };
+/** `swap` is the other booking of two sets that changed places. */
+export type HistoryEntry = Entry & { notify?: Side; signed?: Signature; swap?: string };
 export type CaseDocument = { id: string; title: string; link: string; shared: boolean };
 export type Case = {
   id: string; code: string; typeId: string; scope: Scope; party: string; contact: string; ownerId: string; stage: number;

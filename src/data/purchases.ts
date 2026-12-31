@@ -28,6 +28,8 @@ export type Purchase = {
   /** Grows with every change of the specification. Approvals and quotes belong to one version. */
   spec: number; state: "draft" | "submitted" | "approved" | "returned"; note: string; approved: { spec: number; budget: number; by: string; at: string } | null;
   invites: Invite[]; rates: Record<string, number>; closed: string; history: HistoryEntry[];
+  /** The artist it is for, and the version of the rider it was worked out from. */
+  forBooking?: string; rider?: number;
   hidden?: Hidden;
 };
 
@@ -98,7 +100,10 @@ export function papersOf(v: Vendor, today: string): Papers {
 
 /* ---------- Request ---------- */
 
-export type PurchaseInput = Pick<Purchase, "scope" | "title" | "kind" | "department" | "ownerId" | "approverId" | "site" | "needBy" | "budget" | "link"> & { lines: Line[] };
+/** The buyer looked at the new rider and what it costs. A changed line is a change of the request itself. */
+export const checkRider = (s: Purchasing, id: string, n: number, act: Act): Purchasing => withPurchase(s, log({ ...purchaseById(s, id), rider: n }, act, `Checked against version ${n} of the rider`));
+
+export type PurchaseInput = Pick<Purchase, "scope" | "title" | "kind" | "department" | "ownerId" | "approverId" | "site" | "needBy" | "budget" | "link" | "forBooking" | "rider"> & { lines: Line[] };
 export const emptyLine = (lines: Line[]): Line => ({ id: `l${nextNumber(lines)}`, item: "", quantity: 1, unit: "piece", spec: "", criteria: "" });
 export function savePurchase(s: Purchasing, id: string | null, input: PurchaseInput, act: Act): R {
   const lines = input.lines.filter((l) => l.item.trim()).map((l) => ({ ...l, item: l.item.trim(), unit: l.unit.trim() || "piece" }));
@@ -108,7 +113,8 @@ export function savePurchase(s: Purchasing, id: string | null, input: PurchaseIn
   if (input.budget !== null && !whole(input.budget)) return "The budget cannot be below zero.";
   const bad = wrongLink(input.link);
   if (bad) return bad;
-  const clean = { ...input, title: input.title.trim(), lines };
+  const { forBooking, rider, ...rest } = input;
+  const clean: PurchaseInput = { ...rest, title: input.title.trim(), lines, ...(forBooking ? { forBooking, rider: rider ?? 0 } : {}) };
   const old = id ? purchaseById(s, id) : null;
   if (!old) {
     const next = nextId("r", s.purchases);
@@ -121,7 +127,8 @@ export function savePurchase(s: Purchasing, id: string | null, input: PurchaseIn
   const spec = old.spec + Number(newSpec);
   // The approval was for that specification and that amount.
   const again = old.state === "approved" && (newSpec || clean.budget !== old.budget);
-  const next: Purchase = { ...old, ...clean, scope: old.scope, spec, state: again ? "draft" : old.state };
+  const { forBooking: _artist, rider: _rider, ...kept } = old;
+  const next: Purchase = { ...kept, ...clean, scope: old.scope, spec, state: again ? "draft" : old.state };
   return withPurchase(s, log(next, act, newSpec ? `Changed the specification, version ${spec}${again ? ". It needs approval again" : ""}` : again ? "Changed the budget. It needs approval again" : "Changed the request", newSpec && old.invites.length ? "them" : undefined));
 }
 const CLOSED = "This request is closed.";

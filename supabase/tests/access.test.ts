@@ -1,7 +1,7 @@
 /** Signs in as real people through Supabase and checks what each of them can reach. */
 import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, type Artists, type Booking } from "@/data/artists";
+import { addNote, agree, emptyTerms, endBooking, issue, respond, saveDraft, startBooking, swapSets, type Artists, type Booking } from "@/data/artists";
 import { CASE_TYPES, isPrivate, itemState, openCase, PARTY, type Act, type Case } from "@/data/cases";
 import { signInAs } from "@/data/me";
 import { addInvoice, award, commitment, decidePurchase, emptyVendor, invite, receive, savePurchase, saveVendor, sendQuote, submitPurchase, type Order, type Purchase, type Purchasing } from "@/data/purchases";
@@ -722,6 +722,17 @@ describe("cases, bookings and purchases", () => {
     expect([late.status, late.data.message]).toEqual([422, "Kilo already has this time on  main ."]);
     expect([...(await see("fern")).values()].some((x) => (x.record as unknown as Case).party === "Dasha")).toBe(false);
     expect((await save("fern", first[0])).status).toBe(409);
+    // Two agreed sets change places in one request. One of them alone still meets the other.
+    const three = offered("Elsa", slot("19:00", "20:00"));
+    await save("fern", put("booking", three.bookings[0]));
+    expect((await save("fern", ...deal(three))).status).toBe(200);
+    const mine = await see("fern"), of = (s: Artists) => mine.get(`booking:${s.bookings[0].id}`)!.record as unknown as Booking;
+    const swapped = ok(swapSets({ ...none, bookings: [of(one), of(three)] }, of(one).id, of(three).id, act("fern"))).bookings;
+    const alone = await save("fern", put("booking", swapped[0], 2));
+    expect([alone.status, alone.data.message]).toEqual([422, "Elsa already has this time on Main."]);
+    expect((await save("fern", ...swapped.map((b) => put("booking", b, 2)))).status).toBe(200);
+    const after = await see("fern");
+    expect([one, three].map((s) => (after.get(`booking:${s.bookings[0].id}`)!.record as unknown as Booking).slot.start.slice(11))).toEqual(["19:00", "22:00"]);
     expect((await save("fern", put("booking", { ...offered("Lone").bookings[0], caseId: "cabcdef" }))).status).toBe(424);
     // Whoever reads bookings sees that the contract is not signed, and nothing inside the case.
     await must("grants", SERVICE, "POST", { scope_id: "hall", person_id: id.gil, preset_id: null, function_name: "Advancing", right: "read", allowed: false });

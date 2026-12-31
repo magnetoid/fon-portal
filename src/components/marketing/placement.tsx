@@ -15,6 +15,7 @@ import { dateText, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { Modal } from "../work/modal";
+import { StaleNote } from "../shared/reach";
 import { useWorkspace } from "../workspace";
 import { nowIso, type MarketingData } from "./parts";
 
@@ -83,6 +84,7 @@ export function PlacementRecord({ d, p, onClose }: { d: Data; p: Placement; onCl
           <p>{scopeLabel(scopes, p.scope)} · {campaignOf(d.s, p.campaignId)?.name} · {p.channel} {p.account} · {p.kind === "post" ? whenText(p) : kindLabel(p.kind)}</p>
           <PlacementBadge p={p} />
           {bad ? <p className="returned">{p.state === "scheduled" ? "Do not publish. " : ""}{bad}</p> : null}
+          <StaleNote scope={p.scope} texts={[p.title, p.caption, p.alt]} />
           {near.length ? <p className="returned">Within half an hour on the same account: {near.map((x) => `${x.title} (${scopeLabel(scopes, x.scope)}, ${x.when!.slice(11)})`).join(", ")}</p> : null}
           <section className="record-section"><div className="idea wide"><PlacementThumb d={d} p={p} /><div>{file ? <><b><Link href={assetHref(file.id)}>{file.name}</Link></b><RefLine m={d.m} r={p.ref!} channel={useFor(p)} today={p.when?.slice(0, 10) ?? d.today} /></> : <b>No file</b>}{p.caption ? <p>{p.caption}</p> : null}{p.alt ? <small>Shows: {p.alt}</small> : null}</div></div></section>
           <section className="record-section" aria-label="Link">

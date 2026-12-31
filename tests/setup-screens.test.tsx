@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetupScreen } from "@/components/setup/setup-screen";
@@ -93,4 +93,19 @@ it("does not call an AI employee ready while anything is missing", async () => {
   await userEvent.click(screen.getByText("Review and release", { selector: "button" }));
   expect((screen.getByText("Release in preview") as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText("Name the person responsible")).toBeTruthy();
+});
+
+it("asks why an event moves, and keeps the reason", async () => {
+  open("scope");
+  const pick = (value: string) => { fireEvent.change(screen.getByLabelText(/^Event date/), { target: { value } }); fireEvent.blur(screen.getByLabelText(/^Event date/)); };
+  pick("2027-03-13");
+  expect(screen.queryByLabelText(/^Why the event leaves/)).toBeNull();
+  await press("Save details");
+  pick("2027-05-22");
+  await press("Save details");
+  expect(screen.getByRole("alert").textContent).toBe("Say why the event moves.");
+  await userEvent.type(screen.getByLabelText(/^Why the event leaves/), "The venue is closed");
+  await press("Save details");
+  expect(screen.getByText("The date moved once")).toBeTruthy();
+  expect(screen.getByText(/The venue is closed/)).toBeTruthy();
 });

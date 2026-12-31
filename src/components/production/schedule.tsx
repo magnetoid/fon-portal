@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useState, type CSSProperties } from "react";
 import { workerOn } from "@/data/hiring";
-import { acknowledge, conflictText, kindLabel, KINDS, lastRelease, planFor, release, releasesOf, removeBlock, saveBlock, savePlan, same, showDay, timeText, unreleased, waitingAcks, type Block, type Change, type Item, type SetPlan } from "@/data/production";
+import { acknowledge, changedRiders, checkedRider, conflictText, kindLabel, KINDS, lastRelease, planFor, release, releasesOf, removeBlock, saveBlock, savePlan, same, showDay, timeText, unreleased, waitingAcks, type Block, type Change, type Item, type SetPlan } from "@/data/production";
 import { changeProduction } from "@/data/production-store";
 import { useHiring } from "@/data/people-store";
 import { CURRENT_PERSON_ID, formatDate, personName } from "@/data/work";
 import { bookingHref } from "../artists/parts";
-import { When } from "../cases/parts";
+import { caseHref, When } from "../cases/parts";
 import { PrintButton } from "../print-button";
 import { dateText } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
+import { ReachPanel } from "../shared/reach";
 import { NumberField, OPTIONS, SelectField, TextField } from "../work/fields";
 import { Badge, ProductionPage, useProductionData, type ProductionData } from "./parts";
 import { SaveRelease } from "./save-release";
@@ -25,6 +26,7 @@ export function ScheduleScreen() {
   const shown = canEdit ? view : view === "versions" ? "versions" : "released";
   const [day, setDay] = useState("");
   const [person, setPerson] = useState("");
+  const [step, setStep] = useState("60");
   const [block, setBlock] = useState<Block | null>(null);
   const [plan, setPlan] = useState<SetPlan | null>(null);
   const [releasing, setReleasing] = useState(false);
@@ -50,14 +52,15 @@ export function ScheduleScreen() {
       {d.picker || shown !== "versions" ? (
         <div className="view-options">
           {d.picker}
-          {shown === "versions" ? null : <><SelectField label="Day" value={today} options={days.map((x) => ({ id: x, label: `${formatDate(x)} ${x.slice(0, 4)}` }))} onChange={setDay} /><SelectField label="Call sheet for" value={person} empty="Everybody" options={OPTIONS.people} onChange={setPerson} /></>}
+          {shown === "versions" ? null : <><SelectField label="Day" value={today} options={days.map((x) => ({ id: x, label: `${formatDate(x)} ${x.slice(0, 4)}` }))} onChange={setDay} /><SelectField label="Call sheet for" value={person} empty="Everybody" options={OPTIONS.people} onChange={setPerson} /><SelectField label="Scale" value={step} options={SCALES} onChange={setStep} /></>}
         </div>
       ) : null}
       <div className="setup">
         {shown === "versions" ? <Versions d={d} /> : <>
           {shown === "released" && last ? <p className="quiet">Released <When at={last.at} /> by {personName(last.by)}. <SaveRelease r={last} episode={d.episode!.name} /></p> : null}
-          {items.length ? <><Grid items={items} onOpen={shown === "working" ? open : undefined} /><p><PrintButton target="call-sheet" label="Print this day" about={d.episode?.name ?? ""} /></p><CallSheet items={items} title={person ? `Call sheet for ${personName(person)}` : "Timetable"} note={`${dateText(today)}, ${d.zone}. ${shown === "working" ? "Working timetable, not released." : `Released version ${last?.n}.`}`} /></> : <p className="empty">{shown === "released" && !last ? "No timetable has been released yet." : "Nothing here for this day and person."}</p>}
+          {items.length ? <><Grid items={items} step={Number(step)} onOpen={shown === "working" ? open : undefined} /><p><PrintButton target="call-sheet" label="Print this day" about={d.episode?.name ?? ""} /></p><CallSheet items={items} title={person ? `Call sheet for ${personName(person)}` : "Timetable"} note={`${dateText(today)}, ${d.zone}. ${shown === "working" ? "Working timetable, not released." : `Released version ${last?.n}.`}`} /></> : <p className="empty">{shown === "released" && !last ? "No timetable has been released yet." : "Nothing here for this day and person."}</p>}
           {shown === "working" ? <Checks d={d} changes={changes} onRelease={() => setReleasing(true)} /> : null}
+          {shown === "working" && d.episode ? <><Riders d={d} /><ReachPanel episode={d.episode} /></> : null}
           <Crew d={d} day={today} />
         </>}
       </div>
@@ -73,7 +76,9 @@ export function ScheduleScreen() {
 }
 
 const minutes = (local: string, day: string) => (Date.parse(`${local}:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 60_000;
-const HOUR = 120;
+/** The minutes that one column stands for. A finer scale makes the timetable wider. */
+const SCALES = [{ id: "60", label: "One hour" }, { id: "30", label: "30 minutes" }, { id: "15", label: "15 minutes" }];
+const COLUMN = 120;
 
 /** The timetable is wider than paper, so the paper gets a list. */
 function CallSheet({ items, title, note }: { items: Item[]; title: string; note: string }) {
@@ -87,16 +92,17 @@ function CallSheet({ items, title, note }: { items: Item[]; title: string; note:
 }
 
 /** One row for each stage. Things that overlap get their own line, so nothing hides behind another. */
-function Grid({ items, onOpen }: { items: Item[]; onOpen?: (x: Item) => void }) {
+function Grid({ items, step, onOpen }: { items: Item[]; step: number; onOpen?: (x: Item) => void }) {
   const day = showDay(items[0].start);
   const from = Math.floor(Math.min(...items.map((x) => minutes(x.start, day))) / 60);
   const to = Math.max(from + 6, Math.ceil(Math.max(...items.map((x) => minutes(x.end, day) + (x.start === x.end ? 60 : 0))) / 60));
   const stages = [...new Set(items.map((x) => x.stage))].sort((a, b) => Number(!!a) - Number(!!b) || a.localeCompare(b));
-  const hours = Array.from({ length: to - from }, (_, i) => from + i);
+  const columns = Array.from({ length: ((to - from) * 60) / step }, (_, i) => from * 60 + i * step);
+  const HOUR = (COLUMN * 60) / step;
   return (
     <div className="run-grid" tabIndex={0} role="region" aria-label="Timetable">
-      <div style={{ "--hours": to - from, "--hour": `${HOUR}px` } as CSSProperties}>
-        <div className="run-hours" aria-hidden="true"><span />{hours.map((h) => <span key={h}>{String(h % 24).padStart(2, "0")}:00</span>)}</div>
+      <div style={{ "--hours": columns.length, "--hour": `${COLUMN}px` } as CSSProperties}>
+        <div className="run-hours" aria-hidden="true"><span />{columns.map((m) => <span key={m}>{String(Math.floor(m / 60) % 24).padStart(2, "0")}:{String(m % 60).padStart(2, "0")}</span>)}</div>
         {stages.map((stage) => {
           const ends: number[] = [];
           const placed = items.filter((x) => x.stage === stage).map((x) => {
@@ -141,6 +147,19 @@ function Checks({ d, changes, onRelease }: { d: ProductionData; changes: Change[
         {changes.length ? <ChangeList changes={changes} /> : null}
       </section>
     </>
+  );
+}
+
+/** A new rider can change the changeover, the equipment and the people on the stage. */
+function Riders({ d }: { d: ProductionData }) {
+  const list = changedRiders(d.s, d.artists, d.cases, d.scope);
+  if (!list.length) return null;
+  return (
+    <section className="panel" aria-label="Changed riders">
+      <h2>Changed riders</h2>
+      <p>Look at the changeover, the shared equipment and the people for these sets again.</p>
+      <ul className="rows">{list.map((x) => <li key={x.booking.id}><div><b>{x.booking.artist}, version {x.n}</b><small>Last looked at: version {x.seen}. {personName(x.ownerId)} is at the stage. {x.booking.caseId && d.may("Advancing", d.scope, "read") ? <Link href={caseHref(x.booking.caseId)}>Read the rider</Link> : null}</small></div>{d.canEdit ? <button type="button" className="button button-small" onClick={() => changeProduction((s) => checkedRider(s, x.booking.id, x.n))}>I checked version {x.n}<span className="sr-only"> of {x.booking.artist}</span></button> : null}</li>)}</ul>
+    </section>
   );
 }
 

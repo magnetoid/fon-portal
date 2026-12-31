@@ -13,6 +13,7 @@ import { dateText, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { Modal } from "../work/modal";
+import { StaleNote } from "../shared/reach";
 import type { MarketingData } from "./parts";
 
 type A = { s: Audience; people: Person[] };
@@ -81,6 +82,7 @@ function MessageRecord({ d, a, m, onEdit, onClose }: { d: MarketingData; a: A; m
           <p>{channelLabel(m.channel)} · version {m.n} · {d.s.campaigns.find((c) => c.id === m.campaignId)?.name}</p>
           <StateMark s={a.s} m={m} />
           {m.note ? <p className="returned">{m.note}</p> : null}
+          <StaleNote scope={m.scope} texts={[m.subject, m.text]} />
           {m.stopped ? <p>Stopped: {m.stopped}</p> : null}
           <section className="record-section" aria-label="Test">
             <h2>Test</h2>
