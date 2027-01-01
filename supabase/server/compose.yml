@@ -54,17 +54,24 @@ services:
     working_dir: /app
     volumes: ["../..:/app:ro", "modules:/app/node_modules:ro"]
     command: ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
-    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", FILES_DIR: /data, NEXT_TELEMETRY_DISABLED: "1" }
+    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", GOOGLE_TEST_URL: "http://google:8080", FILES_DIR: /data, NEXT_TELEMETRY_DISABLED: "1" }
     tmpfs: ["/data:size=64m"]
     ports: ["127.0.0.1:${PORTAL_PORT:-0}:3000"]
     mem_limit: 1g
     cpus: 2
+  # Stands in for Google, so no test asks the real one.
+  google:
+    image: node:24.24.0-bookworm-slim
+    profiles: ["tools"]
+    volumes: ["../tests/pretend-google.mjs:/google.mjs:ro"]
+    command: ["node", "/google.mjs"]
+    mem_limit: 128m
   app:
     image: node:24.24.0-bookworm-slim
     profiles: ["tools"]
     working_dir: /app
     volumes: ["../..:/app", "modules:/app/node_modules", "npm:/root/.npm"]
-    environment: { JWT_SECRET: "${JWT_SECRET}", AUTH_URL: http://auth:9999, REST_URL: http://rest:3000, PORTAL_URL: http://portal:3000, NEXT_TELEMETRY_DISABLED: "1" }
+    environment: { JWT_SECRET: "${JWT_SECRET}", AUTH_URL: http://auth:9999, REST_URL: http://rest:3000, PORTAL_URL: http://portal:3000, GOOGLE_URL: "http://google:8080", NEXT_TELEMETRY_DISABLED: "1" }
     mem_limit: 6g
     cpu_shares: 256
     cpus: 2.5

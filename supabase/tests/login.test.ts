@@ -577,6 +577,77 @@ describe("agents and password links", () => {
     expect((await staff.go(`/api/agents?id=${mine.id}`, { method: "DELETE" })).status).toBe(200);
     expect((await ask(key, "ping")).status).toBe(401);
   });
+  it("connects Google with a key that only the server can open, shows a folder, and hides it when Google does", async () => {
+    const google = process.env.GOOGLE_URL!, set = (x: object) => fetch(`${google}/test/set`, { method: "POST", body: JSON.stringify(x) });
+    const key = await (await fetch(`${google}/test/key`)).json() as { client_email: string; private_key: string };
+    const get = async (v: Visitor, path: string) => JSON.parse((await v.go(path)).text), send = async (v: Visitor, path: string, method: string, body: object = {}) => { const r = await v.go(path, json(method, body)); return { status: r.status, data: JSON.parse(r.text) }; };
+    await set({});
+    // Somebody who works in one event only.
+    const guest = new Visitor(), [p] = await admin(`${REST_URL}/people`, "POST", { email: "gita@fon.test", name: "Gita Test" });
+    await admin(`${REST_URL}/memberships`, "POST", { person_id: p.id, scope_id: "s2-e03", preset_id: "creative" });
+    await admin(`${AUTH_URL}/admin/users`, "POST", { email: "gita@fon.test", password, email_confirm: true });
+    await guest.send("/login", { email: "gita@fon.test", password });
+
+    expect((await new Visitor().go("/api/connections", json("POST", key))).status).toBe(401);
+    expect((await send(guest, "/api/connections", "POST", key)).status).toBe(403);
+    expect((await send(staff, "/api/connections", "POST", { type: "authorized_user" })).status).toBe(400);
+    expect((await send(staff, "/api/connections", "POST", { ...key, client_email: "other@pretend.iam.gserviceaccount.com" })).data.error).toMatch(/does not accept the key/);
+    await set({ off: true });
+    expect((await send(staff, "/api/connections", "POST", key)).data.error).toMatch(/Google Drive API is not switched on/);
+    await set({});
+    const made = await send(staff, "/api/connections", "POST", key);
+    expect(made.data).toMatchObject([{ service: "google", account: key.client_email, problem: "" }]);
+    const [kept] = await admin(`${REST_URL}/service_connections`, "GET");
+    expect(JSON.stringify([made.data, kept])).not.toContain("PRIVATE KEY");
+    expect(Buffer.from(kept.sealed, "base64").toString("latin1")).not.toContain("gserviceaccount");
+
+    const place = { link: "https://drive.google.com/drive/folders/folder-main-0001?usp=sharing", scope: "s2-e03", audience: "staff" };
+    expect((await send(staff, "/api/google", "POST", { ...place, link: "https://example.com/folders/folder-main-0001" })).status).toBe(400);
+    expect((await send(staff, "/api/google", "POST", { ...place, link: "https://drive.google.com/drive/folders/never-shared-01" })).data.error).toMatch(/Share it with the address/);
+    expect((await send(guest, "/api/google", "POST", place)).status).toBe(403);
+    expect((await send(staff, "/api/google", "POST", place)).status).toBe(200);
+    const read = (v: Visitor, now = true) => send(v, "/api/google/refresh", "POST", { id: "folder-main-0001", now });
+    const again = () => admin(`${REST_URL}/google_places?id=eq.folder-main-0001`, "PATCH", { tried_at: null });
+    expect((await read(guest, false)).data).toEqual({ read: true });
+    // A second visitor right after does not ask Google again.
+    const before = (await (await fetch(`${google}/test/asked`)).json()).asked;
+    expect((await read(staff)).data).toEqual({ read: false });
+    expect((await (await fetch(`${google}/test/asked`)).json()).asked).toBe(before);
+    const files = async (v: Visitor) => (await get(v, "/api/google"))[0].files.map((f: { name: string; path: string }) => `${f.path}/${f.name}`).sort();
+    expect(await files(guest)).toEqual(["/Stage notes", "Site/Plan.pdf", "Site/Supplier's list"]);
+    expect(await get(guest, "/api/google/file?id=doc-notes-00001")).toEqual({ kind: "text", text: "Doors open at 18:00.", cut: false });
+    expect(await get(guest, "/api/google/file?id=sheet-list-0001")).toMatchObject({ kind: "rows", sheets: ["It's first", "Second"], sheet: "It's first", rows: [["Company", "Price"], ["Example Lights", "1200"]] });
+    expect(await get(guest, "/api/google/file?id=sheet-list-0001&sheet=Second")).toMatchObject({ rows: [["Other"]] });
+    expect(await get(guest, "/api/google/file?id=pdf-plan-000001")).toEqual({ kind: "none" });
+    expect((await guest.go("/api/google/file?id=folder-main-0001")).status).toBe(404);
+    expect((await guest.go("/google-files")).status).toBe(200);
+
+    // A broken key keeps the last list and tells whoever looks after it. Nobody else sees the connection.
+    await set({ works: false }); await again();
+    expect((await read(guest)).data).toEqual({ read: false });
+    expect(await files(guest)).toHaveLength(3);
+    expect((await get(staff, "/api/connections"))[0].problem).toMatch(/does not accept the key/);
+    expect(await get(guest, "/api/connections")).toEqual([]);
+    await set({});
+    expect((await send(staff, "/api/connections", "PUT")).data[0].problem).toBe("");
+    // Access that ends at Google ends here too, and the connection itself still works.
+    await set({ closed: ["folder-main-0001"] }); await again(); await read(guest);
+    expect((await get(guest, "/api/google"))[0]).toMatchObject({ files: [], problem: expect.stringMatching(/does not show this/) });
+    expect((await get(staff, "/api/connections"))[0].problem).toBe("");
+    // Money only for people who may see it.
+    await send(staff, "/api/google", "POST", { ...place, audience: "finance" }).then(() => set({}));
+    await send(staff, "/api/google", "POST", { ...place, audience: "finance" });
+    expect([(await get(guest, "/api/google")).length, (await get(staff, "/api/google")).length]).toEqual([0, 1]);
+    expect((await read(guest)).status).toBe(200);
+    await again(); await read(staff);
+    expect((await guest.go("/api/google/file?id=doc-notes-00001")).status).toBe(404);
+    expect((await send(guest, "/api/connections", "DELETE")).status).toBe(403);
+    expect((await send(staff, "/api/connections", "DELETE")).data).toEqual([]);
+    expect((await get(staff, "/api/google"))[0].files).toEqual([]);
+    expect((await staff.go("/api/google?id=folder-main-0001", { method: "DELETE" })).status).toBe(200);
+    const log = JSON.stringify(await admin(`${REST_URL}/access_changes?table_name=in.(service_connections,google_places)`, "GET"));
+    expect(log).not.toContain("sealed"); expect(log).toContain(key.client_email);
+  }, 60_000);
   it("gives a colleague a new password with a link from the Users screen", async () => {
     expect((await staff.go("/api/people/link", json("POST", { person: who }))).status).toBe(403);
     const { key } = JSON.parse((await boss.go("/api/people/link", json("POST", { person: who }))).text), fresh = new Visitor(), pass = randomUUID();

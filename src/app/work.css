@@ -1021,3 +1021,10 @@ button.run-item:hover { border-color: currentColor; }
 .upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .upload progress { flex: 1 1 80px; min-width: 60px; max-width: 220px; accent-color: var(--brand); }
 .upload .field-error { flex-basis: 100%; margin: 0; }
+.google-text { padding: 16px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.how-to { margin: 14px 0; padding-left: 24px; list-style: decimal; line-height: 1.6; }
+.how-to li { padding: 4px 0 4px 4px; }
+.modal details + details { margin-top: 14px; }
+.modal details + .quiet { margin-top: 14px; }
+.google-list .button { text-decoration: none; }
+@media (max-width: 640px) { .google-list li { flex-wrap: wrap; } .google-list li > div { flex-basis: 100%; } }

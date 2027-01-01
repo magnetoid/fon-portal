@@ -324,6 +324,14 @@ export const GROUPS: Group[] = [
       steps: ["Add the files the team needs.", "Put them in groups, such as identity, references and guide.", "Download the package for a designer or a printer."],
       example: "A new designer starts. They open the shelf of the episode and have the logo, the look and the guide in one place.",
       trouble: [["A file is not in the package.", "Only approved files go in, and only while their permission lasts."]] },
+    { id: "google-files", title: "Google files", href: "/google-files", intro: "The folders that FoN keeps in Google Drive, next to the event they belong to. The files stay at Google.",
+      shots: [{ id: "google-files", path: "/google-files", about: "Files from Google", marks: [
+        ["label:Search", "Looks in the names and folders."],
+        ["button:Look inside", "The beginning of a document or a sheet, as it is at Google now."],
+        ["button:Read again", "Asks Google at once. It also happens when you open the page."]] }],
+      steps: ["Choose the episode at the top.", "Search for the file, or look through its folder.", "Look inside, or open it in Google to work on it."],
+      example: "You need the newest stage plan. Search for “stage”, and open it in Google. A new version there is the one you see.",
+      trouble: [["A folder is missing.", "Ask somebody with full access to the company to show it in Settings, Integrations & APIs."], ["Google asks me for access.", "The portal shows the file, but your own Google account has to be allowed too. Ask the owner of the file."]] },
     { id: "share-files", title: "Share and collect files", href: "/shared-files", intro: "Give files to people outside with a link, and ask photographers and partners for theirs.",
       shots: [
         { id: "shared-files", path: "/shared-files", about: "Links to files", marks: [
@@ -947,15 +955,18 @@ export const GROUPS: Group[] = [
       steps: ["Open a message, and read it as the person who gets it.", "Change the text, and put a test in the outbox.", "Switch off messages you do not need."],
       example: "Write “You can answer until {{due}}” into “Offer ready”, and look at the test.",
       trouble: [["An email is blocked in the outbox.", "Read the reason, correct it, and choose “Try again”."]] },
-    { id: "integrations", title: "Integrations & APIs", href: "/settings?view=integrations", intro: "The outside services the portal is planned to use, and what each one still needs. None is connected yet.",
+    { id: "integrations", title: "Integrations & APIs", href: "/settings?view=integrations", intro: "Connect Google, and write down who looks after the other services until their account arrives.",
       shots: [{ id: "integration", path: "/settings?view=integrations", about: "A service and what it needs", before: ["click:button:Configure Gmail"], marks: [
         ["label:Owner", "Who looks after this service."],
-        ["label:Where the secret is kept", "Only the place. Never paste a password or a key here."],
+        ["label:Account name or ID", "Which account of FoN it will use."],
         ["label:How work goes on without the connection", "What people do when it fails."],
-        ["button:Save configuration", "Saves the plan. It does not call the service."]] }],
-      steps: ["Choose a service, and name its owner.", "Write down the account and where its secret is kept.", "Say how the work goes on without it.", "A developer connects it after that."],
+        ["button:Save configuration", "Saves the plan. It does not call the service."]] },
+        { id: "google-connect", path: "/settings?view=integrations", about: "The connection with Google", before: ["click:css:#google-steps summary"], marks: [
+        ["button:Connect Google", "Takes the key file that Google saved."],
+        ["css:#google-steps summary", "Every step for the person who manages Google at FoN."]] }],
+      steps: ["For Google: open “How to connect Google”, and give the steps to the person who manages Google at FoN.", "Choose “Connect Google” and the key file. The portal tries it at once.", "Choose “Show a folder”, and decide which event it belongs to and who sees it.", "For every other service: name its owner, and say how the work goes on without it."],
       example: "For ticketing, write who has the account, and that counts are added by hand until it is connected.",
-      trouble: [["I filled in everything, and it is still not connected.", "This page prepares the connection. A developer switches it on."]] },
+      trouble: [["I filled in everything, and it is still not connected.", "Only Google can be connected here now. For the others this page prepares the connection, and a developer switches it on."], ["Google says that it needs attention.", "Read the sentence under it. Most often somebody deleted the key at Google. Make a new one, and choose “Change the key”. The folders stay."]] },
     { id: "agents", title: "Agents & AI tools (MCP)", href: "/settings?view=integrations", intro: "Let Claude, Janus or another AI tool work in the portal for you, with a key of its own.",
       shots: [{ id: "agents", path: "/settings?view=integrations", about: "Access for agents", before: ["click:css:.finance-more summary"], marks: [
         ["button:New key", "Makes a key for one agent. It shows once."],

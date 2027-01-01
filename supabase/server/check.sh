@@ -19,7 +19,7 @@ secrets=/opt/fon-portal-checks.env
 dc() { docker compose --env-file "$secrets" "$@"; }
 run() { dc run --rm --no-deps -T app sh -c "$1" < /dev/null; }
 stop() {
-  dc --profile tools rm -sf db auth rest gateway portal > /dev/null 2>&1 || true
+  dc --profile tools rm -sf db auth rest gateway portal google > /dev/null 2>&1 || true
   COMPOSE_PROJECT_NAME=fon-supabase-test-2 dc --profile tools rm -sf db auth rest gateway > /dev/null 2>&1 || true
   docker volume rm -f fon-supabase-test_db fon-supabase-test-2_db > /dev/null 2>&1 || true
 }
@@ -42,9 +42,9 @@ start() {
 }
 suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
 database() { start; suites access; }
-database_2() { start; suites outside files media creative agents; }
+database_2() { start; suites outside files media creative agents connections; }
 login() {
-  dc up -d portal < /dev/null
+  dc up -d portal google < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'
 }
 failed=0; pids=(); logs=$(mktemp -d)

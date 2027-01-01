@@ -17,12 +17,12 @@ import { useWorkspace } from "../workspace";
 
 export const MEDIA = "Media Library";
 export const SHELF = "Asset Library";
-const LINKS: [string, string, string][] = [["Library", "/media-library", MEDIA], ["Shared links", "/shared-files", MEDIA], ["Contributions", "/contributions", MEDIA], ["Asset Library", "/asset-library", SHELF]];
+const LINKS: [string, string, string?][] = [["Library", "/media-library", MEDIA], ["Google files", "/google-files"], ["Shared links", "/shared-files", MEDIA], ["Contributions", "/contributions", MEDIA], ["Asset Library", "/asset-library", SHELF]];
 
-export function MediaPage(props: { title: string; note?: string; needs?: string; action?: ReactNode; children: ReactNode }) {
+export function MediaPage({ plain, ...props }: { /** Without the note about samples. */ plain?: boolean; title: string; note?: string; needs?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <ModulePage needs={MEDIA} {...props} module="Media" links={LINKS} onReset={resetMedia} resetLabel="Reset files"
-      sample={isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside where somebody added a real file. No drive is connected, and no email is sent." : "Sample files with invented names, saved in this browser only. No drive is connected and nothing is uploaded or sent."}
+      sample={plain ? "" : isSignedIn() ? "What you add is shared with colleagues who may see it. The samples are in this browser only, and they step aside where somebody added a real file. No email is sent." : "Sample files with invented names, saved in this browser only. No drive is connected and nothing is uploaded or sent."}
       resetQuestion="Remove your changes to files, shelves, links and contributions and bring back the samples?" />
   );
 }

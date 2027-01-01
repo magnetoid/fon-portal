@@ -25,6 +25,7 @@ import { Mentions, useMentions } from "../shared/activity";
 import { useWorkspace } from "../workspace";
 import { alertOf, alertRules } from "@/data/alerts";
 import { useSettings } from "@/data/settings-store";
+import { ConnectionAlert } from "../settings/google-access";
 import { AlertNote, TeamAlerts, useTeamAlerts } from "./alerts";
 import { Comments } from "./comments";
 import { DateField, OPTIONS, OwnerField, SelectField, StatusBadge } from "./fields";
@@ -108,6 +109,7 @@ export function MyWork() {
       </div>
       {mine && mentioned ? <p className="queue-more"><a href="#mentions">{mentioned} new {mentioned === 1 ? "mention" : "mentions"} of you</a></p> : null}
       {waiting ? <p className="queue-more"><a href="#also-waiting">{waiting} more {waiting === 1 ? "thing waits" : "things wait"} in other parts of the portal</a></p> : null}
+      {mine ? <ConnectionAlert /> : null}
       {mine ? <TeamAlerts alerts={alerts} /> : null}
       <HeldUp items={items} episodeId={episodeId} today={today} ownerId={ownerId} />
       <div className="queue">

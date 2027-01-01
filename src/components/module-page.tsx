@@ -19,7 +19,7 @@ export function useReadable() {
 /** The frame of every screen in a module. `needs` is the function that hides the screen from roles that cannot read it. A link without a function is for everybody. */
 export function ModulePage({ module, links, title, note, needs, action, sample, resetLabel, resetQuestion, onReset, children }: {
   module: string; links: [label: string, href: string, needs?: string][]; title: string; note?: string; needs?: string; action?: ReactNode;
-  sample: string; resetLabel: string; resetQuestion: string; onReset: () => void; children: ReactNode;
+  /** Empty for a screen without samples of its own. */ sample: string; resetLabel: string; resetQuestion: string; onReset: () => void; children: ReactNode;
 }) {
   const path = usePathname();
   const readable = useReadable();
@@ -30,7 +30,7 @@ export function ModulePage({ module, links, title, note, needs, action, sample, 
         <>
           <div className="page-heading"><div><h1>{title}</h1>{note ? <p>{note}</p> : null}</div>{action}</div>
           {children}
-          <p className="sample-note">{sample} <button type="button" className="text-button" onClick={() => window.confirm(resetQuestion) && onReset()}>{resetLabel}</button></p>
+          {sample ? <p className="sample-note">{sample} <button type="button" className="text-button" onClick={() => window.confirm(resetQuestion) && onReset()}>{resetLabel}</button></p> : null}
         </>
       )}
     </div>

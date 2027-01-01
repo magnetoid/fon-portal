@@ -50,6 +50,7 @@ it("takes a test message from the rule to the outbox, and says why it is blocked
 it("refuses a pasted secret", async () => {
   open("integrations");
   await click("Configure OpenAI");
+  await userEvent.click(screen.getByText("More, for a developer"));
   await userEvent.type(screen.getByLabelText("Where the secret is kept"), "sk-proj-abc123");
   await click("Save configuration");
   expect(screen.getByRole("alert").textContent).toMatch(/Never paste the secret/);

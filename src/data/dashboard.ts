@@ -53,7 +53,7 @@ const MENU: MenuItem[] = [
 ];
 
 /** Addresses with a real screen. */
-export const BUILT_SCREENS = ["", "my-work", "workspaces", "archive", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "responsibilities", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees", "command-center", "reports", "feedback", "janus", "role-guides", "help"];
+export const BUILT_SCREENS = ["", "my-work", "google-files", "workspaces", "archive", "website", "website-cms", "projects-tasks", "cases", "directory", "crew", "onboarding", "profile", "bookings", "offers", "advancing", "artist-approvals", "visuals", "purchases", "suppliers", "production", "schedule", "show-day", "readiness", "venue", "accreditation", "sponsors", "proposals", "fulfilment", "partners", "responsibilities", "forms", "finance", "budget", "sales", "settlements", "closing", "merchandise", "products", "transfers", "stand-sales", "stock-counts", "performance", "customer-journey", "audience", "journeys", "campaigns", "posts", "ads", "promoters", "attribution", "tickets", "service", "press", "creative-production", "episode-dna", "references", "creative-direction", "moodboard", "guides", "creative-learning", "asset-library", "media-library", "shared-files", "contributions", "calendar", "pages", "chat", "outside-access", "portal", "setup", "settings", "ai-employees", "command-center", "reports", "feedback", "janus", "role-guides", "help"];
 
 const selectedName = (episodes: Episode[], id: string) => episodes.find((e) => e.id === id && e.status === "active")?.name;
 const currentName = (episodes: Episode[]) => episodes.find((e) => e.status === "active" && !e.illustrative)?.name ?? "No episode yet";
@@ -106,6 +106,7 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...episodes.filter((e) => e.status === "archived").map((e) => ({ title: e.name, note: `${e.archived!.kind === "held" ? "Past event" : "Never opened"} · ${e.code}`, href: `/archive?episode=${e.id}` })),
     { title: "Help", note: "Every part of the portal, with pictures", href: "/help" },
     { title: "Janus", note: "Talk with the assistant on a whole page", href: "/janus" },
+    { title: "Google files", note: "Folders that FoN keeps in Google Drive", href: "/google-files" },
     { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
     { title: "Outside access", note: "Invitations, portals and arrival instructions", href: "/outside-access" },
     { title: "Contracts & onboarding", note: "From the accepted offer to the first shift", href: "/onboarding" },
