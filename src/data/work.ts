@@ -68,6 +68,8 @@ export type WorkItem = {
   after?: string[];
   /** Who made it. Missing on sample work and where sign-in is off. */
   creatorId?: string;
+  /** When the database last saved a change. Missing where it never did. */
+  movedAt?: string;
 };
 export type NewWork = Pick<WorkItem, "type" | "title"> & Partial<Omit<WorkItem, "id" | "type" | "title">>;
 

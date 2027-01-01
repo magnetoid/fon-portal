@@ -90,7 +90,7 @@ const isRelease = (r: unknown) => isRecord(r) && only(r, "title text version") &
 const isOwnPage = (x: unknown) => x === "" || (isText(x, 500) && /^\/(?![/\\])[^\\\s]*$/.test(x));
 
 const CHECKS: Record<Kind, (d: Record<string, unknown>, recordId: string) => boolean> = {
-  defaults: (d, id) => id === "workspace" && only(d, "organisation timeZone format delay sender replyTo queue") && texts(d, "organisation timeZone sender replyTo")
+  defaults: (d, id) => id === "workspace" && only(d, "organisation timeZone format delay sender replyTo queue quiet above") && texts(d, "organisation timeZone sender replyTo")
     && (d.format === "en-GB" || d.format === "en-US") && typeof d.queue === "boolean" && !checkDefaults(d as Defaults),
   team: (d, id) => d.id === id && only(d, "id name description") && isWritten(d.name) && isText(d.description, 10_000),
   "email-rule": (d, id) => {

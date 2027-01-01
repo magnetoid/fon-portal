@@ -4,18 +4,18 @@ import { settings } from "@/lib/supabase";
 
 type Row = {
   id: string; scope_id: string; kind: SavedWork["type"]; project_id: string | null; title: string; status: SavedWork["status"]; due: string | null; owner_id: string | null; created_by: string | null;
-  details: SavedWork["details"]; version: number; work_comments: { id: string; author_id: string | null; text: string; at: string }[];
+  details: SavedWork["details"]; version: number; updated_at: string; work_comments: { id: string; author_id: string | null; text: string; at: string }[];
 };
 
 /** The projects and tasks of every event this person may open. */
 export async function GET() {
   if (!settings()) return say("There is no database here.", 404);
   const { data, error } = await (await asPerson()).from("work")
-    .select("id,scope_id,kind,project_id,title,status,due,owner_id,created_by,details,version,work_comments(id,author_id,text,at)")
+    .select("id,scope_id,kind,project_id,title,status,due,owner_id,created_by,details,version,updated_at,work_comments(id,author_id,text,at)")
     .order("created_at").order("id").order("at", { referencedTable: "work_comments" }).returns<Row[]>();
   if (error) return say("The database does not answer right now.", 503);
   const work: SavedWork[] = data.map((r) => ({
-    id: r.id, type: r.kind, title: r.title, scope: r.scope_id, projectId: r.project_id, status: r.status, due: r.due, ownerId: r.owner_id, creatorId: r.created_by ?? "", details: r.details, version: r.version,
+    id: r.id, type: r.kind, title: r.title, scope: r.scope_id, projectId: r.project_id, status: r.status, due: r.due, ownerId: r.owner_id, creatorId: r.created_by ?? "", details: r.details, version: r.version, movedAt: r.updated_at,
     comments: r.work_comments.map((c) => ({ id: c.id, authorId: c.author_id ?? "", text: c.text, at: c.at })),
   }));
   return Response.json(work, { headers });

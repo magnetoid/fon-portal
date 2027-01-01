@@ -33,7 +33,7 @@ const sync = createRecordSync<WorkItem, SavedWork>({
   all: getWork, setAll: setWork, onChange: onWorkChange,
   name: (i) => i.title, isShared, toInput: toWorkInput,
   fromSaved: (s, here) => { const item = toWorkItem(s); return { ...item, comments: [...item.comments, ...(here?.comments ?? []).filter((c) => c.unsent && !item.comments.some((x) => x.id === c.id))] }; },
-  differs: (s, here) => s.scope !== here.scope || sentIds(s) !== sentIds(here),
+  differs: (s, here) => s.scope !== here.scope || s.movedAt !== here.movedAt || sentIds(s) !== sentIds(here),
   parent: (i) => i.projectId,
   within: (id) => tasksOf(getWork(), id).map((t) => t.id),
   refusedNew: () => "It stays in this browser only.", join: "plain",

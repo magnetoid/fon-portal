@@ -137,7 +137,7 @@ describe("signing in", () => {
     expect((await sendTask({ ...task, id: "t-2", scope: "company" })).status).toBe(403);
     const comment = { id: randomUUID(), workId: "t-1", text: "They call back" };
     expect((await v.go("/api/work/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comment) })).status).toBe(200);
-    expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
+    expect(JSON.parse((await v.go("/api/work")).text)).toEqual([{ ...task, version: 1, creatorId: person.id, movedAt: expect.any(String), comments: [{ id: comment.id, authorId: person.id, text: comment.text, at: expect.any(String) }] }]);
     expect(JSON.parse((await v.go("/api/work/history?id=t-1")).text)).toMatchObject([{ by: expect.any(String), made: true, changes: [] }]);
     for (const path of ["/api/work", "/api/work/history?id=t-1", "/api/business", "/api/pages", "/api/chat", "/api/records", "/api/feedback", `/api/feedback/picture?id=${comment.id}`]) expect((await new Visitor().go(path)).status, path).toBe(401);
     const json = (method: string, body: object) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

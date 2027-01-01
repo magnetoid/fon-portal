@@ -37,7 +37,7 @@ const some = <T,>(all: T[], a: Args) => ({ found: all.length, shown: all.slice(0
 /** People change approvals, money and access themselves. */
 const ONLY_PEOPLE = new Set<string>([...MONEY_KINDS, ...PORTAL_KINDS, "approval", "purchase", "order"]);
 
-const task = ({ id, type, title, scope, projectId, status, due, ownerId, version }: SavedWork) => ({ id, type, title, event: scope, project: projectId, status, due, owner: ownerId, version });
+const task = ({ id, type, title, scope, projectId, status, due, ownerId, version, movedAt }: SavedWork) => ({ id, type, title, event: scope, project: projectId, status, due, owner: ownerId, last_change: movedAt, version });
 const pageLine = (e: Extract<SavedEntry, { kind: "page" }>) => ({ id: e.record.id, title: e.record.title, event: e.record.scope, updated: e.record.updatedAt, version: e.version });
 const nameOf = (r: object) => { const x = r as Args; return [x.title, x.name, x.subject, x.code].find((v) => typeof v === "string" && v) ?? ""; };
 const pagesNow = async () => (await answer<SavedEntry[]>(allPages()));

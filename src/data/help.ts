@@ -54,7 +54,8 @@ export const GROUPS: Group[] = [
     { id: "my-work", title: "My Work", href: "/my-work", intro: "Everything that waits for you, from every part of the portal, in one list. Start here every day.",
       shots: [
         { id: "my-work", path: "/my-work", about: "My Work with the list of tasks", marks: [
-          ["label:Due date", "Sort by date, or show only late work or the next seven days."],
+          ["label:Due date", "Sort by date, or show only work that is late or stuck."],
+          ["heading:Needs your help", "Work of others that is late or stuck, when you are the person above them."],
           ["link:more things wait", "Jumps to what waits outside tasks: reviews, offers, invoices and files."],
           ["heading:Waiting on me", "Work where others wait for you. Do this first."],
           ["button:New work request", "Ask for work from anybody, or write down a task for yourself."]] },
@@ -62,9 +63,9 @@ export const GROUPS: Group[] = [
           ["label:Status", "Change the status as soon as it changes. Others see it at once."],
           ["button:Post comment", "Write what others must know. Type @ and a name to call somebody."],
           ["link:Open full task", "The whole task, with its brief, files and history."]] }],
-      steps: ["Open a task in the list. Its details show on the right.", "Set the status to “In progress” when you start.", "Write questions and answers in the comments, not in private messages.", "When the work is ready, set “Pending approval”. The person who reviews finds it in their own My Work.", "Take a task that nobody has with “Take it”."],
+      steps: ["Open a task in the list. Its details show on the right.", "Set the status to “In progress” when you start.", "Write questions and answers in the comments, not in private messages.", "When the work is ready, set “Pending approval”. The person who reviews finds it in their own My Work.", "Take a task that nobody has with “Take it”.", "Look at “Needs your help”. Open a task there, and write a comment or give it another owner or date."],
       example: "“Approve the artist announcement” is late. Open it, read the brief, set the status to Done, and write “Approved, please publish today @Marketing lead”.",
-      trouble: [["A task I finished is still here.", "Its status is not Done yet. Finished work shows only with “Show completed”."], ["Somebody else’s work is in my list.", "Look at the choice “Owner”. Set it to yourself."]] },
+      trouble: [["A task I finished is still here.", "Its status is not Done yet. Finished work shows only with “Show completed”."], ["A task says that nothing has happened.", "It was started and nobody changed it for some days. Write a comment, set “Blocked”, or move the date. Then the line goes away."], ["Why does somebody else see my late task?", "After some days the person above you in People sees it too, so that they can help. The days are set in Settings, Workspace defaults."], ["Somebody else’s work is in my list.", "Look at the choice “Owner”. Set it to yourself."]] },
     { id: "profile", title: "Your profile and how the portal looks", href: "/profile", intro: "What colleagues see about you, and your own choice between a compact and a roomy view.",
       shots: [{ id: "profile", path: "/profile", about: "The personal settings", marks: [
         ["button:Add a photo", "Your photo shows next to your name everywhere. You choose which part of it."],
@@ -941,6 +942,7 @@ export const GROUPS: Group[] = [
         { id: "workspace-settings", path: "/settings?view=workspace", about: "The defaults of the workspace", marks: [
           ["label:Time zone", "Used where a place has none of its own."],
           ["label:Default sender address", "Who the messages come from."],
+          ["heading:Late and stuck work", "After how many days work counts as stuck, and when the person above sees it."],
           ["button:Save workspace defaults", "Messages already in the outbox stay as they are."]] }],
       steps: ["Open a message, and read it as the person who gets it.", "Change the text, and put a test in the outbox.", "Switch off messages you do not need."],
       example: "Write “You can answer until {{due}}” into “Offer ready”, and look at the test.",

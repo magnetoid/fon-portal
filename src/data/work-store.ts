@@ -58,7 +58,7 @@ export function addWork(input: NewWork, actionItems: string[] = []): string {
 
 export function updateWork(id: string, change: Partial<Omit<WorkItem, "id" | "type">>) {
   const before = current();
-  save(before.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  save(before.map((item) => (item.id === id ? { ...item, ...change, ...(item.movedAt ? { movedAt: new Date().toISOString() } : {}) } : item)));
   note(before, [id]);
   changes.tell(id);
 }

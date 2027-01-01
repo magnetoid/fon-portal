@@ -6,7 +6,7 @@ import { createItem, DEPARTMENTS, isSample, PRIORITIES, safeLink, STATUSES, type
 /** `ownerId` is a real person. A sample role that was chosen as the owner travels in the details. */
 type Details = Pick<WorkItem, "department" | "priority" | "brief" | "links" | "template" | "after"> & { role?: string };
 export type WorkInput = Pick<WorkItem, "id" | "type" | "title" | "scope" | "projectId" | "status" | "due" | "ownerId"> & { version: number; details: Details };
-export type SavedWork = WorkInput & { creatorId: string; comments: Comment[] };
+export type SavedWork = WorkInput & { creatorId: string; comments: Comment[]; movedAt?: string };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const isUuid = (x: unknown): x is string => typeof x === "string" && UUID.test(x);

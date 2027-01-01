@@ -32,7 +32,9 @@ describe("My Work", () => {
     await userEvent.click(region("Waiting on me").getByRole("button", { name: /Approve the artist announcement/ }));
     const details = within(screen.getByRole("complementary", { name: "Assignment details" }));
     await userEvent.selectOptions(details.getByLabelText("Owner"), "Finance lead");
-    expect(screen.queryByText("Approve the artist announcement")).toBeNull();
+    expect(region("Waiting on me").queryByText("Approve the artist announcement")).toBeNull();
+    // It is late, so the person who answers for the event still sees it.
+    expect(region("Needs your help").getByRole("link", { name: "Approve the artist announcement" })).toBeTruthy();
     expect(details.getByText(/Select an assignment/)).toBeTruthy();
   });
   it("puts the task list before what waits in other modules, and counts that", () => {

@@ -3,7 +3,7 @@ import { SAMPLE_EPISODES, scopesOf } from "./setup";
 import type { About } from "./step-mail";
 import { SAMPLE_STAFF, type Scope } from "./work";
 
-export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean };
+export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean; /** Days for alerts.ts. Missing means the usual ones. */ quiet?: number; above?: number };
 export type Team = { id: string; name: string; description: string };
 export type User = { id: string; name: string; email: string; title: string; teamId: string; presetId: string; scopes: Scope[]; active: boolean };
 
@@ -255,6 +255,7 @@ export function checkDefaults(d: Defaults): string {
   if (!d.organisation.trim()) return "Enter the organisation name.";
   if (!isTimeZone(d.timeZone)) return "Enter a time zone such as Europe/Lisbon.";
   if (!Number.isInteger(d.delay) || d.delay < 0) return "The delay must be a whole number of minutes, 0 or more.";
+  if ([d.quiet, d.above].some((n) => n !== undefined && (!Number.isInteger(n) || n < 1 || n > 60))) return "The days for late and stuck work must be whole numbers from 1 to 60.";
   if ([d.sender, d.replyTo].some((e) => e && !isEmail(e))) return "Enter a full email address, such as hello@example.com.";
   return "";
 }

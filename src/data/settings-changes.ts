@@ -9,7 +9,7 @@ export type SettingsLine = { id: string; at: string; by: string; kind: HistoryKi
 type Data = Record<string, unknown>;
 
 const LABELS: Record<string, string> = {
-  organisation: "Organisation", timeZone: "Time zone", format: "Date format", delay: "Delay", sender: "Sender", replyTo: "Reply address", queue: "Outbox", name: "Name", description: "Description",
+  organisation: "Organisation", timeZone: "Time zone", format: "Date format", delay: "Delay", sender: "Sender", replyTo: "Reply address", queue: "Outbox", quiet: "Days until work counts as stuck", above: "Days until the person above sees it", name: "Name", description: "Description",
   recipient: "Recipient", followUp: "Reminder", subject: "Subject", body: "Message", enabled: "On", baseUrl: "Address", account: "Test account", secretRef: "Where the test secret is kept", owner: "Owner", scopes: "Permissions", disabled: "Switched off",
   liveAccount: "Live account", liveSecretRef: "Where the live secret is kept", events: "Events it reports", fallback: "Without the connection", reconciler: "Who compares the records", checkedOn: "Last check", checkNote: "Result of the check",
   title: "Title", text: "Text", access: "Who may read it", rights: "Rights", source: "Source", reviewBy: "Review by", kind: "Kind", from: "Valid from", until: "Valid until", replaces: "Replaces", released: "Released text", email: "Email", teamId: "Team", presetId: "Role", active: "Active",

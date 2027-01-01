@@ -1,3 +1,4 @@
+import { isRecordInput } from "@/data/shared-records";
 import { describe, expect, it } from "vitest";
 import { accessFor, checkDefaults, checkUser, connectionStatus, DEFAULT_RULES, EMPTY_CONNECTION, fillIn, FUNCTIONS, grantKey, isSecretRef, lookUp, MODULE_NAMES, PROVIDERS, SAMPLE_SETTINGS, simulateDue, unknownVariables, type Grants, type Knowledge, type Message } from "@/data/settings";
 
@@ -82,6 +83,8 @@ describe("checks", () => {
   });
   it("checks defaults and users", () => {
     const d = SAMPLE_SETTINGS.defaults;
+    const sent = (data: object) => isRecordInput({ kind: "defaults", recordId: "workspace", scope: "company", version: 0, data });
+    expect([sent({ ...d }), sent({ ...d, quiet: 5, above: 1 }), sent({ ...d, quiet: 0 }), sent({ ...d, above: "2" }), sent({ ...d, other: 1 })]).toEqual([true, true, false, false, false]);
     expect(checkDefaults(d)).toBe("");
     expect(checkDefaults({ ...d, timeZone: "Lisbon" })).toMatch(/time zone/);
     expect(checkDefaults({ ...d, delay: -1 })).toMatch(/delay/);
