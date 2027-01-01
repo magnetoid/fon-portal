@@ -7,12 +7,14 @@ import { signOut } from "@/app/login/actions";
 import { isStaff, mayOpen, ROLES } from "@/data/dashboard";
 import type { Context } from "@/data/feedback";
 import { useFeedback } from "@/data/feedback-store";
+import { topicFor } from "@/data/help";
 import { usePeople } from "@/data/people-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID } from "@/data/work";
 import { picturePage } from "./feedback/capture";
 import { Report } from "./feedback/report";
 import { logStep, recent, startWatching } from "./feedback/watch";
+import { useTopics } from "./help/help";
 import { Avatar } from "./people/photo";
 import { useWorkspace } from "./workspace";
 
@@ -28,6 +30,9 @@ export function Account() {
   const waiting = useFeedback().filter((f) => !f.done).length;
   const profile = usePeople().find((p) => p.id === CURRENT_PERSON_ID);
   const staff = isStaff(roleId);
+  const topics = useTopics();
+  // Read only while the menu is open, so the address is the one of this moment.
+  const here = open ? topicFor(topics, path, new URLSearchParams(location.search).get("view")) : undefined;
   const role = ROLES.find((r) => r.id === roleId)?.label ?? "";
   const name = me?.name ?? profile?.name ?? "You";
 
@@ -67,7 +72,7 @@ export function Account() {
             <small>{mayPreview ? `Previewing as ${role}` : role}</small>
           </div>
           <nav aria-label="Your menu" onClick={() => setOpen(false)}>
-            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link><Link href="/role-guides">Guide for your role</Link></> : null}
+            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link><Link href="/help">Help</Link>{here ? <Link href={`/help?topic=${here.id}`}>Help for this screen</Link> : null}<Link href="/role-guides">Guide for your role</Link></> : null}
             {mayOpen(roleId, "/settings") ? <Link href="/settings">Workspace settings</Link> : null}
           </nav>
           <div className="account-part">

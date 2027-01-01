@@ -46,7 +46,7 @@ export const RUNBOOK = [
   "A service does not answer: follow “How work goes on without the connection”, and compare both sides when it is back.",
   "An AI employee did something wrong: pause it, mark the draft, and make the mistake a test before the next release.",
 ];
-export const KNOWN_LIMITS = ["No email is sent. The outbox only shows what would happen.", "No outside service and no AI model is connected.", "Files are links. The portal does not keep the files themselves yet.", "Money, merchandise, marketing and production records are saved only in the browser where they were made."];
+export const KNOWN_LIMITS = ["No email is sent. The outbox only shows what would happen.", "No outside service and no AI model is connected.", "Files from Google Drive are links. Files you upload are kept in the portal.", "The work of AI employees is saved only in the browser where it was made."];
 
 /** The functions of each module with their screens, for the ones that have one. */
 export const byModule = (functions: PortalFunction[]) => [...new Set(functions.map((f) => f.module))].map((module) => ({ module, steps: MODULE_STEPS[module] ?? [], screens: functions.filter((f) => f.module === module && FUNCTION_SCREENS[f.name]).map((f) => ({ name: f.name, href: FUNCTION_SCREENS[f.name] })) }));

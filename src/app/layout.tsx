@@ -8,6 +8,7 @@ import "./work.css";
 import "./website.css";
 import "./motion.css";
 import "./select.css";
+import "./help.css";
 import "./density.css";
 
 // Stand-in for Stolzl until Disrupt supplies the font files and licence.
