@@ -3,14 +3,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GuidesScreen } from "@/components/creative/guides";
 import { WorkspaceProvider } from "@/components/workspace";
 import { syncBusiness } from "@/data/business-sync";
-import { addRemark, answer, ask, choose, decisionFor, guideFile, guidesOf, handIn, issueGuide, pieceId, SAMPLE_FILE, saveIdea, saveLesson, saveOutput, savePiece, verifyLesson, type Creative, type Guide, type Lesson } from "@/data/creative";
+import { addRemark, answer, ask, choose, decisionFor, endGuideLink, guideFile, guidesOf, guideView, saveGuideLink, linksOf, handIn, issueGuide, pieceId, SAMPLE_FILE, saveIdea, saveLesson, saveOutput, savePiece, verifyLesson, type Creative, type Guide, type Lesson } from "@/data/creative";
 import { changeCreative, makeWork, resetCreative } from "@/data/creative-store";
-import { shownNow } from "@/data/growth-store";
+import { getGrowth, shownNow } from "@/data/growth-store";
 import { addAsset, emptyFile, emptyUse, review } from "@/data/media";
 import { changeMedia, getMedia, resetMedia } from "@/data/media-store";
 import { signInAs, type Me } from "@/data/me";
 import { newBlock, type Page } from "@/data/shared";
-import { getShared, setShared } from "@/data/shared-store";
+import { getShared, resetShared, setShared } from "@/data/shared-store";
 import { isBusinessInput, whyNotSaved, type BusinessInput, type SavedBusiness } from "@/data/shared-business";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/guides", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -34,7 +34,7 @@ const page = (assetId: string, text = "Hello"): Page => ({ id: "p-real-guide", t
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00Z`) });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  localStorage.clear(); sessionStorage.clear(); window.dispatchEvent(new StorageEvent("storage", { key: null })); signInAs(null); resetMedia(); resetCreative();
+  localStorage.clear(); sessionStorage.clear(); window.dispatchEvent(new StorageEvent("storage", { key: null })); signInAs(null); resetMedia(); resetCreative(); resetShared();
   db = new Map(); wrong = []; puts = 0; asked = [];
   globalThis.fetch = async (to, init) => {
     const url = String(to);
@@ -103,6 +103,38 @@ it("refuses to rewrite a choice, a guide, an answer or a confirmed lesson, and n
   expect([as("lesson", { ...l, verified: null }, l), as("lesson", l, { ...l, results: 90 })]).toEqual(["", expect.stringMatching(/cannot change/)]);
   const g = { id: "g-p-x-1", pageId: "p-x", scope: LIS, n: 1, title: "G", blocks: [], files: [], print: "0".repeat(16), note: "", ...mine };
   expect([as("guide", null, g), as("guide", g, { ...g, title: "H" })]).toEqual(["", expect.stringMatching(/cannot change/)]);
+});
+
+it("shares a link to one issued version, and keeps what happened to it", async () => {
+  const door = file("door"); setShared({ ...getShared(), pages: [...getShared().pages, page(door.id)] });
+  change((s, a) => issueGuide(s, getMedia(), page(door.id), "Only for us", TODAY, a));
+  const g = last(now().guides), save = (id: string, more = {}) => changeCreative((s, a) => saveGuideLink(s, g, id, { audience: "Print shop", download: true, until: null, ...more }, TODAY, a));
+  expect([save("", { audience: " " }), save("", { until: "2026-12-01" })]).toEqual(["Enter who it is for.", "Pick a day that has not passed."]);
+  expect(save("")).toBe("");
+  expect([now().links?.length, getGrowth().creative.links?.length]).toEqual([1, 1]);
+  await tick(2000);
+  const [x] = linksOf(now(), g.id);
+  expect([kinds(), x.code]).toEqual([["guide", "guidelink"], expect.stringMatching(/^GL-[A-Z0-9]{6}$/)]);
+  expect(save(x.id, { until: "2027-02-01" })).toBe(""); await tick(2000);
+  render(<WorkspaceProvider><GuidesScreen /></WorkspaceProvider>); await act(() => tick(50));
+  fireEvent.click(screen.getByRole("button", { name: /^What they see/ }));
+  const box = within(screen.getByRole("dialog", { name: "What Print shop see" }));
+  expect([!!box.getByRole("heading", { name: "Brand guide" }), !!box.getByRole("link", { name: /^Open/ }), box.queryByText(/Only for us/), box.queryByText(/Ana/)]).toEqual([true, true, null, null]);
+  cleanup();
+  change((s, a) => endGuideLink(s, x.id, a)); await tick(2000);
+  expect([save(x.id), linksOf(now(), g.id)[0].log.map((l) => l.text)]).toEqual(["This link was switched off. Make a new one.", ["Link made", "Terms changed", "Switched off"]]);
+  const r = linksOf(now(), g.id)[0], open = { ...r, revoked: null };
+  expect([whyNotSaved("guidelink", open as never, { ...open, guideId: "g-other-1" } as never, ANA), whyNotSaved("guidelink", r as never, open as never, ANA)]).toEqual([expect.stringMatching(/cannot change/), expect.not.stringMatching(/^$/)]);
+});
+
+it("shows outside neither who issued a guide, nor an original that is not for them", () => {
+  const up = (n: number, name: string) => `https://fon.test/files/0f8fad5b-d9cb-469f-a165-70867728950${n}/${name}`, f = { assetId: "aabcdef", name: "Door", n: 1, filename: "door.png", link: up(1, "door.png"), preview: up(2, "small.jpg") };
+  const g: Guide = { id: "g-p-1", pageId: "p", scope: LIS, n: 1, title: "G", print: "", note: "Inside", ...mine, files: [f, { ...f, assetId: "aabcdeg", preview: f.link }, { ...f, assetId: "aabcdeh" }], blocks: [{ ...newBlock("link", "Loose"), url: up(3, "loose.pdf") }, { ...newBlock("link", "Site"), url: "https://fon.example" }] };
+  const view = (download: boolean) => guideView(g, { download, until: null }, "Lis", null, (x) => (x.assetId === "aabcdeh" ? "It was withdrawn." : ""));
+  expect(view(true).files.map((x) => [x.link, x.preview, x.why])).toEqual([[f.link, f.preview, ""], [f.link, f.link, ""], ["", "", "It was withdrawn."]]);
+  expect(view(false).files.map((x) => [x.link, x.preview])).toEqual([["", f.preview], ["", ""], ["", ""]]);
+  expect(view(true).blocks.map((b) => b.url)).toEqual([undefined, "https://fon.example"]);
+  expect(JSON.stringify(view(true))).not.toMatch(new RegExp(`${ANA}|Inside|pageId`));
 });
 
 it("writes a name without a link where the file is not in the package", () => {

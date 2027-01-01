@@ -1,8 +1,9 @@
 "use client";
 
+import { useDensity } from "@/data/density";
 import { useKeeper } from "@/data/offline-store";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { Assistant } from "./assistant/launcher";
 import { SaveNotice } from "./signed-in";
 import { SideMenu } from "./side-menu";
@@ -14,9 +15,15 @@ import { TopBar } from "./top-bar";
 export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   useKeeper();
-  if (path === "/website" || path.startsWith("/website/")) return children;
   // A reader outside, and anybody who is not signed in, gets the page alone, without menus or search.
-  if (path === "/shared-page" || path === "/shared" || path === "/login" || path === "/set-password" || path === "/welcome" || path === "/my-portal") return children;
+  const alone = path === "/website" || path.startsWith("/website/") || ["/shared-page", "/shared", "/login", "/set-password", "/welcome", "/my-portal"].includes(path), density = useDensity();
+  // On the whole document, because dialogs and the lists of drop-downs are drawn outside the page.
+  useLayoutEffect(() => {
+    if (alone || density === "compact") return;
+    document.documentElement.dataset.density = density;
+    return () => { delete document.documentElement.dataset.density; };
+  }, [alone, density]);
+  if (alone) return children;
   return (
     <>
       <SideMenu />

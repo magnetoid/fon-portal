@@ -8,6 +8,7 @@ import "./work.css";
 import "./website.css";
 import "./motion.css";
 import "./select.css";
+import "./density.css";
 
 // Stand-in for Stolzl until Disrupt supplies the font files and licence.
 const font = Sora({ subsets: ["latin"], variable: "--font-brand" });

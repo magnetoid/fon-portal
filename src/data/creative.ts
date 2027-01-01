@@ -4,9 +4,10 @@
  * Every change returns a new state, or a sentence that says why nothing changed.
  */
 import type { Act } from "./cases";
+import { ADDRESS } from "./files";
 import { isSignedIn } from "./me";
 import { assetById, latest, previewOf, problemWith, versionOf, type Media, type Ref } from "./media";
-import { isSharedId, nextId } from "./numbering";
+import { codeOf, isSharedId, nextId } from "./numbering";
 import { safe } from "./production";
 import { kindLabel, STATE, type Placement } from "./marketing";
 import type { Block, Page } from "./shared";
@@ -53,8 +54,10 @@ export type Output = { id: string; scope: Scope; title: string; templateId: stri
 export type Piece = { id: string; scope: Scope; outputId: string; objective: string; audience: string; copy: string; design: string; basis: Partial<Record<StepId, number>>; result: Ref | null; /** What the brief builds on: exact files, and lessons that were confirmed. */ refs?: Ref[]; lessons?: string[] };
 export type GuideFile = { assetId: string; name: string; n: number; filename: string; link: string; preview: string };
 export type Guide = { id: string; pageId: string; scope: Scope; n: number; title: string; blocks: Block[]; files: GuideFile[]; print: string; note: string } & Act;
+/** An address that opens one issued version for somebody without an account. */
+export type GuideLink = { id: string; code: string; scope: Scope; guideId: string; audience: string; /** With the original files, or only to read. */ download: boolean; until: string | null; revoked: null | Act; log: ({ text: string } & Act)[] } & Act;
 export type Lesson = { id: string; scope: Scope; title: string; assetId: string; pin: number; channel: string; market: string; audience: string; objective: string; from: string | null; to: string | null; seen: number | null; results: number | null; hypothesis: string; lesson: string; verified: null | ({ againstId: string } & Act) } & Act;
-export type Creative = { ideas: Idea[]; decisions: Decision[]; remarks: Remark[]; questions: Question[]; outputs: Output[]; pieces: Piece[]; guides: Guide[]; lessons: Lesson[] };
+export type Creative = { ideas: Idea[]; decisions: Decision[]; remarks: Remark[]; questions: Question[]; outputs: Output[]; pieces: Piece[]; guides: Guide[]; lessons: Lesson[]; /** Missing in what a browser saved before there were links. */ links?: GuideLink[] };
 export const EMPTY_CREATIVE: Creative = { ideas: [], decisions: [], remarks: [], questions: [], outputs: [], pieces: [], guides: [], lessons: [] };
 export type R = Creative | string;
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
@@ -196,7 +199,7 @@ export function issueGuide(s: Creative, m: Media, page: Page, note: string, toda
   return { ...s, guides: [...s.guides, { // Two people who issue it in the same moment cannot both have this version.
     id: isSignedIn() ? `g-${page.id}-${n}` : nextId("g", s.guides), pageId: page.id, scope: page.scope, n, title: page.title || "Untitled page", blocks: structuredClone(blocks), files, print, note: note.trim(), ...act }] };
 }
-export function guideFile(g: Guide, episode: string): string {
+export function guideFile(g: Pick<Guide, "title" | "n" | "at" | "blocks" | "print" | "files">, episode: string): string {
   const line = (b: Block) => {
     const f = b.assetId ? g.files.find((x) => x.assetId === b.assetId && x.n === b.pin) : undefined;
     const link = f?.link ?? safeLink(b.url ?? "");
@@ -208,6 +211,32 @@ export function guideFile(g: Guide, episode: string): string {
     return `<p>${b.type === "bullet" ? "• " : b.type === "todo" ? "☐ " : ""}${safe(b.text)}</p>`;
   };
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(g.title)}, version ${g.n}</title><style>body{font:16px/1.55 sans-serif;max-width:760px;margin:32px auto;padding:0 18px}img{max-width:100%}td,th{padding:6px 8px;border:1px solid #999;text-align:left}table{border-collapse:collapse}figure{margin:18px 0}</style><h1>${safe(g.title)}</h1><p>${safe(episode)} · version ${g.n} · ${safe(formatDate(g.at.slice(0, 10)))} ${g.at.slice(0, 4)}</p>${g.blocks.map(line).join("")}${g.files.length ? `<h2>Files</h2><table><tr><th>File</th><th>Version</th><th>File name</th></tr>${g.files.map((f) => `<tr><td>${f.link ? `<a href="${safe(f.link)}">${safe(f.name)}</a>` : safe(f.name)}</td><td>${f.n}</td><td>${safe(f.filename)}</td></tr>`).join("")}</table>` : ""}<p><small>Check number ${g.print}</small></p></html>`;
+}
+
+/* ---------- A guide for people outside ---------- */
+
+export type GuideLinkInput = Pick<GuideLink, "audience" | "download" | "until">;
+export const linksOf = (s: Creative, guideId: string) => (s.links ?? []).filter((x) => x.guideId === guideId);
+export function saveGuideLink(s: Creative, guide: Guide, id: string, input: GuideLinkInput, today: string, act: Act): R {
+  const all = s.links ?? [], old = all.find((x) => x.id === id);
+  if (old?.revoked) return "This link was switched off. Make a new one.";
+  if (!input.audience.trim()) return "Enter who it is for.";
+  if (input.until && input.until < today) return "Pick a day that has not passed.";
+  const next = { ...input, audience: input.audience.trim() }, fresh = nextId("u", all);
+  return { ...s, links: old ? swap(all, { ...old, ...next, log: [...old.log, { text: "Terms changed", ...act }] })
+    : [...all, { ...next, id: fresh, code: codeOf("GL", fresh), scope: guide.scope, guideId: guide.id, revoked: null, log: [{ text: "Link made", ...act }], ...act }] };
+}
+export const endGuideLink = (s: Creative, id: string, act: Act): Creative => ({ ...s, links: (s.links ?? []).map((x) => (x.id === id && !x.revoked ? { ...x, revoked: act, log: [...x.log, { text: "Switched off", ...act }] } : x)) });
+/** What somebody outside reads. Who issued it, what was new in it and the page behind it stay inside. */
+export type GuideView = Pick<Guide, "title" | "n" | "at" | "blocks" | "print"> & { episode: string; download: boolean; until: string | null; /** A later version came out. Its text is not shown, because this link is for this version. */ newer: null | { n: number; at: string }; files: (GuideFile & { /** Why it cannot be opened now. */ why: string })[] };
+export function guideView(g: Guide, x: Pick<GuideLink, "download" | "until">, episode: string, newer: GuideView["newer"], why: (f: GuideFile) => string): GuideView {
+  const { title, n, at, print } = g;
+  return {
+    title, n, at, print, episode, download: x.download, until: x.until, newer,
+    // An uploaded file that is not in the list of the guide has no address outside.
+    blocks: g.blocks.map((b) => { const { url, ...rest } = b; return url && !ADDRESS.test(url) ? b : rest; }),
+    files: g.files.map((f) => { const bad = why(f); return { ...f, why: bad, link: bad || !x.download ? "" : f.link, preview: bad || (!x.download && f.preview === f.link) ? "" : f.preview }; }),
+  };
 }
 
 /* ---------- Where a file is used ---------- */

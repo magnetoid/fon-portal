@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DENSITIES, setDensity, useDensity } from "@/data/density";
 import { changePerson, type Person } from "@/data/people";
 import { changePeople, usePeople } from "@/data/people-store";
 import { useSettings } from "@/data/settings-store";
@@ -14,7 +15,26 @@ export function ProfileScreen() {
   return (
     <PeoplePage title="My profile" note="What colleagues see about you. Sign-in and permissions are separate.">
       {me ? <Editor key={JSON.stringify({ ...me, photo: "" })} me={me} /> : <p className="empty">Your record is missing. Reset people below to bring it back.</p>}
+      <Look />
     </PeoplePage>
+  );
+}
+
+/** The choice shows at once, so there is nothing to save. */
+function Look() {
+  const density = useDensity();
+  return (
+    <fieldset className="panel look">
+      <legend>How the portal looks</legend>
+      <div className="look-choices">{DENSITIES.map((d) => (
+        <label key={d.id}>
+          <input type="radio" name="density" checked={density === d.id} onChange={() => setDensity(d.id)} />
+          <span className={`look-picture look-${d.id}`} aria-hidden="true"><i /><span><b /><b /><b /><b /></span></span>
+          <span><b>{d.label}</b><small>{d.note}</small></span>
+        </label>
+      ))}</div>
+      <p className="quiet">Only you see this choice. It is kept in this browser.</p>
+    </fieldset>
   );
 }
 

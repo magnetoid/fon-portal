@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CrewScreen } from "@/components/people/crew";
 import { DirectoryScreen } from "@/components/people/directory";
 import { OnboardingScreen } from "@/components/people/onboarding";
 import { ProfileScreen } from "@/components/people/profile";
+import { Frame } from "@/components/frame";
+import { resetDensity } from "@/data/density";
 import { TopBar } from "@/components/top-bar";
 import { MyWork } from "@/components/work/my-work";
 import { WorkspaceProvider } from "@/components/workspace";
@@ -140,4 +142,18 @@ it("asks before a dragged card moves", async () => {
   expect(screen.getByRole("status").textContent).toContain("Illustrator will report to Finance lead");
   await userEvent.click(screen.getByText("Move"));
   expect(saved<People>("fon-people-v1").find((p) => p.id === "illustrator")!.places[0].managerId).toBe("finance-lead");
+});
+
+it("lets everybody choose how much room the portal takes, on their own page", () => {
+  show(<Frame><ProfileScreen /></Frame>);
+  const look = () => document.documentElement.dataset.density, pick = (name: RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
+  expect([look(), (screen.getByRole("radio", { name: /^Compact/ }) as HTMLInputElement).checked]).toEqual([undefined, true]);
+  pick(/^Expanded/);
+  expect([look(), localStorage.getItem("fon-density-v1")]).toEqual(["expanded", '"expanded"']);
+  pick(/^Compact/);
+  expect(look()).toBeUndefined();
+  // Pages without the portal around them keep their own look.
+  pick(/^Expanded/); cleanup();
+  expect(look()).toBeUndefined();
+  act(resetDensity);
 });

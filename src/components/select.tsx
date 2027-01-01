@@ -92,9 +92,9 @@ function Choices({ field, first, onClose }: { field: RefObject<HTMLSelectElement
   }
   const name = select.getAttribute("aria-label") ?? select.labels?.[0]?.querySelector("span")?.textContent ?? "";
   return createPortal(
-    <div ref={box} className="choices" tabIndex={-1} onKeyDown={key} onClick={(e) => e.stopPropagation()}>
+    <div ref={box} className="select-list" tabIndex={-1} onKeyDown={key} onClick={(e) => e.stopPropagation()}>
       <input ref={search} type="text" role="combobox" aria-label={`Search ${name}`.trim()} aria-expanded="true" aria-controls={id} aria-activedescendant={shown.length ? `${id}-${now}` : undefined} autoComplete="off" spellCheck={false} placeholder="Search" value={typed} onChange={(e) => { setTyped(e.target.value); setAt(0); }} />
-      <div className="choices-list" role="listbox" id={id} aria-label={name || "Choices"}>
+      <div className="select-options" role="listbox" id={id} aria-label={name || "Choices"}>
         {shown.map((o, i) => (
           <div key={o.value}>
             {o.group && o.group !== shown[i - 1]?.group ? <small aria-hidden="true">{o.group}</small> : null}

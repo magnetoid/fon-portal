@@ -32,7 +32,7 @@ function MenuLink({ item, current, badge, badgeNote }: { item: MenuItem; current
     <Link href={item.href} className="menu-item" aria-current={current ? "page" : undefined}>
       <span className="menu-icon">
         <Icon name={item.icon} />
-        {badge ? <small aria-hidden="true">{badge}</small> : null}
+        {badge ? <small key={badge} aria-hidden="true">{badge}</small> : null}
       </span>
       <span>{item.label}</span>
       {badge ? <span className="sr-only">, {badge} {badgeNote}</span> : null}

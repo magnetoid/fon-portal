@@ -1,25 +1,17 @@
-import { guideFile, type Guide } from "@/data/creative";
+import type { Guide } from "@/data/creative";
 import { approved, latest, STATE, stateOf, type Asset } from "@/data/media";
-import { fileId, kindOfFile, MOST_FILES, type PackItem, type Plan } from "@/data/package";
+import { fileId, kindOfFile, MOST_FILES, type PackItem } from "@/data/package";
 import { isSharedId } from "@/data/numbering";
 import { isRecordId } from "@/data/shared-pages";
 import { folder } from "@/lib/files";
 import { todayAtFon } from "@/lib/outside";
-import { sendPackage, type Known } from "@/lib/package";
+import { pageOf, sendPackage, type Known } from "@/lib/package";
 import { asPerson, refused, say } from "@/lib/session";
 import { NO_DATABASE } from "@/lib/site";
 import { settings } from "@/lib/supabase";
 
 type Row = { kind: string; record: unknown };
 const HELD: Record<string, string> = { missing: "The original is not available.", withdrawn: "It was withdrawn." };
-/** The guide as a page next to its files. A picture that is not in the package is not in the page either. */
-function pageOf(g: Guide, episode: string) {
-  return (p: Plan) => {
-    const at = new Map(p.files.map((f) => [f.id, f])), link = (x: string) => at.get(fileId(x))?.path.split("/").map(encodeURIComponent).join("/") ?? "";
-    return { path: "Guide.html", content: guideFile({ ...g, files: g.files.map((f) => ({ ...f, link: link(f.link), preview: /^image\/(jpeg|png|gif|webp|avif)$/.test(at.get(fileId(f.link))?.type ?? "") ? link(f.link) : "" })) }, episode) };
-  };
-}
-
 /** Files of an issued guide, or chosen versions of the library, in one package. ?list only says what would be in it. */
 export async function GET(request: Request) {
   if (!settings()) return NO_DATABASE();

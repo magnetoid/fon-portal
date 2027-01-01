@@ -54,3 +54,15 @@ it("replaces a declined file once, and shows the person only their own request",
   const page = drawLink(ask(two), NOW)!;
   expect([page.kind === "intake" && page.view.contact, JSON.stringify(page)]).toEqual(["Eva", expect.not.stringMatching(/assetId|fon\.test|11111111/)]);
 });
+
+it("opens an issued guide at addresses of its link, says what is newer, and closes with the link", () => {
+  const f = { assetId: "aabcdef", name: "Door", n: 2, filename: "big.jpg", link: up(ID, "big.jpg"), preview: up(SMALL, "small.jpg") }, act = { by: "11111111-1111-4111-8111-111111111111", at };
+  const guide = { id: "g-p-1", pageId: "p", scope: "s2-e03", n: 1, title: "Brand guide", blocks: [], files: [f], print: "0".repeat(16), note: "Inside", ...act };
+  const record = { id: "uabcdef", code: "GL-ABCDEF", scope: "s2-e03", guideId: guide.id, audience: "Print shop", download: true, until: null, revoked: null, log: [], ...act };
+  const draw = (more: object = {}, held = {}) => drawLink({ kind: "guidelink", version: 1, names: [], files: [], record: { ...record, ...more }, guide, episode: "Lis", newer: { n: 2, at }, held }, NOW);
+  const page = draw()!, there = forLink(page, "0".repeat(16));
+  expect(there).toMatchObject({ kind: "guide", view: { newer: { n: 2 }, files: [{ link: `/shared/files/${"0".repeat(16)}/${ID}/big.jpg` }] } });
+  expect(JSON.stringify(there)).not.toMatch(/Print shop|Inside|11111111|fon\.test/);
+  expect([showsFile(page, ID), showsFile(draw({ download: false }), ID), showsFile(draw({ download: false }), SMALL), showsFile(draw({}, { "aabcdef 2": "It was withdrawn." }), ID)]).toEqual([true, false, true, false]);
+  expect([draw({ until: "2026-12-23" }), draw({ revoked: act })]).toEqual([null, null]);
+});

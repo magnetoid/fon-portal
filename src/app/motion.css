@@ -18,7 +18,7 @@ td > .empty, .work-table .empty { border: 0; }
 
 /* Confirmations */
 .toasts { position: fixed; bottom: 22px; left: 50%; z-index: 5; display: grid; justify-items: center; gap: 8px; translate: -50% 0; pointer-events: none; }
-.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
+.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: calc(13px * var(--text)); font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
 .toasts p::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.4 8.3l2.3 2.3 4.9-5' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px; }
 @media (max-width: 640px) { .toasts { bottom: calc(78px + env(safe-area-inset-bottom)); } }
 @media print { .toasts { display: none; } }
@@ -74,6 +74,50 @@ td > .empty, .work-table .empty { border: 0; }
   .toasts p { animation: toast 3.2s var(--ease) forwards; }
   .search-results a { animation: fade var(--quick); }
 
+  /* What belongs together arrives one after another: cards, tiles, lists and pictures. Only the first few wait. */
+  :is(.tiles, .setup-cards, .modules, .gallery, .workspace-cards, .counts, .look-choices, .site-cards) > * , :is(.rows, .list-group ul, .queue ul, .plain-list) > li, .board .card, .work-table tbody > tr { animation: rise .28s var(--ease) backwards; }
+  :is(.tiles, .setup-cards, .modules, .gallery, .workspace-cards, .counts, .look-choices, .site-cards, .rows, .list-group ul, .queue ul, .plain-list, .work-table tbody) > :nth-child(2), .board .card:nth-of-type(2) { animation-delay: .03s; }
+  :is(.tiles, .setup-cards, .modules, .gallery, .workspace-cards, .counts, .look-choices, .site-cards, .rows, .list-group ul, .queue ul, .plain-list, .work-table tbody) > :nth-child(3), .board .card:nth-of-type(3) { animation-delay: .06s; }
+  :is(.tiles, .setup-cards, .modules, .gallery, .workspace-cards, .counts, .look-choices, .site-cards, .rows, .list-group ul, .queue ul, .plain-list, .work-table tbody) > :nth-child(4), .board .card:nth-of-type(4) { animation-delay: .09s; }
+  :is(.tiles, .setup-cards, .modules, .gallery, .workspace-cards, .counts, .look-choices, .site-cards, .rows, .list-group ul, .queue ul, .plain-list, .work-table tbody) > :nth-child(n + 5), .board .card:nth-of-type(n + 5) { animation-delay: .12s; }
+
+  /* Rows, pictures and people answer the pointer. */
+  .work-table tbody > tr, .list-group li, .queue li button, .case-item summary, .toggle, .look-choices label, .steps button, .account-menu :is(a, button), .select-options [role="option"], .folder-tree button, .run-item, .node, .column { transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--calm) var(--ease), outline-color var(--quick); }
+  .setup-cards a:hover { translate: 0 -2px; }
+  .gallery .thumb { transition: scale var(--calm) var(--ease); }
+  .gallery li:hover .thumb { scale: 1.02; }
+  .account-button .avatar, .team-card .avatar { transition: scale var(--calm) var(--ease); }
+  .account-button:hover .avatar, .team-card:hover .avatar { scale: 1.06; }
+  :is(.toggle, .steps button, .account-button, .text-button, .look-choices label, .block-tools button, .site-button):active:not(:disabled) { transform: scale(.97); }
+
+  /* Ticks, choices and progress */
+  :is(input[type="checkbox"], input[type="radio"]) { transition: scale var(--quick) var(--ease); }
+  :is(input[type="checkbox"], input[type="radio"]):active:enabled { scale: .82; }
+  :is(input[type="checkbox"], input[type="radio"]):checked { animation: tick .26s var(--ease); }
+  .select::after { transition: translate var(--calm) var(--ease); }
+  .select:hover::after { translate: 0 2px; }
+  .account-menu, .pick-list { animation: unfold var(--calm) var(--ease); }
+  .icon-button:hover svg { scale: 1.1; }
+  .icon-button svg { transition: scale var(--calm) var(--ease); }
+  .progress-steps .now { animation: unfold var(--calm) var(--ease); }
+  [aria-invalid="true"] { animation: nudge .3s ease-in-out; }
+
+  /* The menu grows and shrinks when the look of the portal changes. */
+  .side-menu { transition: width var(--calm) var(--ease); }
+  .main { transition: margin-left var(--calm) var(--ease); }
+
+  /* Parts that fold open and shut, where the browser can measure them. */
+  @supports selector(::details-content) {
+    :root { interpolate-size: allow-keywords; }
+    details::details-content { block-size: 0; overflow: clip; transition: block-size var(--calm) var(--ease), content-visibility var(--calm) allow-discrete; }
+    /* Once it is open nothing is cut off, such as a list that hangs out of it. */
+    details[open]::details-content { block-size: auto; overflow: visible; transition: block-size var(--calm) var(--ease), content-visibility var(--calm) allow-discrete, overflow 0s var(--calm) allow-discrete; }
+  }
+
+  /* Pages that people outside open */
+  .reader > article, .sign-in > * { animation: rise .35s var(--ease) backwards; }
+  .guest-bar a, .reader a { transition: color var(--quick), text-decoration-color var(--quick); }
+
   /* Public website */
   .site-cards a:hover { translate: -2px -2px; box-shadow: 9px 9px 0 #000; }
   .site-cards .site-picture, .site-cards .site-face { transition: scale .4s var(--ease); }
@@ -94,6 +138,8 @@ td > .empty, .work-table .empty { border: 0; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes unfold { from { opacity: 0; translate: 0 -4px; } }
 @keyframes grow { from { scale: 0; } }
+@keyframes tick { 40% { scale: 1.18; } }
+@keyframes nudge { 25%, 75% { translate: -3px 0; } 50% { translate: 3px 0; } }
 @keyframes pop { 0% { scale: .6; opacity: 0; } 70% { scale: 1.08; } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 @keyframes corner-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }

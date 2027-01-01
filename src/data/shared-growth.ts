@@ -203,7 +203,8 @@ export function isOwnGrowth(s: Growth, kind: GrowthKind, record: object): boolea
   const made = isMoneyKind(kind) ? madeSignedIn(kind, r, isUuid) : isWebKind(kind) ? webMade(kind, r, isUuid) : isCreativeKind(kind) ? creativeMade(kind, r, isUuid) : kind === "sheet" ? !!r.id : kind === "model" || kind === "arrival" ? isUuid(r.by) : kind === "taskfile" ? isSharedId(r.id) && !isSample({ id: String(r.workId) }) : kind === "report" || kind === "profile" ? true : isSharedId(r.id);
   const is = made && growthNeeds(kind, record).every(([k, id]) => {
     if (k === "wording") return true;
-    if (!isSharedId(id)) return false;
+    // A guide has the id of its page and its number. Whether it is real, it says itself.
+    if (k !== "guide" && !isSharedId(id)) return false;
     const [what, key] = asProduct(s, [k, id]), up = isGrowthKind(what) ? find(what, key) : undefined;
     // Somebody may see a message and not its campaign. Then the id is enough.
     return !up || isOwnGrowth(s, what as GrowthKind, up);

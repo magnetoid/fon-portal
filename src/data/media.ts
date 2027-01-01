@@ -286,7 +286,7 @@ export function saveShare(m: Media, id: string, input: ShareInput, today: string
   return { ...m, shares: old ? swap(m.shares, { ...old, ...next, log: [...old.log, { text: "Files or terms changed", ...act }] }) : [...m.shares, { ...next, id: fresh, code: codeOf("SH", fresh), revoked: null, log: [{ text: "Link made", ...act }], ...act }] };
 }
 export const revokeShare = (m: Media, id: string, act: Act): Media => ({ ...m, shares: m.shares.map((x) => (x.id === id && !x.revoked ? { ...x, revoked: act, log: [...x.log, { text: "Switched off", ...act }] } : x)) });
-export const shareState = (x: Share, today: string) => (x.revoked ? "off" : x.until && today > x.until ? "ended" : "open");
+export const shareState = (x: Pick<Share, "revoked" | "until">, today: string) => (x.revoked ? "off" : x.until && today > x.until ? "ended" : "open");
 /** Exactly what the recipient gets. Nothing else of the library is named here. Without a download they get the small picture, never the address of the original. */
 export function shareView(m: Media, x: Share, today: string) {
   if (shareState(x, today) !== "open") return { open: false as const, title: "", files: [] };

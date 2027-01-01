@@ -1,5 +1,6 @@
 /** Answers with the list of a package, or with the package. Who may have which file was decided before, by the database. */
 import { Readable } from "node:stream";
+import { guideFile, type Guide } from "@/data/creative";
 import { contentsCsv, fileId, isKind, planOf, planProblem, type Info, type PackItem, type Plan } from "@/data/package";
 import { readFile, sizeOf } from "./files";
 import { PRIVATE, say } from "./session";
@@ -7,6 +8,15 @@ import { zip, zipSize, type Entry } from "./zip";
 
 export type Known = Record<string, { name: string; type: string; size: number }>;
 const text = (path: string, content: string): Entry => { const b = Buffer.from(content, "utf8"); return { path, size: b.length, open: async function* () { yield b; } }; };
+
+type GuidePage = Pick<Guide, "title" | "n" | "at" | "blocks" | "print" | "files">;
+/** The guide as a page next to its files. A picture that is not in the package is not in the page either. */
+export function pageOf(g: GuidePage, episode: string) {
+  return (p: Plan) => {
+    const at = new Map(p.files.map((f) => [f.id, f])), link = (x: string) => at.get(fileId(x))?.path.split("/").map(encodeURIComponent).join("/") ?? "";
+    return { path: "Guide.html", content: guideFile({ ...g, files: g.files.map((f) => ({ ...f, link: link(f.link), preview: /^image\/(jpeg|png|gif|webp|avif)$/.test(at.get(fileId(f.link))?.type ?? "") ? link(f.link) : "" })) }, episode) };
+  };
+}
 
 /** `page` is a document that belongs to the files, such as the guide. It gets the plan, so its links lead into the package. */
 export async function sendPackage(request: Request, title: string, items: PackItem[], known: Known, page?: (p: Plan) => { path: string; content: string }): Promise<Response> {

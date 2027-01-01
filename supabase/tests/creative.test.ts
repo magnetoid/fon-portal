@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Asset, Version } from "@/data/media";
 
-const KINDS = ["idea", "pick", "remark", "question", "deliverable", "lesson", "piece", "guide"];
+const KINDS = ["idea", "pick", "remark", "question", "deliverable", "lesson", "piece", "guide", "guidelink"];
 const { AUTH_URL, REST_URL, JWT_SECRET } = process.env as Record<string, string>;
 const part = (x: object) => Buffer.from(JSON.stringify(x)).toString("base64url");
 function token(role: string) {
@@ -117,6 +117,37 @@ it("issues a guide with exactly the approved files, and never changes it", async
   expect(await said(save("ida", ["guide", guide(1, [f])]))).toBe("");
   expect(await said(save("ida", ["guide", guide(1, [f], { title: "Other" }), 1]))).toBe(FIXED);
   expect([(await sees("eva")).includes("guide:g-p-creative-1"), (await sees("jon")).length]).toEqual([true, 0]);
+});
+
+it("opens an issued guide for somebody with its address, and for nobody after the link ends", async () => {
+  const link = (more: object = {}) => ({ id: "ucrrraa", code: "GL-CRRRAA", scope: BAY, guideId: "g-p-creative-1", audience: "Print shop", download: true, until: null, revoked: null, log: [{ text: "Link made", ...mine("ida") }], ...mine("ida"), ...more }), H = "d".repeat(64);
+  const make = async (who: string, hash = H) => (await rest("rpc/make_media_link", key[who], { about: "guidelink", record: "ucrrraa", hash })).status;
+  const opened = (hash = H) => rest("rpc/outside_link", OUTSIDE, { hash }), file = async (f: string) => (await rest("rpc/outside_link_file", OUTSIDE, { hash: H, file: f })).status;
+  expect([await said(save("eva", ["guidelink", link(mine("eva"))])), await said(save("jon", ["guidelink", link(mine("jon"))])), await said(save("ida", ["guidelink", link({ guideId: "g-p-none-1" })])), await make("ida")]).toEqual([NO, NO, "424 Its guide is not saved yet.", 424]);
+  expect(await said(save("ida", ["guidelink", link()]))).toBe("");
+  expect([await make("eva"), await make("jon"), await make("ida")]).toEqual([403, 403, 204]);
+  for (const k of ["", ANON, key.ida]) expect((await rest("rpc/outside_link", k, { hash: H })).status).toBeGreaterThanOrEqual(400);
+  const seen = (await opened()).data;
+  expect([seen.kind, seen.guide.title, seen.episode, seen.newer, seen.held]).toEqual(["guidelink", "Guide", "Creative bay", null, {}]);
+  expect([await file(photo), await file(small), await file(film), await file(heavy)]).toEqual([200, 200, 404, 404]);
+  // Without the originals there is the small picture only.
+  expect(await said(save("ida", ["guidelink", link({ download: false }), 1]))).toBe("");
+  expect([await file(photo), await file(small)]).toEqual([404, 200]);
+  // A newer version is named, and the link stays with its own.
+  expect(await said(save("ida", ["guide", guide(2, [], { title: "Next" })]))).toBe("");
+  const later = (await opened()).data;
+  expect([later.guide.n, later.newer, JSON.stringify(later).includes("Next")]).toEqual([1, { n: 2, at }, false]);
+  // A withdrawn file is gone at once, and the guide stays.
+  const was = (await must("rpc/my_business", key.ida, { only_these: [`mediafile:${A}`] }) as Saved[])[0];
+  expect(await said(save("ida", ["mediafile", { ...was.record, blocked: { kind: "withdrawn", reason: "No", ...mine("ida") } }, was.version]))).toBe("");
+  expect([await file(small), (await opened()).data.held]).toEqual([404, { [`${A} 1`]: "It was withdrawn." }]);
+  expect(await said(save("ida", ["mediafile", was.record, was.version + 1]))).toBe("");
+  // A new address ends the one before, and a link that is switched off stays off.
+  expect([await make("ida", "e".repeat(64)), (await opened()).status, (await opened("e".repeat(64))).status]).toEqual([204, 404, 200]);
+  expect(await said(save("ida", ["guidelink", link({ download: false, guideId: "g-p-creative-2" }), 2]))).toBe(FIXED);
+  expect(await said(save("ida", ["guidelink", link({ download: false, revoked: mine("eva") }), 2]))).toBe(OTHER_NAME);
+  expect(await said(save("ida", ["guidelink", link({ download: false, revoked: mine("ida") }), 2]))).toBe("");
+  expect([(await opened("e".repeat(64))).status, await make("ida"), await said(save("ida", ["guidelink", link(), 3]))]).toEqual([404, 422, "422 This link was switched off. Make a new one."]);
 });
 
 it("opens for a package only the files that this person may open, and names the withdrawn ones", async () => {

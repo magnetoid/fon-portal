@@ -13,9 +13,9 @@ import type { Page } from "@/data/shared";
 import type { Guide } from "@/data/creative";
 import { Modal } from "../work/modal";
 import { PrintButton } from "../print-button";
-import { FileLink } from "../purchases/parts";
 import { PackageModal } from "../media/package";
-import { Thumb } from "../media/parts";
+import { GuideLinks } from "./guide-links";
+import { GuideText } from "./guide-text";
 import { useShared } from "@/data/shared-store";
 import { personName } from "@/data/work";
 import { When } from "../cases/parts";
@@ -43,7 +43,8 @@ export function GuidesScreen() {
             {list.length ? <ul className="rows">{list.map((g) => (
               <li key={g.id}><div><b>Version {g.n}</b>{g.note ? <p>{g.note}</p> : null}<small>{personName(g.by)}, <When at={g.at} /> · {g.files.length} {g.files.length === 1 ? "file" : "files"} · check number {g.print}</small></div>
                 <button type="button" className="button button-small" onClick={() => setReading(g)}>Read or print<span className="sr-only"> version {g.n} of {g.title}</span></button>
-                {canShare ? <span className="inline-actions wrap">{g.files.length ? <button type="button" className="button button-small" onClick={() => setPacking(g)}>Download the files<span className="sr-only"> of version {g.n} of {g.title}</span></button> : null}<button type="button" className="button button-small" onClick={() => downloadFile(`${g.title} ${g.n}`, "html", "text/html", guideFile(g, d.episode!.name))}>Download the guide</button>{g.files.length ? <button type="button" className="text-button" onClick={() => downloadCsv(`${g.title} ${g.n} files`, toCsv([["File", "Version", "File name", "Address"], ...g.files.map((f) => [f.name, f.n, f.filename, f.link])]))}>List of files (CSV)</button> : null}</span> : null}</li>
+                {canShare ? <span className="inline-actions wrap">{g.files.length ? <button type="button" className="button button-small" onClick={() => setPacking(g)}>Download the files<span className="sr-only"> of version {g.n} of {g.title}</span></button> : null}<button type="button" className="button button-small" onClick={() => downloadFile(`${g.title} ${g.n}`, "html", "text/html", guideFile(g, d.episode!.name))}>Download the guide</button>{g.files.length ? <button type="button" className="text-button" onClick={() => downloadCsv(`${g.title} ${g.n} files`, toCsv([["File", "Version", "File name", "Address"], ...g.files.map((f) => [f.name, f.n, f.filename, f.link])]))}>List of files (CSV)</button> : null}</span> : null}
+                <GuideLinks g={g} d={d} newer={list[0].n > g.n ? { n: list[0].n, at: list[0].at } : null} /></li>
             ))}</ul> : null}
             {canShare ? <p><button type="button" className="button button-small button-primary" onClick={() => setIssuing(p)}>Issue {list.length ? `version ${list[0].n + 1}` : "the guide"}</button></p> : null}
           </section>
@@ -57,25 +58,11 @@ export function GuidesScreen() {
   );
 }
 
-/** The issued version as it went out, with its own text and files. Nothing here follows the page. */
 function GuideCopy({ g, episode, onClose }: { g: Guide; episode: string; onClose: () => void }) {
   return (
     <Modal label={`${g.title}, version ${g.n}`} onClose={onClose}>
       <p className="inline-actions"><PrintButton about={`${g.title}, version ${g.n}`} target="issued-guide" className="button button-primary" /></p>
-      <article className="record guide-copy" id="issued-guide">
-        <h1>{g.title}</h1>
-        <p className="quiet">{episode} · version {g.n} · <When at={g.at} /></p>
-        {g.blocks.map((b) => {
-          const f = b.assetId ? g.files.find((x) => x.assetId === b.assetId && x.n === b.pin) : undefined;
-          if (b.type === "heading") return <h2 key={b.id}>{b.text}</h2>;
-          if (b.type === "divider") return <hr key={b.id} />;
-          if (b.type === "table") return <div key={b.id} className="table-scroll" tabIndex={0} role="region" aria-label="Table"><table className="work-table"><tbody>{(b.rows ?? []).map((r, i) => <tr key={i}>{r.map((c, n) => <td key={n}>{c}</td>)}</tr>)}</tbody></table></div>;
-          if (b.type === "image" || b.type === "link") { const link = f?.link ?? b.url ?? ""; return <figure key={b.id}>{b.type === "image" || f?.preview ? <Thumb kind="image" src={f ? f.preview : link} /> : null}<figcaption>{link ? <FileLink link={link}>{b.text || f?.name || link}</FileLink> : b.text}</figcaption></figure>; }
-          return <p key={b.id} style={{ whiteSpace: "pre-wrap" }}>{b.type === "bullet" ? "• " : b.type === "todo" ? "☐ " : ""}{b.text}</p>;
-        })}
-        {g.files.length ? <><h2>Files</h2><table className="work-table"><thead><tr><th scope="col">File</th><th scope="col">Version</th><th scope="col">File name</th></tr></thead><tbody>{g.files.map((f, i) => <tr key={i}><td>{f.name}</td><td>{f.n}</td><td>{f.filename}</td></tr>)}</tbody></table></> : null}
-        <p className="quiet">Check number {g.print}</p>
-      </article>
+      <GuideText g={g} episode={episode} id="issued-guide" />
     </Modal>
   );
 }

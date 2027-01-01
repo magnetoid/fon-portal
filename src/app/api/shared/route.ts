@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       const page = drawLink(linked);
       if (!page) return say(NOT_OPEN, 404);
       // Pictures and films ask for themselves and cannot show the secret, so a cookie does that, only for the files of this link.
-      if (page.kind === "share") (await cookies()).set(cookieOf(tag), sent.key, { path: pathOf(tag), httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+      if (page.kind !== "intake") (await cookies()).set(cookieOf(tag), sent.key, { path: pathOf(tag), httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
       return Response.json(forLink(page, tag), { headers });
     }
     const record = sendFiles(linked, sent.send);

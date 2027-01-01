@@ -447,6 +447,24 @@ describe("a link out of the library", () => {
     }
   });
 
+  it("opens an issued guide for somebody outside, with its files in one package, until it is switched off", async () => {
+    await admin(`${REST_URL}/pages`, "POST", { id: "p-outside", scope_id: EVENT, title: "Brand guide", module: "Creative & Content", blocks: [] });
+    const f = { assetId: "amzzzaa", name: "Door", n: 1, filename: "a.jpg", link: fileAt(big), preview: fileAt(small) };
+    const guide = { id: "g-p-outside-1", pageId: "p-outside", scope: EVENT, n: 1, title: "Brand guide", blocks: [{ id: "b1", type: "text", text: "Use the blue door." }], files: [f], print: "0".repeat(16), note: "Only for us", by: who, at };
+    const link = { id: "umzzzaa", code: "GL-MZZZAA", scope: EVENT, guideId: guide.id, audience: "Print shop", download: true, until: null, revoked: null, log: [], by: who, at };
+    for (const [kind, record] of [["guide", guide], ["guidelink", link]] as const) { const r = await save(kind, 0, record); expect(r.status, r.text).toBe(200); }
+    const { key } = JSON.parse((await staff.go("/api/media/link", json({ kind: "guidelink", id: link.id }))).text), v = new Visitor(), first = await open(v, key), { kind, view } = JSON.parse(first.text);
+    expect([first.status, first.cache, kind, view.title, view.blocks[0].text, view.newer]).toEqual([200, "private, no-store", "guide", "Brand guide", "Use the blue door.", null]);
+    expect(first.text).not.toMatch(new RegExp(`${who}|Print shop|Only for us|Lena|fon\\.test`));
+    const tag = view.files[0].link.split("/")[3], pack = await v.go(`/shared/files/${tag}/package`);
+    expect([(await v.go(view.files[0].link)).status, (await stranger.go(view.files[0].link)).status, (await v.go(`/shared/files/${tag}/${hidden}/a.jpg`)).status]).toEqual([200, 404, 404]);
+    expect([pack.status, ...["Guide.html", "Use the blue door.", 'href="Files/a.jpg"', "Contents.csv"].map((x) => pack.text.includes(x)), pack.text.includes("fon.test")]).toEqual([200, true, true, true, true, false]);
+    expect((await save("guidelink", 1, { ...link, download: false })).status).toBe(200);
+    expect([(await v.go(`/shared/files/${tag}/package`)).status, (await v.go(view.files[0].link)).status, (await v.go(view.files[0].preview)).status]).toEqual([403, 404, 200]);
+    expect((await save("guidelink", 2, { ...link, download: false, revoked: { by: who, at } })).status).toBe(200);
+    expect([(await open(v, key)).status, (await v.go(view.files[0].preview)).status]).toEqual([404, 404]);
+  });
+
   it("gives visitors of the website the picture of a public page, and no other file", async () => {
     const event = { name: "Picture Night", slug: "picture-night", season: 31, kind: "event", summary: "", start: "2099-07-01", end: null, when: "", doors: "", zone: "Europe/Lisbon", city: "Porto", venue: "Pier", tickets: "", access: "", picture: { assetId: "amzzzaa", pin: 1 }, alt: "A blue door", film: null, sets: [], from: 0, faq: [] };
     await admin(`${REST_URL}/business_records`, "POST", { kind: "siteevent", id: "epicture", scope_id: EVENT, data: { id: "epicture", scope: EVENT, ownerId: who, draft: event, live: 1, log: [], releases: [{ n: 1, content: event, note: "", restored: null, by: who, at }] } });

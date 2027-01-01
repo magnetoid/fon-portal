@@ -110,6 +110,7 @@ function creativeName(kind: CreativeKind, r: GrowthRecord): string {
     case "remark": return "Your note";
     case "question": return `The question “${r.text}”`;
     case "piece": return `The brief of ${getWork().find((w) => w.id === r.id)?.title ?? "creative work"}`;
+    case "guidelink": return `The guide link for ${r.audience}`;
     case "guide": return `${r.title}, version ${r.n},`;
     default: return String(r.title);
   }

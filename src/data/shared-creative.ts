@@ -1,9 +1,9 @@
 /**
- * Creative work between the portal and its database: ideas, decisions, notes, questions, what an episode needs, the work for it, issued guides and lessons.
+ * Creative work between the portal and its database: ideas, decisions, notes, questions, what an episode needs, the work for it, issued guides, their links, and lessons.
  * shared-growth.ts puts them together with everything else. Titles, owners and dates of the work are tasks, and files are in the library.
  */
-import { act, FIXED, link, list, LONG, maybe, maybeDay, name, oneOf, orNull, realLink, shape, text, time, who, whole, type Check } from "./checks";
-import { CHOICES, LEVELS, STEPS, type Guide, type Lesson, type Piece, type Question } from "./creative";
+import { act, FIXED, link, list, LONG, maybe, maybeDay, name, oneOf, orNull, realLink, shape, text, time, who, whole, yes, type Check } from "./checks";
+import { CHOICES, LEVELS, STEPS, type Guide, type GuideLink, type Lesson, type Piece, type Question } from "./creative";
 import { CHANNELS } from "./media";
 import { isSharedId } from "./numbering";
 import type { Helpers } from "./shared-money";
@@ -13,7 +13,7 @@ import { isRecord, isUuid } from "./shared-work";
 /** Where each kind is kept, in the order in which they are saved. */
 export const CREATIVE_LISTS = {
   idea: ["creative", "ideas"], pick: ["creative", "decisions"], remark: ["creative", "remarks"], question: ["creative", "questions"], deliverable: ["creative", "outputs"], lesson: ["creative", "lessons"],
-  piece: ["creative", "pieces"], guide: ["creative", "guides"],
+  piece: ["creative", "pieces"], guide: ["creative", "guides"], guidelink: ["creative", "links"],
 } as const;
 export type CreativeKind = keyof typeof CREATIVE_LISTS;
 export const CREATIVE_KINDS = Object.keys(CREATIVE_LISTS) as CreativeKind[];
@@ -32,6 +32,7 @@ export function creativeNeeds(kind: CreativeKind, r: Any): CreativeNeed[] {
     case "lesson": { const x = r as unknown as Lesson; return [...file(x.assetId), ...(x.verified ? [["lesson", x.verified.againstId] as CreativeNeed] : [])]; }
     case "piece": { const x = r as unknown as Piece; return [["deliverable", x.outputId], ...file(x.result?.assetId), ...(x.refs ?? []).flatMap((f) => file(f.assetId)), ...(x.lessons ?? []).map((id): CreativeNeed => ["lesson", id])]; }
     case "guide": return (r as unknown as Guide).files.flatMap((f) => file(f.assetId));
+    case "guidelink": return [["guide", String(r.guideId)]];
     default: return [];
   }
 }
@@ -58,6 +59,10 @@ export const CREATIVE_CHECKS: Record<CreativeKind, Check> = {
     id: isRecordId as Check, pageId: isRecordId as Check, scope, n, title: name, blocks: list(isBlock, 2000), print: (x) => typeof x === "string" && /^[0-9a-f]{16}$/.test(x), note: LONG, ...act,
     files: list(shape({ assetId: id, name, n, filename: text(), link: realLink, preview: link }), 1000),
   }),
+  guidelink: shape({
+    id, scope, code: (x) => typeof x === "string" && /^GL-[A-Z0-9]{6}$/.test(x), guideId: isRecordId as Check, audience: name, download: yes, until: maybeDay, revoked: orNull(shape(act)),
+    log: list(shape({ text: LONG, ...act }), 1000), ...act,
+  }),
   lesson: shape({
     id, scope, title: name, assetId: id, pin: n, channel: oneOf(CHANNELS), market: name, audience: name, objective: name, from: maybeDay, to: maybeDay, seen: whole, results: whole, hypothesis: name, lesson: LONG,
     verified: orNull(shape({ againstId: id, by: who, at: time })), ...act,
@@ -67,11 +72,16 @@ export const CREATIVE_CHECKS: Record<CreativeKind, Check> = {
 /* ---------- What may change ---------- */
 
 /** As whyGrowthNotSaved. Rights, and what has to be true between two records, are checked by the database. */
-export function creativeRules(kind: CreativeKind, before: unknown, after: unknown, { need, stamp, only, made }: Helpers) {
+export function creativeRules(kind: CreativeKind, before: unknown, after: unknown, { need, kept, stamp, only, made }: Helpers) {
   if (kind === "idea") { only("title", "text", "link", "assetId"); made(); }
   else if (kind === "pick") { const x = after as { n: number; reason: string }; only(); made(); need(x.n === 1 || !!x.reason.trim(), "Say why the choice changes. Finished work will be checked against it."); }
   else if (kind === "remark" || kind === "guide") { only(); made(); }
   else if (kind === "question") { only("answer"); made(); stamp((before as Question | null)?.answer, (after as Question).answer); }
+  else if (kind === "guidelink") {
+    const old = before as GuideLink | null, x = after as GuideLink;
+    only("audience", "download", "until", "revoked", "log"); made(); kept(old?.log, x.log); stamp(old?.revoked, x.revoked);
+    need(!old?.revoked, "This link was switched off. Make a new one.");
+  }
   else if (kind === "deliverable") only("title", "templateId", "quantity", "channel", "size", "format", "follows");
   else if (kind === "piece") only("objective", "audience", "copy", "design", "basis", "result", "refs", "lessons");
   else {
