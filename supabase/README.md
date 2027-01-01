@@ -30,7 +30,7 @@ Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-s
     ./offsite.sh send                              # a copy to R2 now
     ./offsite.sh test-restore                      # fetch the newest copy from R2, restore it into an empty database and compare
     ./offsite.sh restore-files /some/empty/folder  # fetch the uploaded files from R2 and compare each with the database
-    ./offsite.sh alerts name@example.com           # an email there when a nightly copy fails, and one now as a test
+    ./offsite.sh alerts to@example.com from@example.com   # an email when a nightly copy fails, and one now as a test
     systemctl status fon-offsite.service           # did the last night go well
 
 Every copy is encrypted before it leaves the server. The passphrase is in `/opt/fon-supabase-offsite.env`, for root only. **Keep it in a password manager too: without it the copies cannot be opened.** To open one by hand: `gpg --decrypt fon-....dump.gpg > fon.dump`. The bucket itself decides how long copies stay: nothing can be changed or removed for 30 days, and copies of the database (names that start with `fon-`) go after 90 days. Uploaded files (`files/`) are sent once, so **the 90 days must never cover `files/`**. An alert needs the server to be running: nobody is told when the whole server is down.

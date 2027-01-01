@@ -4,7 +4,8 @@
 #   send                     send the newest copy and the new files now, fetch each back and compare
 #   test-restore             fetch the newest copy from R2, put it into an empty database and compare with the live one
 #   restore-files <folder>   fetch every uploaded file the database knows into an empty folder, and compare
-#   alerts <email>           send an email there when a nightly copy fails, and one now as a test
+#   alerts <to> <from>       send an email when a nightly copy fails, and one now as a test
+#                            "from" must be at a domain whose SPF record names this server, or Gmail refuses it
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
@@ -123,14 +124,17 @@ UNIT
   systemctl enable --now fon-offsite.timer
 }
 alert() { # what failed
-  [ -n "${ALERT_EMAIL:-}" ] || { echo "No address for alerts. Run: offsite.sh alerts <email>" >&2; return 1; }
-  printf 'A nightly backup of the FoN portal did not finish: %s\n\nThe portal itself is not affected. To see why, on the server:\n\n  journalctl -u %s -n 30\n\nAfter the repair, try again:\n\n  systemctl start %s\n' "$1" "$1" "$1" | mail -s "FoN portal: backup failed" "$ALERT_EMAIL"
+  [ -n "${ALERT_EMAIL:-}" ] || { echo "No address for alerts. Run: offsite.sh alerts <to> <from>" >&2; return 1; }
+  printf 'A nightly backup of the FoN portal did not finish: %s\n\nThe portal itself is not affected. To see why, on the server:\n\n  journalctl -u %s -n 30\n\nAfter the repair, try again:\n\n  systemctl start %s\n' "$1" "$1" "$1" | mail -r "$ALERT_FROM" -s "FoN portal: backup failed" "$ALERT_EMAIL"
 }
-alerts() { # email
-  [[ "${1:-}" =~ ^[^[:space:]@\'\"\$\`\\-][^[:space:]@\'\"\$\`\\]*@[A-Za-z0-9.-]+$ ]] || { echo "That is not an email address." >&2; return 1; }
-  sed -i '/^ALERT_EMAIL=/d' "$config"; printf "ALERT_EMAIL='%s'\n" "$1" >> "$config"
+alerts() { # to, from
+  local address
+  for address in "${1:-}" "${2:-}"; do
+    [[ "$address" =~ ^[^[:space:]@\'\"\$\`\\-][^[:space:]@\'\"\$\`\\]*@[A-Za-z0-9.-]+$ ]] || { echo "Give two email addresses: to and from." >&2; return 1; }
+  done
+  sed -i '/^ALERT_/d' "$config"; printf "ALERT_EMAIL='%s'\nALERT_FROM='%s'\n" "$1" "$2" >> "$config"
   nightly
-  printf 'This is a test. From now on you get an email here when a nightly backup of the FoN portal fails.\n' | mail -s "FoN portal: backup alerts are on" "$1"
+  printf 'This is a test. From now on you get an email here when a nightly backup of the FoN portal fails.\n' | mail -r "$2" -s "FoN portal: backup alerts are on" "$1"
   echo "Alerts go to $1. A test email is on its way."
 }
 setup() {
@@ -145,7 +149,7 @@ setup() {
   [[ "$id" =~ ^[A-Za-z0-9]+$ && "$secret" =~ ^[A-Za-z0-9]+$ ]] || { echo "The key has characters that do not belong there." >&2; return 1; }
   # A new passphrase would make the copies already sent unreadable with it, so keep the old one.
   pass=$([ ! -f "$config" ] || (. "$config"; printf %s "$BACKUP_PASSPHRASE")); [ -n "$pass" ] || pass=$(openssl rand -hex 32)
-  email=$([ ! -f "$config" ] || grep '^ALERT_EMAIL=' "$config" || true)
+  email=$([ ! -f "$config" ] || grep '^ALERT_' "$config" || true)
   printf 'R2_ENDPOINT=%s\nR2_BUCKET=%s\nR2_KEY_ID=%s\nR2_SECRET=%s\nBACKUP_PASSPHRASE=%s\n' "$endpoint" "$bucket" "$id" "$secret" "$pass" > "$config"
   [ -z "$email" ] || echo "$email" >> "$config"
   load; send; restore; nightly
@@ -158,7 +162,7 @@ setup) setup;;
 send) load; send;;
 test-restore) load; restore;;
 restore-files) load; restore_files "${2:?Name an empty folder}";;
-alerts) load; alerts "${2:-}";;
+alerts) load; alerts "${2:-}" "${3:-}";;
 alert) load; alert "${2:?}";;
-*) sed -n '2,7p' "$0"; exit 1;;
+*) sed -n '2,8p' "$0"; exit 1;;
 esac
