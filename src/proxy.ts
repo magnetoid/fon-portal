@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LINK_HEADER } from "@/data/files";
 import { connect, pageAfter, settings, whoIs } from "@/lib/supabase";
 
-/** Pages for people without a sign-in: the website and what its visitors send, a shared page, files behind a link, a personal invitation, and signing in. */
+/** Pages for people without a sign-in: the website and what its visitors send, a shared page, files behind a link, a personal invitation, agents with their key, and signing in. */
 const isOpen = (path: string) => path === "/website" || path.startsWith("/website/") || path === "/shared-page" || path === "/set-password" || path === "/welcome" || path === "/api/website/apply" || path === "/api/website/questions"
-  || path === "/shared" || path.startsWith("/shared/files/") || path === "/api/shared";
+  || path === "/shared" || path.startsWith("/shared/files/") || path === "/api/shared" || path === "/api/mcp";
 
 export async function proxy(request: NextRequest) {
   if (!settings()) return NextResponse.next();

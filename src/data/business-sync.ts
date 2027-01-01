@@ -254,7 +254,7 @@ const sync = createRecordSync<BusinessEntry, SavedBusiness>({
   all, setAll, name: nameOf, isShared: (e) => isSharedBusiness(e, now(), getEpisodes()), toInput: toBusinessInput, fromSaved: toBusinessEntry, onChange: onBusinessChange, together, atOnce,
   // Somebody's rights changed, so they now see more or less of the same version. Or others confirmed a timetable in the same moment.
   differs: (saved, here) => hiddenIn(saved) !== hiddenIn(here) || (saved.kind === "release" && here.kind === "release" && saved.record.acks.length !== here.record.acks.length),
-  parent: needs, within,
+  parent: needs, within, join: "careful",
   refusedNew,
   onSwitch: keepApart("fon-business-kept-v1", all, setAll),
 });

@@ -6,14 +6,16 @@ import type { Act } from "./cases";
 import { ordersOf } from "./credit";
 import { toCsv } from "./csv";
 import { splitRow, type Finance } from "./finance";
+import { isSignedIn } from "./me";
 import { cents } from "./money";
 import { hasDay, mayRead, measure, metric, METRICS, REPORTS, SOURCES, sourceState, unitText, valueText, type Data, type Goal, type May, type Metric, type Off, type Query, type ReportId, type Scan, type SourceId, type SourceState, type Unit, type Value } from "./metrics";
+import { batched, nextId, tag } from "./numbering";
 import { addDays, createItem, formatDate, personName, type Scope, type WorkItem } from "./work";
 
 /** What a figure was and how it was worked out on that day. */
 export type Frozen = Value & { report: ReportId; name: string; unit: Unit; version: number; counts: string; per: string; leavesOut: string; owner: string };
 export type Report = Query & { id: string; n: number; reports: ReportId[]; cutoff: string; sources: SourceState[]; values: Frozen[]; looks: { key: string; title: string; evidence: string; state: string }[]; note: string; replaces: string } & Act;
-export type Target = { metricId: string; scope: Scope; value: number; due: string | null; note: string; removed: boolean } & Act;
+export type Target = { /** Missing in the samples. */ id?: string; metricId: string; scope: Scope; value: number; due: string | null; note: string; removed: boolean } & Act;
 export type Severity = "high" | "normal";
 /** One difference that somebody follows up. `taskId` is its only task. */
 export type Look = { id: string; key: string; scope: Scope; title: string; evidence: string; severity: Severity; ownerId: string; due: string; taskId: string; seen: Act[]; closed: null | ({ how: "fixed" | "accepted"; text: string; evidence: string } & Act) } & Act;
@@ -22,8 +24,6 @@ export type Reports = { reports: Report[]; targets: Target[]; looks: Look[]; pla
 export const EMPTY_REPORTS: Reports = { reports: [], targets: [], looks: [], plans: [], scans: [], off: [] };
 export type R = Reports | string;
 
-const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1}`;
-
 /* ---------- Goals ---------- */
 
 export const targetOf = (s: Reports, scope: Scope, metricId: string) => { const t = s.targets.findLast((x) => x.scope === scope && x.metricId === metricId); return t && !t.removed ? t : undefined; };
@@ -31,9 +31,9 @@ export function setTarget(s: Reports, input: { metricId: string; scope: Scope; v
   if (!metric(input.metricId)) return "Choose a figure.";
   if (input.value === null || !Number.isFinite(input.value)) return "Enter the goal.";
   if (!input.note.trim()) return "Say where this goal comes from.";
-  return { ...s, targets: [...s.targets, { ...input, value: input.value, note: input.note.trim(), removed: false, ...act }] };
+  return { ...s, targets: [...s.targets, { ...tag("t", s.targets), ...input, value: input.value, note: input.note.trim(), removed: false, ...act }] };
 }
-export const removeTarget = (s: Reports, scope: Scope, metricId: string, act: Act): R => { const t = targetOf(s, scope, metricId); return t ? { ...s, targets: [...s.targets, { ...t, removed: true, ...act }] } : "There is no goal of your own."; };
+export const removeTarget = (s: Reports, scope: Scope, metricId: string, act: Act): R => { const t = targetOf(s, scope, metricId); return t ? { ...s, targets: [...s.targets, { ...t, ...tag("t", s.targets), removed: true, ...act }] } : "There is no goal of your own."; };
 
 /** All figures of an event, with the goals people set in place of the ones from the plan. A goal is for the whole event, so a period has none. */
 export function valuesOf(s: Reports, d: Data, q: Query, may: May, reports: readonly ReportId[] = REPORTS.map((r) => r.id)): Value[] {
@@ -103,7 +103,8 @@ export function follow(s: Reports, f: Found, input: { ownerId: string; due: stri
   if (!input.ownerId) return "Choose who looks at it.";
   if (!input.due) return "Choose a day.";
   if (today && input.due < today) return "Choose a day that is not over.";
-  const id = nextId("l", s.looks);
+  // Two people who follow the same difference in the same moment write the same record, so only one task stays.
+  const id = isSignedIn() ? `l-${f.key.replaceAll("|", "-")}-${s.looks.filter((x) => x.key === f.key).length + 1}` : nextId("l", s.looks);
   const task = createItem(`look-${id}`, { type: "task", title: `Look at: ${f.title}`, scope: f.scope, ownerId: input.ownerId, due: input.due, priority: f.severity === "high" ? "High" : "Normal", department: "Digital", brief: `${f.evidence}. Found in the reports on ${formatDate(act.at.slice(0, 10))}.`, links: [] });
   return { reports: { ...s, looks: [...s.looks, { id, key: f.key, scope: f.scope, title: f.title, evidence: f.evidence, severity: f.severity, ownerId: input.ownerId, due: input.due, taskId: task.id, seen: [], closed: null, ...act }] }, task };
 }
@@ -125,6 +126,18 @@ export function closeLook(s: Reports, id: string, how: "fixed" | "accepted", tex
 
 /* ---------- Saved reports ---------- */
 
+export const TOO_MANY = "The list of records was too long to keep";
+/** A report travels as one record. When the lists behind its figures are too long for that, the longest are left out and the report says so. The figures stay. */
+function fitting(values: Frozen[]): Frozen[] {
+  const size = (x: unknown) => JSON.stringify(x).length, out = [...values];
+  while (size(out) > 700_000) {
+    const i = out.reduce((best, v, at) => (size(v.records) > size(out[best].records) ? at : best), 0);
+    if (!out[i].records.length) break;
+    out[i] = { ...out[i], records: [], notes: [...out[i].notes, TOO_MANY] };
+  }
+  return out;
+}
+
 export type ReportInput = Query & { reports: ReportId[]; note: string; replaces: string; planId?: string };
 /** Keeps the figures, how each one was worked out, how far every source went and what was open. */
 export function makeReport(s: Reports, d: Data, input: ReportInput, may: May, act: Act): R {
@@ -143,7 +156,7 @@ export function makeReport(s: Reports, d: Data, input: ReportInput, may: May, ac
   // What was closed since the last report belongs into the next one.
   const last = s.reports.findLast((x) => x.scope === q.scope);
   const done = s.looks.filter((x) => x.scope === q.scope && x.closed && (!last || x.closed.at > last.at) && !looks.some((y) => y.key === x.key) && (x.key.split("|")[1] === "source" ? used.has(x.key.split("|")[2] as SourceId) : values.some((v) => v.id === x.key.split("|")[2]))).map((x) => ({ key: x.key, title: x.title, evidence: x.evidence, state: `${x.closed!.how === "fixed" ? "Fixed" : "Accepted"}: ${x.closed!.text}` }));
-  const report: Report = { ...q, id: nextId("r", s.reports), n: s.reports.filter((x) => x.scope === q.scope).length + 1, reports, cutoff: d.today, sources: [...used].map((id) => sourceState(d, q.scope, id)), values, looks: [...looks, ...done], note: note.trim(), replaces, ...act };
+  const report: Report = { ...q, id: nextId("r", s.reports), n: s.reports.filter((x) => x.scope === q.scope).length + 1, reports, cutoff: d.today, sources: [...used].map((id) => sourceState(d, q.scope, id)), values: fitting(values), looks: [...looks, ...done], note: note.trim(), replaces, ...act };
   const plans = s.plans.map((p) => { if (p.id !== planId) return p; let next = p.next; while (next <= d.today) next = addDays(next, p.every); return { ...p, next }; });
   return { ...s, reports: [...s.reports, report], plans };
 }
@@ -157,7 +170,7 @@ export function changesBetween(before: Frozen[], now: Frozen[]): Change[] {
     const a = before.find((x) => x.id === b.id);
     if (!a || a.state === "hidden" || b.state === "hidden" || (a.state === b.state && a.value === b.value && a.version === b.version)) return [];
     const show = (n: number | null) => (n === null ? "not known" : unitText(b.unit === "percent" || b.unit === "times" ? "count" : b.unit, n));
-    const lines = [
+    const lines = [a, b].some((x) => x.notes.includes(TOO_MANY)) ? [] : [
       ...b.records.filter((r) => !a.records.some((x) => x.id === r.id)).map((r) => `New: ${r.label}, ${show(r.value)}`),
       ...a.records.filter((r) => !b.records.some((x) => x.id === r.id)).map((r) => `No longer counted: ${r.label}, ${show(r.value)}`),
       ...b.records.flatMap((r) => { const x = a.records.find((y) => y.id === r.id); return x && x.value !== r.value ? [`Changed: ${r.label}, ${show(x.value)} to ${show(r.value)}`] : []; }),
@@ -191,7 +204,7 @@ export const reportSteps = (s: Reports, today: string): ReportStep[] => s.plans.
 
 export function turnOff(s: Reports, scope: Scope, source: SourceId, reason: string, act: Act): R {
   if (s.off.some((x) => x.scope === scope && x.source === source && !x.back)) return "This is already marked.";
-  return reason.trim() ? { ...s, off: [...s.off, { scope, source, reason: reason.trim(), by: act.by, at: act.at, back: null }] } : "Say what is wrong.";
+  return reason.trim() ? { ...s, off: [...s.off, { ...tag("o", s.off), scope, source, reason: reason.trim(), by: act.by, at: act.at, back: null }] } : "Say what is wrong.";
 }
 export const turnOn = (s: Reports, scope: Scope, source: SourceId, act: Act): Reports => ({ ...s, off: s.off.map((x) => (x.scope === scope && x.source === source && !x.back ? { ...x, back: act.at } : x)) });
 
@@ -217,8 +230,9 @@ export function importScans(s: Reports, f: Finance, scope: Scope, text: string, 
     const other = list.find((y) => y.scope === scope && y.ticket === x.ticket && y.order !== x.order);
     if (other) return no(`ticket ${x.ticket} belongs to order ${other.order}.`);
     const same = list.find((y) => y.scope === scope && y.id === x.id);
-    if (same && JSON.stringify(same) !== JSON.stringify(x)) return no(`scan ${x.id} is already here with other details.`);
+    if (same && JSON.stringify({ ...same, batch: undefined }) !== JSON.stringify(x)) return no(`scan ${x.id} is already here with other details.`);
     if (!same) list.push(x);
   }
-  return list.length === s.scans.length ? "All of these scans are already here. Nothing changed." : { ...s, scans: list };
+  const fresh = list.slice(s.scans.length);
+  return list.length === s.scans.length ? "All of these scans are already here. Nothing changed." : { ...s, scans: [...s.scans, ...batched("b", fresh, s.scans)] };
 }

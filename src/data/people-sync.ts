@@ -21,6 +21,7 @@ const sync = createRecordSync<Person, SavedPerson>({
   // What colleagues share can change with somebody's rights. What you filled in before cards were shared waits until you save it.
   differs: (s, here) => !(s.version === 0 && s.id === CURRENT_PERSON_ID && filled(here)) && !same(s.record, toCard(here, isEvent)),
   parent: (p) => toCard(p, isEvent).places.find((x) => x.managerId)?.managerId ?? null,
+  join: "careful",
   refusedNew: () => "It stays in this browser only.",
   onSwitch: keepApart("fon-people-kept-v1", getPeople, setPeople),
 });

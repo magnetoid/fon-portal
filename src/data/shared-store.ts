@@ -46,7 +46,9 @@ export function removePage(id: string) {
 export function changeLinks(change: (all: PageLink[], act: Act) => PageLink[] | string): string {
   const next = change(store.get().links ?? [], { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
   if (typeof next === "string") return next;
+  const before = new Set(store.get().links);
   update({ links: next });
+  next.filter((x) => !before.has(x)).forEach((x) => changes.tell(`link:${x.id}`));
   return "";
 }
 /** Returns the reason when nothing was posted. */

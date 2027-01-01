@@ -28,8 +28,12 @@ export function connect(cookies: Cookies, headers: Record<string, string> = {}):
 
 export type Me = { id: string; name: string; title: string; isAdmin: boolean };
 
+/** The people behind agents. Their key was checked already, in lib/agent.ts, and the database checks it again. */
+export const agents = new WeakMap<SupabaseClient, Me>();
 /** Who is signed in, asked from Supabase every time, so a person who is switched off is out at once. */
 export async function whoIs(client: SupabaseClient): Promise<{ state: "in"; me: Me } | { state: "guest"; id: string } | { state: "out" | "no-access" | "down" }> {
+  const behind = agents.get(client);
+  if (behind) return { state: "in", me: behind };
   const { data, error } = await client.auth.getUser();
   if (error && (!error.status || error.status >= 500) && error.name !== "AuthSessionMissingError") return { state: "down" };
   if (!data.user) return { state: "out" };

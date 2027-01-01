@@ -3,7 +3,10 @@
  * and the terms of the link hold for every file on it.
  */
 import type { Act } from "./cases";
+import { same } from "./checks";
 import { assetById, previewOf, problemWith, versionOf, type Kind, type Media } from "./media";
+import { isSignedIn } from "./me";
+import { codeOf, nextId } from "./numbering";
 import type { Block, BlockType, Page } from "./shared";
 import { safeLink } from "./work";
 
@@ -32,8 +35,8 @@ export function makeLink(all: PageLink[], page: Page, input: LinkInput, today: s
   if (isEmpty(page)) return "Write something on the page first.";
   const no = problemOf(input, page.blocks, today);
   if (no) return no;
-  const n = Math.max(0, ...all.map((x) => Number(x.id.slice(2)))) + 1;
-  return [...all, { ...input, audience: input.audience.trim(), id: `pl${n}`, code: `PG-${String(n).padStart(3, "0")}`, pageId: page.id, copy: copyOf(page, 1, act), revoked: null, log: [{ text: "Link made with version 1", ...act }] }];
+  const n = Math.max(0, ...all.map((x) => Number(x.id.slice(2))).filter(Number.isInteger)) + 1, own = isSignedIn() ? nextId("g", all) : "";
+  return [...all, { ...input, audience: input.audience.trim(), id: own || `pl${n}`, code: own ? codeOf("PG", own) : `PG-${String(n).padStart(3, "0")}`, pageId: page.id, copy: copyOf(page, 1, act), revoked: null, log: [{ text: "Link made with version 1", ...act }] }];
 }
 export function editLink(all: PageLink[], id: string, input: LinkInput, today: string, act: Act): R {
   const old = all.find((x) => x.id === id);
@@ -41,7 +44,7 @@ export function editLink(all: PageLink[], id: string, input: LinkInput, today: s
   const no = problemOf(input, old.copy.blocks, today);
   return no || swap(all, withLog({ ...old, ...input, audience: input.audience.trim() }, "Terms changed", act));
 }
-export const isBehind = (x: PageLink, page: Page) => JSON.stringify([x.copy.title, x.copy.blocks]) !== JSON.stringify([page.title, published(page.blocks)]);
+export const isBehind = (x: PageLink, page: Page) => x.copy.title !== page.title || !same(x.copy.blocks, published(page.blocks));
 /** Puts the page as it is now behind the same link. */
 export function publishAgain(all: PageLink[], id: string, page: Page, act: Act): R {
   const old = all.find((x) => x.id === id);
@@ -53,7 +56,7 @@ export function publishAgain(all: PageLink[], id: string, page: Page, act: Act):
   return swap(all, withLog({ ...old, copy: copyOf(page, n, act) }, `Version ${n} published`, act));
 }
 export const switchOff = (all: PageLink[], id: string, act: Act) => all.map((x) => (x.id === id && !x.revoked ? withLog({ ...x, revoked: act }, "Switched off", act) : x));
-export const linkState = (x: PageLink, today: string) => (x.revoked ? "off" : x.until && today > x.until ? "ended" : "open");
+export const linkState = (x: Pick<PageLink, "until" | "revoked">, today: string) => (x.revoked ? "off" : x.until && today > x.until ? "ended" : "open");
 
 /** Why a part of the copy is not shown outside. Empty when it is. */
 export function whyHeld(m: Media, b: Block, scope: string, channel: string, today: string): string {
@@ -69,13 +72,15 @@ export const heldParts = (m: Media, x: PageLink, scope: string, today: string) =
 
 export type SeenPart = { id: string; type: BlockType; text: string; done: boolean; rows: string[][]; /** An address the reader may open. */ link: string; file: null | { name: string; kind: Kind; credit: string; n: number; picture: string } };
 /** Exactly what the reader gets. What is held back is not named, and an inside address is not passed on. */
-export function readLink(m: Media, x: PageLink | undefined, page: Page | undefined, today: string) {
+export function readLink(m: Media, x: Pick<PageLink, "copy" | "channel" | "download" | "until" | "revoked"> | undefined, page: Pick<Page, "scope"> | undefined, today: string) {
   if (!x || !page || linkState(x, today) !== "open") return { open: false as const };
   const parts = x.copy.blocks.filter((b) => !whyHeld(m, b, page.scope, x.channel, today)).map((b): SeenPart => {
     const base = { id: b.id, type: b.type, text: b.text, done: !!b.done, rows: b.rows ?? [], file: null };
     if (!b.assetId) return { ...base, link: b.type === "link" ? safeLink(b.url ?? "") || "" : "" };
     const a = assetById(m, b.assetId)!, v = versionOf(m, { assetId: b.assetId, pin: b.pin ?? null })!;
-    return { ...base, link: x.download ? v.link : "", file: { name: a.name, kind: a.kind, credit: a.credit, n: v.n, picture: previewOf(v) } };
+    return { ...base, link: x.download ? v.link : "", file: { name: a.name, kind: a.kind, credit: a.credit, n: v.n, /** An original that is its own picture leaves only with the right to download. */ picture: x.download || v.preview ? previewOf(v) : "" } };
   });
   return { open: true as const, title: x.copy.title, n: x.copy.n, at: x.copy.at, until: x.until, parts };
 }
+/** An open page, as the reader gets it. */
+export type SeenPage = Extract<ReturnType<typeof readLink>, { open: true }>;

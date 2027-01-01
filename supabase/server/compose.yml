@@ -39,6 +39,8 @@ services:
       PGRST_DB_URI: "postgres://authenticator:${DB_PASSWORD}@db:5432/postgres"
       PGRST_DB_SCHEMAS: public
       PGRST_DB_ANON_ROLE: anon
+      # Lets an agent in with its key: supabase/migrations/20270112010000_agents.sql.
+      PGRST_DB_PRE_REQUEST: public.begin_request
       PGRST_JWT_SECRET: "${JWT_SECRET}"
     mem_limit: 256m
   gateway:

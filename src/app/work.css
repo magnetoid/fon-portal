@@ -128,7 +128,7 @@
 .comments li { margin-bottom: 14px; font-size: 13px; }
 .comments time { margin-left: 5px; color: var(--ink-soft); font-size: 11.5px; }
 .comments p { margin-top: 5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.form-actions { display: flex; justify-content: flex-end; margin-top: 26px; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 26px; }
 
 @media (max-width: 900px) {
   .queue { grid-template-columns: 1fr; }

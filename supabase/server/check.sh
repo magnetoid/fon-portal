@@ -42,7 +42,7 @@ start() {
 }
 suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
 database() { start; suites access; }
-database_2() { start; suites outside files media creative; }
+database_2() { start; suites outside files media creative agents; }
 login() {
   dc up -d portal < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'

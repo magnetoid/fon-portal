@@ -8,6 +8,7 @@ import type { LinkPage } from "@/lib/links";
 import { dateText } from "../purchases/parts";
 import { Logo } from "../logo";
 import { GuideOutside } from "../creative/guide-text";
+import { PageOutside, PrintPage } from "../shared/page-share";
 import { PrintButton } from "../print-button";
 import { PackageModal } from "./package";
 import { RequestForm, ShareFiles } from "./link-views";
@@ -39,13 +40,13 @@ export function SharedLink() {
     return x.problem;
   }
   return (
-    <main className="reader wide" id="content" aria-busy={!page && !problem}>
-      <header><Logo /></header>
-      {page?.kind === "guide" ? <GuideFor seen={page.view} /> : page ? <article><h1>{page.view.title}</h1>
+    <main className={page?.kind === "page" ? "reader" : "reader wide"} id="content" aria-busy={!page && !problem}>
+      <header><Logo />{page?.kind === "page" ? <PrintPage /> : null}</header>
+      {page?.kind === "guide" ? <GuideFor seen={page.view} /> : page?.kind === "page" ? <PageOutside seen={page.view} /> : page ? <article><h1>{page.view.title}</h1>
         {thanks ? <p role="status" className="save-bar"><b>{thanks}</b></p> : null}
         {page.kind === "share" ? <ShareFiles seen={page.view} /> : <RequestForm key={key} seen={page.view} linkKey={key} send={send} />}
       </article> : problem ? <article><h1>This page is not open</h1><p>{problem}</p><button type="button" className="button" onClick={() => void load()}>Try again</button></article> : null}
-      {page && page.kind !== "intake" && page.view.until ? <footer>Open until {dateText(page.view.until)}</footer> : null}
+      {page && page.kind !== "intake" && page.kind !== "page" && page.view.until ? <footer>Open until {dateText(page.view.until)}</footer> : null}
     </main>
   );
 }

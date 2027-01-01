@@ -18,7 +18,9 @@ export const toEpisode = (s: SavedEvent): Episode => ({
 });
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+/** Half a plan would stop every screen that adds up money. */
+const isPlan = (x: unknown) => isRecord(x) && isRecord(x.streams) && Array.isArray(x.advances) && Array.isArray(x.costs) && x.costs.every((c) => isRecord(c) && Array.isArray(c.instalments));
 export function isEventInput(x: unknown): x is EventInput {
   return isRecord(x) && typeof x.id === "string" && /^[a-z0-9-]{1,80}$/.test(x.id) && typeof x.code === "string" && typeof x.name === "string" && !!x.name.trim() && x.name.length <= 200
-    && typeof x.archived === "boolean" && Number.isInteger(x.version) && (x.version as number) >= 0 && isRecord(x.details) && isRecord(x.plan);
+    && typeof x.archived === "boolean" && Number.isInteger(x.version) && (x.version as number) >= 0 && isRecord(x.details) && isPlan(x.plan);
 }

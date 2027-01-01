@@ -4,10 +4,14 @@
  * Keeps one kind of record in this browser the same as in the database, for a person who is signed in.
  * The screens keep reading their own store. Where sign-in is off, nothing here runs.
  */
+import { useSyncExternalStore } from "react";
+import { isStep, merge, tell } from "./merge";
 import { createSavedState } from "./saved-state";
 
-/** The version of each record that this browser has seen, and the records it still has to send. */
-export type SyncState = { personId: string; versions: Record<string, number>; waiting: string[] };
+/** A record as the database had it, before this person changed it. */
+type Base = { version: number; record: unknown };
+/** The version of each record that this browser has seen, and the records it still has to send, with what they were before. */
+export type SyncState = { personId: string; versions: Record<string, number>; waiting: string[]; bases?: Record<string, Base> };
 type Saved = { id: string; version: number };
 type Options<T extends { id: string }, S extends Saved> = {
   key: string; url: string; afterTyping: number; lookAgain: number;
@@ -35,6 +39,8 @@ type Options<T extends { id: string }, S extends Saved> = {
   refusedNew: (record: T) => string;
   /** Sends whatever else is waiting, before the records are read again. */
   also?: () => Promise<void>;
+  /** Different fields that two people changed in the same moment are joined. `plain` joins all of them, `careful` only when neither was a step such as an approval. */
+  join?: "plain" | "careful";
   /** Another person starts here. Answers with what they still had to send. */
   onSwitch?: (before: SyncState, personId: string) => SyncState;
 };
@@ -42,8 +48,16 @@ type Options<T extends { id: string }, S extends Saved> = {
 const notice = createSavedState<string>("fon-event-notice-v1", "", (s) => typeof s === "string", "tab");
 /** What went wrong with saving. It stays until the person closes it. */
 export const useSaveNotice = notice.use;
-export const closeSaveNotice = () => notice.set("");
-export const saySaveProblem = (text: string) => notice.set(text);
+/** What the button in that notice does, and nothing when there is none. */
+let again: (() => void) | null = null;
+const watching = new Set<() => void>();
+export const useSaveAgain = () => useSyncExternalStore((f) => { watching.add(f); return () => void watching.delete(f); }, () => again, () => null);
+export function saySaveProblem(text: string, putBack: (() => void) | null = null) {
+  again = putBack;
+  notice.set(text);
+  watching.forEach((f) => f());
+}
+export const closeSaveNotice = () => saySaveProblem("");
 export const TRYING = " is saved only in this browser for now. The portal keeps trying.";
 export const closeWorkedNotice = () => { if (notice.get().endsWith(TRYING)) closeSaveNotice(); };
 
@@ -77,7 +91,18 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
   const inLine = (job: () => Promise<unknown>) => { line = line.then(job).catch(() => {}); };
 
   const find = (id: string) => o.all().find((r) => r.id === id);
-  const change = (next: Partial<SyncState>) => state.set({ ...state.get(), ...next });
+  /** Each record as the database has it, as far as this browser knows. */
+  const seen = new Map<string, Base>();
+  const change = (next: Partial<SyncState>) => {
+    const all = { ...state.get(), ...next }, bases = Object.entries(all.bases ?? {}).filter(([id]) => all.waiting.includes(id));
+    state.set({ personId: all.personId, versions: all.versions, waiting: all.waiting, ...(bases.length ? { bases: Object.fromEntries(bases) } : {}) });
+  };
+  /** Nobody is changing these right now, so they are what the database has. */
+  function look(records: T[]) {
+    if (!o.join) return;
+    const { versions } = state.get();
+    for (const r of records) if (r.id in versions && !busy(r.id) && seen.get(r.id)?.version !== versions[r.id]) seen.set(r.id, { version: versions[r.id], record: r });
+  }
   const isKnown = (id: string) => id in state.get().versions;
   const isWaiting = (id: string) => state.get().waiting.includes(id);
   const done = (id: string) => change({ waiting: state.get().waiting.filter((x) => x !== id) });
@@ -98,10 +123,13 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     });
     const ids = new Set(saved.map((s) => s.id));
     const gone = new Set(Object.keys(versions).filter((id) => !busy(id) && !ids.has(id)));
-    if (!fresh.length && !gone.size) return true;
+    gone.forEach((id) => seen.delete(id));
+    if (!fresh.length && !gone.size) { look(o.all()); return true; }
     const byId = new Map(fresh.map((s) => [s.id, o.fromSaved(s, here.get(s.id))]));
     o.setAll([...o.all().filter((x) => !gone.has(x.id)).map((x) => byId.get(x.id) ?? x), ...[...byId.values()].filter((x) => !here.has(x.id))]);
     change({ versions: { ...Object.fromEntries(Object.entries(versions).filter(([id]) => !gone.has(id))), ...Object.fromEntries(fresh.map((s) => [s.id, s.version])) } });
+    fresh.forEach((s) => seen.delete(s.id));
+    look(o.all());
     return true;
   }
 
@@ -110,6 +138,24 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     done(id);
     const forget = new Set([id, ...(o.within?.(id) ?? []).filter((x) => !busy(x))]);
     change({ versions: Object.fromEntries(Object.entries(state.get().versions).filter(([x]) => !forget.has(x))) });
+  }
+
+  /** Puts what this person changed into what somebody else saved first. Answers false when nothing could be joined. */
+  function join(id: string, base: Base, mine: T): boolean {
+    const theirs = find(id);
+    if (!theirs || !isKnown(id)) return false;
+    const was = base.record as T, name = o.name(theirs), { value, clashes } = merge(was, mine, theirs);
+    const put = (record: T) => { o.setAll(o.all().map((x) => (x.id === id ? record : x))); touch(id); };
+    const { fields, yours } = tell(clashes);
+    if (o.join === "careful" && (isStep(was, mine) || isStep(was, theirs))) {
+      saySaveProblem([`Somebody else changed ${name}. You now see their version, and your last change was not saved.`, yours].filter(Boolean).join(" "));
+      return true;
+    }
+    if (plain(o.toInput(value, 0)) !== plain(o.toInput(theirs, 0))) put(value);
+    if (clashes.length) saySaveProblem([`Somebody else changed ${fields ? `the ${fields} of ${name}` : name} at the same time. You now see theirs.`, yours].filter(Boolean).join(" "),
+      // Onto what is there at that moment, so that nothing else goes back.
+      clashes.every((c) => c.plain) ? () => { const now = find(id); closeSaveNotice(); if (now) put(merge(was, mine, now, true).value); } : null);
+    return true;
   }
 
   async function send(id: string, run: number, closing = false) {
@@ -142,31 +188,34 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
       if (r.ok && saved) {
         change({ versions: { ...state.get().versions, ...saved } });
         closeWorkedNotice();
+        if (o.join) for (const x of group) if (saved[x.id]) { seen.set(x.id, { version: saved[x.id], record: x }); if (isWaiting(x.id)) change({ bases: { ...state.get().bases, [x.id]: seen.get(x.id)! } }); }
         // Something was typed while this was on its way.
         for (const x of group) if (find(x.id) === x) done(x.id); else later(x.id, run);
       } else if (r.status === 409) {
+        // Also what was typed while this was on its way.
+        const mine = find(id) ?? record, base = group.length === 1 && version ? state.get().bases?.[id] : undefined;
         group.forEach((x) => takeTheirs(x.id));
         // Without the other half, a new one means nothing. If it was saved after all, it comes back at once.
         if (newOnes.length) o.setAll(o.all().filter((x) => !newOnes.includes(x.id)));
         const loaded = await load(run).catch(() => false);
         // The same content means that it was saved before, and only the answer got lost.
         const lost = group.find((x) => { const theirs = find(x.id); return !loaded || !theirs || plain(o.toInput(theirs, 0)) !== plain(o.toInput(x, 0)); });
-        if (lost) notice.set(`Somebody else changed ${o.name(group.find((x) => before.get(x.id)) ?? record)}. You now see their version, and your last change was not saved.`);
+        if (lost && !(loaded && base?.version === version && join(id, base, mine))) saySaveProblem(`Somebody else changed ${o.name(group.find((x) => before.get(x.id)) ?? record)}. You now see their version, and your last change was not saved.`);
       } else if (r.status === 410) {
         const gone = new Set(group.flatMap((x) => [x.id, ...(o.within?.(x.id) ?? [])])), { versions, waiting } = state.get();
         change({ versions: Object.fromEntries(Object.entries(versions).filter(([x]) => !gone.has(x))), waiting: waiting.filter((x) => !gone.has(x)) });
         o.setAll(o.all().filter((x) => !gone.has(x.id)));
-        notice.set(`Somebody deleted ${name}, so your last change was not saved.`);
+        saySaveProblem(`Somebody deleted ${name}, so your last change was not saved.`);
       } else if (r.status === 424) {
         // What it belongs to is not saved yet. It waits.
       } else if (r.status >= 400 && r.status < 500 && r.status !== 401) {
         let more = "";
         if (group.length > 1) { group.forEach((x) => takeTheirs(x.id)); o.setAll(o.all().filter((x) => !newOnes.includes(x.id))); }
         else if (version) takeTheirs(id); else { done(id); (o.within?.(id) ?? []).forEach((x) => (isKnown(x) ? takeTheirs(x) : done(x))); more = o.refusedNew(record); }
-        notice.set([`${name} was not saved.`, answer.error, more].filter(Boolean).join(" "));
-      } else notice.set(name + TRYING);
+        saySaveProblem([`${name} was not saved.`, answer.error, more].filter(Boolean).join(" "));
+      } else saySaveProblem(name + TRYING);
     } catch {
-      if (run === running) notice.set(name + TRYING);
+      if (run === running) saySaveProblem(name + TRYING);
     } finally {
       group.forEach((x) => sending.delete(x.id));
     }
@@ -192,11 +241,11 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     if (!record) return;
     if (!o.isShared(record)) {
       // Others work with it already, so it stays where they see it.
-      if (isKnown(id)) { takeTheirs(id); notice.set(`${o.name(record)} is shared with others, so it cannot move to a draft or sample event.`); poke(); }
+      if (isKnown(id)) { takeTheirs(id); saySaveProblem(`${o.name(record)} is shared with others, so it cannot move to a draft or sample event.`); poke(); }
       return;
     }
     for (const parent of [o.parent?.(record) ?? []].flat()) if (!isKnown(parent) && !isWaiting(parent)) touch(parent);
-    if (!isWaiting(id)) change({ waiting: [...state.get().waiting, id] });
+    if (!isWaiting(id)) { const base = seen.get(id); change({ waiting: [...state.get().waiting, id], ...(base && base.version === state.get().versions[id] ? { bases: { ...state.get().bases, [id]: base } } : {}) }); }
     later(id, running);
   }
 
@@ -209,7 +258,9 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     // Unsent changes of somebody else on this computer must not be saved under this name.
     const before = state.get();
     if (before.personId !== personId) state.set(o.onSwitch?.(before, personId) ?? { ...EMPTY, personId });
-    const look = () => {
+    seen.clear();
+    look(o.all());
+    const check = () => {
       if (document.visibilityState === "hidden") return;
       state.get().waiting.forEach((id) => { if (!timers.has(id)) enqueue(id, run); });
       inLine(() => settle(run));
@@ -220,12 +271,13 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     const off = o.onChange((id) => {
       if (id) return touch(id);
       change({ versions: {}, waiting: [] });
-      look();
+      seen.clear();
+      check();
     });
-    look();
-    const timer = setInterval(look, o.lookAgain);
-    window.addEventListener("focus", look);
-    window.addEventListener("online", look);
+    check();
+    const timer = setInterval(check, o.lookAgain);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
     document.addEventListener("visibilitychange", leave);
     return () => {
       if (run === running) running++;
@@ -235,8 +287,8 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
       timers.forEach((t) => clearTimeout(t));
       timers.clear();
       queued.clear();
-      window.removeEventListener("focus", look);
-      window.removeEventListener("online", look);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", leave);
     };
   }

@@ -77,7 +77,7 @@ function Roster({ h, cases, shifts }: Props) {
             <thead><tr>{["Role", "Person", "Day", "Local time", "Worksite", "Ready"].map((t) => <th key={t} scope="col">{t}</th>)}</tr></thead>
             <tbody>{shown.map((s) => {
               const worker = workerOn(s, cases);
-              const missing = worker ? readiness(worker, h).filter((r) => !r.done && r.label !== "Access").map((r) => r.label) : [];
+              const missing = worker ? readiness(worker, h).filter((r) => !r.done).map((r) => r.label) : [];
               return (
                 <tr key={s.id}>
                   <th scope="row">{editable.some((x) => x.id === s.scope) ? <button type="button" className="text-button" onClick={() => setEditing(s)}>{s.role}</button> : s.role}<small>{teams.name(s.teamId)} · {scopeLabel(scopes, s.scope)}</small></th>

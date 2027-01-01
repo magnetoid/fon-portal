@@ -69,7 +69,7 @@ export function PagesScreen() {
           <section className="panel"><h2>{asked ? "This page is not available" : "Choose a page"}</h2><p>{asked ? (isSignedIn() ? "It may have been deleted, or it belongs to an event that is not yours." : "It may have been deleted, or the link belongs to another browser.") : "Or start a new one from the list of pages."}</p></section>
         )}
       </div>
-      <SharedNote shared="Sample pages, comments on them and links for people outside stay in this browser only. Everything else is shared with the staff of its event, and company pages with all staff.">Sample pages, saved in this browser only.</SharedNote>
+      <SharedNote shared="Sample pages, with their comments and links, stay in this browser only. Everything else is shared with the staff of its event, and company pages with all staff.">Sample pages, saved in this browser only.</SharedNote>
     </div>
   );
 }

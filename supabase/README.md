@@ -20,7 +20,11 @@ It lives in `/opt/fon-supabase` on the server as the Docker project `fon-supabas
     ./manage.sh test-restore                        # put the newest copy into an empty database and compare
     ./manage.sh portal-env                          # write the settings of the portal to a file
 
-Nothing sends email yet, so give the link to the person yourself. It works once, for one day. The same command makes a new link for a forgotten password.
+Nothing sends email yet, so give the link to the person yourself. It works once, for one day. The same command makes a new link for a forgotten password. An administrator can also make both in the portal, under Settings, Users: that needs `SUPABASE_OUTSIDE_KEY`, and the database keeps only the hash of the link.
+
+### Agents (MCP)
+
+Agents work over MCP at `/api/mcp` with a key that somebody made under Settings, Integrations & APIs. The portal's server sends the hash of the key with `SUPABASE_OUTSIDE_KEY`, and `public.begin_request`, which PostgREST runs before every request (`PGRST_DB_PRE_REQUEST`), turns that one request into the person behind the key. It opens only the places named there, never counts a right to approve or share, and makes the request read-only for a key that only reads. A new tool that needs another table or function has to add it to that list.
 
 To send changes there: `rsync -az --no-owner --no-group --exclude tests supabase/ <ssh name>:/opt/fon-supabase/`, then `./manage.sh up`. Do this before a new version of the portal goes live: the portal asks for what the newest migration adds.
 

@@ -21,6 +21,7 @@ const sync = createRecordSync<Entry, SavedRecord>({
   parent: (e) => (e.kind === "suggestion" && e.record.recordId ? entryId("knowledge", e.record.recordId) : null),
   within: (id) => all().filter((e) => e.kind === "suggestion" && entryId("knowledge", e.record.recordId) === id).map((e) => e.id),
   refusedNew: (e) => (e.kind === "knowledge" || e.kind === "suggestion" ? "It stays in this browser only." : "Your change stays in this browser only."),
+  join: "careful",
   onSwitch: keepApart("fon-settings-kept-v1", all, setAll),
 });
 export const syncSettings = sync.start;

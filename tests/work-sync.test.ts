@@ -99,7 +99,7 @@ it("also sends an older project from this browser when a task is added to it", a
 it("takes the other person's version and says so, but not when only the answer got lost", async () => {
   db.set("t", stored("t", 1)); begin(); await tick();
   db.set("t", stored("t", 2, { status: "done" })); updateWork("t", { status: "blocked" }); await tick(1000);
-  expect([here("t")!.status, noticeNow()]).toEqual(["done", expect.stringMatching(/Somebody else changed Call the venue/)]);
+  expect([here("t")!.status, noticeNow()]).toEqual(["done", expect.stringMatching(/Somebody else changed the status of Call the venue/)]);
   sessionStorage.clear(); window.dispatchEvent(new StorageEvent("storage", { key: null, storageArea: sessionStorage }));
   db.set("t", stored("t", 3, { status: "review" })); updateWork("t", { status: "review" }); await tick(1000);
   expect([here("t")!.status, noticeNow()]).toEqual(["review", ""]);

@@ -34,7 +34,7 @@ export const OUTSIDE_STEPS: Record<string, string[]> = {
 };
 export const WHEN_IT_FAILS = [
   "A screen says that something was not saved: do not close it. Copy your text, load the page again and look whether it is there.",
-  "Somebody else changed the same record: read their version first, then make your change again.",
+  "Somebody else changed the same record: the portal keeps both changes where it can. Where it cannot, read their version first, then make your change again.",
   "You cannot open a page you need: ask a person with full access. Do not share accounts.",
   "Anything else: choose “Give feedback” in your menu on the screen where it happened. It takes a picture and notes the error.",
 ];
@@ -46,7 +46,7 @@ export const RUNBOOK = [
   "A service does not answer: follow “How work goes on without the connection”, and compare both sides when it is back.",
   "An AI employee did something wrong: pause it, mark the draft, and make the mistake a test before the next release.",
 ];
-export const KNOWN_LIMITS = ["No email is sent. The outbox only shows what would happen.", "No outside service and no AI model is connected.", "Files from Google Drive are links. Files you upload are kept in the portal.", "The work of AI employees is saved only in the browser where it was made."];
+export const KNOWN_LIMITS = ["No email is sent. The outbox only shows what would happen.", "No outside service and no AI model is connected. An agent of your own can work here with a key.", "Files from Google Drive are links. Files you upload are kept in the portal.", "The work of AI employees is saved only in the browser where it was made."];
 
 /** The functions of each module with their screens, for the ones that have one. */
 export const byModule = (functions: PortalFunction[]) => [...new Set(functions.map((f) => f.module))].map((module) => ({ module, steps: MODULE_STEPS[module] ?? [], screens: functions.filter((f) => f.module === module && FUNCTION_SCREENS[f.name]).map((f) => ({ name: f.name, href: FUNCTION_SCREENS[f.name] })) }));

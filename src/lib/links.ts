@@ -9,13 +9,14 @@ import { guideView, type Guide, type GuideLink, type GuideView } from "@/data/cr
 import { ADDRESS } from "@/data/files";
 import { asOwner } from "@/data/me";
 import { EMPTY_MEDIA, intakeView, KINDS, shareState, shareView, submitFiles, type Asset, type Intake, type SentInput, type Share } from "@/data/media";
+import { readLink, type PageLink, type SeenPage } from "@/data/page-share";
 import { isBusinessInput, whyNotSaved } from "@/data/shared-business";
 import { todayAtFon } from "./outside";
 
-export type Linked = { version: number; names: { id: string; name: string }[]; files: Asset[] } & ({ kind: "mediashare"; record: Share } | { kind: "mediaintake"; record: Intake } | { kind: "guidelink"; record: GuideLink; guide: Guide; episode: string; newer: GuideView["newer"]; /** Files that may not leave now, as "asset n". */ held: Record<string, string> });
+export type Linked = { version: number; names: { id: string; name: string }[]; files: Asset[] } & ({ kind: "mediashare"; record: Share } | { kind: "mediaintake"; record: Intake } | { kind: "page"; record: Pick<PageLink, "copy" | "channel" | "download" | "until" | "revoked">; scope: string } | { kind: "guidelink"; record: GuideLink; guide: Guide; episode: string; newer: GuideView["newer"]; /** Files that may not leave now, as "asset n". */ held: Record<string, string> });
 type Shown = Extract<ReturnType<typeof shareView>, { open: true }>;
 /** All that a browser outside ever gets. */
-export type LinkPage = { kind: "share"; view: Shown } | { kind: "intake"; view: ReturnType<typeof intakeView> } | { kind: "guide"; view: GuideView };
+export type LinkPage = { kind: "share"; view: Shown } | { kind: "intake"; view: ReturnType<typeof intakeView> } | { kind: "guide"; view: GuideView } | { kind: "page"; view: SeenPage };
 export const NOT_OPEN = "This link is not open. It ended, or it is not complete. Ask the person who sent it.";
 
 export const isKey = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{43}$/.test(x);
@@ -29,6 +30,7 @@ export function drawLink(l: Linked, now = new Date()): LinkPage | null {
   return asOwner("", l.names, (): LinkPage | null => {
     if (l.kind === "mediaintake") return { kind: "intake", view: intakeView(l.record) };
     if (l.kind === "guidelink") return shareState(l.record, todayAtFon(now)) === "open" ? { kind: "guide", view: guideView(l.guide, l.record, l.episode, l.newer, (f) => l.held[`${f.assetId} ${f.n}`] ?? "") } : null;
+    if (l.kind === "page") { const seen = readLink({ ...EMPTY_MEDIA, assets: l.files }, l.record, { scope: l.scope }, todayAtFon(now)); return seen.open ? { kind: "page", view: seen } : null; }
     const view = shareView({ ...EMPTY_MEDIA, assets: l.files, shares: [l.record] }, l.record, todayAtFon(now));
     if (!view.open) return null;
     return { kind: "share", view };
@@ -38,11 +40,12 @@ export function drawLink(l: Linked, now = new Date()): LinkPage | null {
 export function forLink(page: LinkPage, tag: string): LinkPage {
   if (page.kind === "intake") return page;
   const to = (x: string) => { const m = ADDRESS.exec(x); return m ? `${pathOf(tag)}/${m[1]}/${m[2] ?? ""}` : x; };
+  if (page.kind === "page") return { kind: "page", view: { ...page.view, parts: page.view.parts.map((p) => (p.file ? { ...p, link: to(p.link), file: { ...p.file, picture: to(p.file.picture) } } : p)) } };
   const moved = <T extends { preview: string; link: string }>(files: T[]) => files.map((f) => ({ ...f, preview: to(f.preview), link: to(f.link) }));
   return page.kind === "guide" ? { kind: "guide", view: { ...page.view, files: moved(page.view.files) } } : { kind: "share", view: { ...page.view, files: moved(page.view.files) } };
 }
 /** Whether the page shows exactly this file. */
-export const showsFile = (page: LinkPage | null, id: string) => (page?.kind === "share" || page?.kind === "guide") && page.view.files.some((f: { preview: string; link: string }) => [f.preview, f.link].some((x) => ADDRESS.exec(x)?.[1] === id));
+export const showsFile = (page: LinkPage | null, id: string) => (page?.kind === "page" ? page.view.parts.some((p) => p.file && [p.file.picture, p.link].some((x) => ADDRESS.exec(x)?.[1] === id)) : (page?.kind === "share" || page?.kind === "guide") && page.view.files.some((f: { preview: string; link: string }) => [f.preview, f.link].some((x) => ADDRESS.exec(x)?.[1] === id)));
 
 const isSent: Check = shape({ credit: name, declared: yes, files: list(shape({ name, kind: oneOf(KINDS.map((k) => k.id)), link: realLink, preview: maybe(link), replaces: text(80) }), 200) });
 /** The request with one more receipt, or a sentence that says why nothing changes. */

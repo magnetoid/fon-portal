@@ -36,7 +36,7 @@ const sync = createRecordSync<WorkItem, SavedWork>({
   differs: (s, here) => s.scope !== here.scope || sentIds(s) !== sentIds(here),
   parent: (i) => i.projectId,
   within: (id) => tasksOf(getWork(), id).map((t) => t.id),
-  refusedNew: () => "It stays in this browser only.",
+  refusedNew: () => "It stays in this browser only.", join: "plain",
   also: sendComments, onSwitch,
 });
 

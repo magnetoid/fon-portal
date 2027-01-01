@@ -38,7 +38,7 @@ it("sends an event and gets the same one back", () => {
   expect(isEventInput(input)).toBe(true);
   expect(toEpisode(input)).toEqual(JSON.parse(JSON.stringify(e)));
   expect(toEpisode({ ...input, plan: null }).plan).toEqual(emptyPlan(LIS, e.name, ""));
-  expect([{ ...input, name: " " }, { ...input, id: "../x" }, { ...input, version: "1" }, null, []].map(isEventInput)).toEqual([false, false, false, false, false]);
+  expect([{ ...input, name: " " }, { ...input, id: "../x" }, { ...input, version: "1" }, { ...input, plan: {} }, { ...input, plan: { ...input.plan, costs: [{}] } }, null, []].map(isEventInput)).toEqual(Array(7).fill(false));
 });
 
 it("shows what the database has, and leaves samples and drafts alone", async () => {
@@ -68,7 +68,7 @@ it("takes the other person's version when two changed the same event, and says s
   db.set(LIS, stored("Lis Be Freaks", 2, { city: "Theirs" }));
   changeEpisode(LIS, { city: "Mine" }); await tick(1000);
   expect(city()).toBe("Theirs");
-  expect(noticeNow()).toMatch(/Somebody else changed Lis Be Freaks/);
+  expect(noticeNow()).toMatch(/Somebody else changed the city of Lis Be Freaks/);
 });
 
 it("keeps a change without a network and sends it later, also after the page was closed", async () => {

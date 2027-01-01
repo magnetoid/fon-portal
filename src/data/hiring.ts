@@ -307,8 +307,6 @@ export function readiness(c: Case, h: Hiring) {
   return [
     { label: "Contract", done: item(3) }, { label: "Badge", done: item(4) }, { label: "Briefing", done: item(6) },
     { label: "Shift", done: h.shifts.some((s) => s.caseId === c.id) },
-    // Accounts come with login.
-    { label: "Access", done: false },
   ];
 }
 

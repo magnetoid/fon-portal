@@ -115,6 +115,12 @@ export function stateOf(a: Access, today: string): State {
   if (a.activated) return "active";
   return today && a.invitations.at(-1)!.until < today ? "expired" : "invited";
 }
+/** Whether somebody with a crew agreement can already open their own page. Nothing when nobody invited them. */
+export function crewAccess(s: Portal, h: Hiring, c: Pick<Case, "id" | "scope">, today: string): State | null {
+  const refs = [c.id, ...h.applications.filter((a) => a.caseId === c.id).map((a) => a.id)];
+  const found = s.accesses.filter((a) => a.role === "candidate" && a.scope === c.scope && refs.includes(a.ref)).map((a) => stateOf(a, today));
+  return (["active", "invited", "expired", "ended"] as const).find((x) => found.includes(x)) ?? null;
+}
 const DAYS = 7;
 const invitation = (n: number, today: string, act: Act): Invitation => ({ n, by: act.by, at: act.at, until: addDays(today, DAYS) });
 export type InviteInput = { name: string; email: string; role: Role; scope: Scope; ref: string; sections: Section[] };

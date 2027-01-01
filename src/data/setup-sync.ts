@@ -11,7 +11,7 @@ const sync = createRecordSync<SetupEntry, SavedSetup>({
   // An idea is saved while somebody types, so it waits a little longer.
   key: "fon-setup-sync-v1", url: "/api/records?part=setup", afterTyping: 1500, lookAgain: 60_000,
   all, setAll, onChange: onSetupChange, name: (e) => setupName(e.kind, e.recordId, e.record), isShared: (e) => isSharedSetup(e, getEpisodes()), toInput: toSetupInput, fromSaved: toSetupEntry,
-  refusedNew: () => "It stays in this browser only.",
+  refusedNew: () => "It stays in this browser only.", join: "careful",
   onSwitch: keepApart("fon-setup-kept-v1", all, setAll),
 });
 export const syncSetup = sync.start;

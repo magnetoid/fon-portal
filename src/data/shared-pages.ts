@@ -1,4 +1,7 @@
 /** Pages, their comments and calendar dates between the portal and its database: what is sent, and how it becomes a record again. */
+import { CHANNELS } from "./media";
+import { isSharedId } from "./numbering";
+import type { PageLink } from "./page-share";
 import { PREVIEW_SIZES } from "./embed";
 import { isShared as isSharedEvent } from "./events";
 import { MODULE_NAMES } from "./settings";
@@ -6,7 +9,7 @@ import type { Episode } from "./setup";
 import { BLOCKS, SAMPLE_SHARED, type CalendarDate, type Page, type PageComment, type Shared } from "./shared";
 import { isDay, isRecord, isText, isUuid } from "./shared-work";
 
-type Records = { page: Page; date: CalendarDate; comment: PageComment };
+type Records = { page: Page; date: CalendarDate; comment: PageComment; link: PageLink };
 type Kind = keyof Records;
 /** One record of any kind. The same record always gives the same entry, so a change is a new entry. */
 export type PageEntry = { [K in Kind]: { id: string; kind: K; record: Records[K] } }[Kind];
@@ -21,10 +24,11 @@ function entry<K extends Kind>(kind: K, record: Records[K]): PageEntry {
   return next;
 }
 export const toPageEntry = (s: SavedEntry) => entry(s.kind, s.record as never);
-type Lists = Pick<Shared, "pages" | "dates" | "comments">;
-export const pageEntries = (s: Lists): PageEntry[] => [...s.pages.map((p) => entry("page", p)), ...s.dates.map((d) => entry("date", d)), ...(s.comments ?? []).map((c) => entry("comment", c))];
+type Lists = Pick<Shared, "pages" | "dates" | "comments" | "links">;
+export const pageEntries = (s: Lists): PageEntry[] => [...s.pages.map((p) => entry("page", p)), ...s.dates.map((d) => entry("date", d)), ...(s.comments ?? []).map((c) => entry("comment", c)), ...(s.links ?? []).map((x) => entry("link", x))];
 export const toLists = (all: PageEntry[]): Required<Lists> => ({
   pages: all.flatMap((e) => (e.kind === "page" ? [e.record] : [])), dates: all.flatMap((e) => (e.kind === "date" ? [e.record] : [])), comments: all.flatMap((e) => (e.kind === "comment" ? [e.record] : [])),
+  links: all.flatMap((e) => (e.kind === "link" ? [e.record] : [])),
 });
 
 const SAMPLES = new Set(pageEntries(SAMPLE_SHARED).map((e) => e.id));
@@ -32,7 +36,8 @@ export const isSamplePage = (id: string) => SAMPLES.has(pageEntryId("page", id))
 /** Everything except the samples, comments on them, and what belongs to drafts and sample events. */
 export function isSharedPageEntry(e: PageEntry, all: Lists, episodes: Episode[]): boolean {
   if (SAMPLES.has(e.id)) return false;
-  if (e.kind === "comment") { const page = all.pages.find((p) => p.id === e.record.pageId); return !!page && isSharedPageEntry(entry("page", page), all, episodes); }
+  if (e.kind === "link" && !isSharedId(e.record.id)) return false;
+  if (e.kind === "comment" || e.kind === "link") { const page = all.pages.find((p) => p.id === e.record.pageId); return !!page && isSharedPageEntry(entry("page", page), all, episodes); }
   const { scope } = e.record;
   return scope === "company" || episodes.some((x) => x.id === scope && isSharedEvent(x));
 }
@@ -41,6 +46,7 @@ export function isSharedPageEntry(e: PageEntry, all: Lists, episodes: Episode[])
 export function toEntryInput(e: PageEntry, version: number): EntryInput {
   if (e.kind === "page") { const { id, title, scope, module, blocks } = e.record; return { kind: e.kind, version, record: { id, title, scope, module, blocks } }; }
   if (e.kind === "date") { const { id, kind, title, scope, date } = e.record; return { kind: e.kind, version, record: { id, kind, title, scope, date } }; }
+  if (e.kind === "link") { const { id, pageId, audience, channel, download, until, copy, revoked } = e.record; return { kind: e.kind, version, record: { id, pageId, audience, channel, download, until, n: copy.n, title: copy.title, blocks: copy.blocks, off: !!revoked } }; }
   const { id, pageId, blockId, quote, text, parentId, resolved } = e.record;
   return { kind: e.kind, version, record: { id, pageId, blockId, quote, text, parentId, resolved: !!resolved } };
 }
@@ -60,5 +66,7 @@ const CHECKS: Record<Kind, (r: Record<string, unknown>) => boolean> = {
   page: (r) => only(r, "id title scope module blocks") && isRecordId(r.id) && isTitle(r.title) && isText(r.scope, 80) && (r.module === "" || MODULE_NAMES.includes(r.module as never)) && Array.isArray(r.blocks) && r.blocks.length <= 2000 && r.blocks.every(isBlock),
   date: (r) => only(r, "id kind title scope date") && isRecordId(r.id) && (r.kind === "hold" || r.kind === "milestone") && isTitle(r.title) && isText(r.scope, 80) && r.date !== null && isDay(r.date),
   comment: (r) => only(r, "id pageId blockId quote text parentId resolved") && isUuid(r.id) && isRecordId(r.pageId) && (r.blockId === null || isRecordId(r.blockId)) && isText(r.quote, 200) && isText(r.text, 10_000) && !!r.text.trim() && (r.parentId === null || isUuid(r.parentId)) && typeof r.resolved === "boolean",
+  link: (r) => only(r, "id pageId audience channel download until n title blocks off") && isSharedId(r.id) && isRecordId(r.pageId) && isTitle(r.audience) && (r.channel === "" || CHANNELS.includes(r.channel as never)) && typeof r.download === "boolean" && typeof r.off === "boolean"
+    && isDay(r.until) && Number.isInteger(r.n) && (r.n as number) > 0 && isTitle(r.title) && Array.isArray(r.blocks) && r.blocks.length <= 2000 && r.blocks.every((b) => isBlock(b) && !Object.hasOwn(b as object, "preview")),
 };
 export const isEntryInput = (x: unknown): x is EntryInput => isRecord(x) && typeof x.kind === "string" && Object.hasOwn(CHECKS, x.kind) && Number.isInteger(x.version) && (x.version as number) >= 0 && isRecord(x.record) && CHECKS[x.kind as Kind](x.record);

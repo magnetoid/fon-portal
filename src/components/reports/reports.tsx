@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { METRICS, metric, mayRead, refreshText, REPORTS, SOURCES, sourceState } from "@/data/metrics";
 import { findings, newFindings, partNames, reportHref, valuesOf } from "@/data/reports";
+import { isSignedIn } from "@/data/me";
 import { resetReports, useReports } from "@/data/reports-store";
 import { useSetup } from "@/data/setup-store";
 import { personName } from "@/data/work";
@@ -46,7 +47,7 @@ export function ReportsScreen() {
     <ModulePage module="Intelligence" links={[[REPORTING, "/reports", REPORTING], ["AI employees", "/ai-employees", "AI employees"], ["Integrations", "/settings?view=integrations", "Integrations"]]} title={REPORTING} needs={REPORTING}
       note={x.episode ? `${x.episode.name}. Every figure says what it counts, how fresh it is and which records it comes from.` : undefined}
       action={x.episode ? <AskIntelligence scope={x.scope} about={view === "report" ? REPORTS.find((r) => r.id === report)!.label : ""} /> : undefined}
-      sample="Reports are made from the sample records of the portal and saved in this browser only. No account is connected and nothing is sent." resetLabel="Reset reports" resetQuestion="Remove your reports, goals, scans and notes on differences, and bring back the sample? Tasks you made stay." onReset={resetReports}>
+      sample={isSignedIn() ? "Reports, goals and notes on differences are shared with colleagues who may see them. The samples are in this browser only. No account is connected and nothing is sent." : "Reports are made from the sample records of the portal and saved in this browser only. No account is connected and nothing is sent."} resetLabel="Reset reports" resetQuestion="Remove your reports, goals, scans and notes on differences, and bring back the sample? Tasks you made stay." onReset={resetReports}>
       {x.picker}
       {x.episode ? (
         <>

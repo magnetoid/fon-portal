@@ -4,7 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { embedOf } from "@/data/embed";
 import { useMedia } from "@/data/media-store";
-import { editLink, hasFiles, heldParts, isBehind, linkState, makeLink, publishAgain, readLink, switchOff, type LinkInput, type PageLink, type SeenPart } from "@/data/page-share";
+import { editLink, hasFiles, heldParts, isBehind, linkState, makeLink, publishAgain, readLink, switchOff, type LinkInput, type PageLink, type SeenPage, type SeenPart } from "@/data/page-share";
+import { isSharedId } from "@/data/numbering";
 import { FUNCTIONS } from "@/data/settings";
 import { useAccess } from "@/data/settings-store";
 import type { Page } from "@/data/shared";
@@ -15,6 +16,7 @@ import { When } from "../cases/parts";
 import { CHANNEL_OPTIONS, Thumb } from "../media/parts";
 import { Badge } from "../production/parts";
 import { dateText, FileLink, Problem } from "../purchases/parts";
+import { LinkOnce } from "../link-once";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
@@ -36,7 +38,7 @@ export function PageSharing({ page }: { page: Page }) {
   const today = useToday();
   const mayShare = useMayShare(page);
   const [editing, setEditing] = useState<PageLink | "new" | null>(null);
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(""), [linking, setLinking] = useState<PageLink | null>(null);
   if (!mayShare && !links.length) return null;
   const old = editing === "new" ? null : editing;
   const files = hasFiles(old ? old.copy.blocks : page.blocks);
@@ -62,12 +64,16 @@ export function PageSharing({ page }: { page: Page }) {
             </div>
             <span className="inline-actions wrap">
               {state === "open" ? <a className="button button-small" href={readHref(x.code)} target="_blank" rel="noopener">What they see {whom}</a> : null}
+              {mayShare && state === "open" && isSharedId(x.id) ? <button type="button" className="button button-small" onClick={() => setLinking(x)}>Get the address {whom}</button> : null}
               {mayShare && behind ? <button type="button" className="button button-small" onClick={() => setProblem(changeLinks((all, act) => publishAgain(all, x.id, page, act)))}>Publish the changes {whom}</button> : null}
               {mayShare && state !== "off" ? <><button type="button" className="text-button" onClick={() => setEditing(x)}>Edit {whom}</button><button type="button" className="text-button" onClick={() => { if (window.confirm(`Switch off the link for ${x.audience}? It cannot be opened again. What somebody already saved stays with them.`)) setProblem(changeLinks((all, act) => switchOff(all, x.id, act))); }}>Switch off {whom}</button></> : null}
             </span>
           </li>
         );
       })}</ul> : <p className="quiet">Nobody outside can read this page.</p>}
+      {linking ? <LinkOnce title={`Address for ${linking.audience}`} label="Address" ask={["/api/pages/link", { id: linking.id }]} page="/shared"
+        intro={<>Whoever has the address reads version {linking.copy.n} of “{linking.copy.title}” without signing in.{linking.until ? ` It works until ${dateText(linking.until)}.` : ""}</>}
+        after={() => "Send it yourself. You will not see it again. A new address ends this one, and switching the link off closes it at once."} onClose={() => setLinking(null)} /> : null}
       {editing ? (
         <FormModal title={old ? `Edit the link for ${old.audience}` : `Share “${page.title}”`} saveLabel={old ? "Save" : "Share"} initial={start} onClose={() => setEditing(null)} onSave={(r) => changeLinks((all, act) => (old ? editLink(all, old.id, r, today, act) : makeLink(all, page, r, today, act)))}>
           {(r, set) => (
@@ -87,6 +93,15 @@ export function PageSharing({ page }: { page: Page }) {
   );
 }
 
+export const PrintPage = () => <button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button>;
+/** The copy of a page, for staff who look at it first and for the reader with the address. */
+export const PageOutside = ({ seen }: { seen: SeenPage }) => (
+  <>
+    <article><h1>{seen.title}</h1>{groups(seen.parts).map((g) => (Array.isArray(g) ? <ul key={g[0].id}>{g.map((p) => <li key={p.id}>{p.text}</li>)}</ul> : <Part key={g.id} p={g} />))}</article>
+    <footer>Version {seen.n}, <When at={seen.at} />{seen.until ? ` · open until ${dateText(seen.until)}` : ""}</footer>
+  </>
+);
+
 /** What a reader outside gets. It draws only what `readLink` returns. */
 export function SharedPageScreen() {
   const code = useSearchParams().get("link");
@@ -100,12 +115,11 @@ export function SharedPageScreen() {
     <main className="reader" id="content">
       {seen.open ? (
         <>
-          <header><p>Freaks of Nature</p><button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button></header>
-          <article><h1>{seen.title}</h1>{groups(seen.parts).map((g) => (Array.isArray(g) ? <ul key={g[0].id}>{g.map((p) => <li key={p.id}>{p.text}</li>)}</ul> : <Part key={g.id} p={g} />))}</article>
-          <footer>Version {seen.n}, <When at={seen.at} />{seen.until ? ` · open until ${dateText(seen.until)}` : ""}</footer>
+          <header><p>Freaks of Nature</p><PrintPage /></header>
+          <PageOutside seen={seen} />
         </>
       ) : <article><h1>This page is not open</h1><p>The link ended, was switched off, or is not complete. Ask the person who sent it.</p></article>}
-      <p className="reader-note">Preview for staff. This address works only in this browser until the portal has a server.</p>
+      <p className="reader-note">Preview for staff. This address works only in this browser. People outside need the one from “Get the address”.</p>
     </main>
   );
 }

@@ -10,7 +10,8 @@ import { signInAs, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
 import { forgetPeople, syncPeople } from "@/data/people-sync";
 import { syncPages } from "@/data/pages-sync";
-import { closeSaveNotice, useSaveNotice } from "@/data/record-sync";
+import { closeSaveNotice, useSaveAgain, useSaveNotice } from "@/data/record-sync";
+import { forgetReports, syncReports } from "@/data/reports-sync";
 import { syncSettings } from "@/data/settings-sync";
 import { forgetSetup, syncSetup } from "@/data/setup-sync";
 import { syncWork } from "@/data/work-sync";
@@ -41,7 +42,7 @@ export function useSignIn(): Me | null {
       if (next) keepProfile(next);
       setMe(next);
     };
-    if (door) { remember(null); forgetChat(); forgetBusiness(); forgetPeople(); forgetSetup(); now(null); }
+    if (door) { remember(null); forgetChat(); forgetBusiness(); forgetPeople(); forgetSetup(); forgetReports(); now(null); }
     else if (!outside) {
       fetch("/api/me").then(async (r) => {
         if (!r.ok && r.status !== 401) throw new Error("no answer");
@@ -56,7 +57,7 @@ export function useSignIn(): Me | null {
   const id = me?.id;
   useEffect(() => {
     if (!id) return;
-    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncSetup(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id)];
+    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncSetup(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id), syncReports(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
   return me;
@@ -64,7 +65,7 @@ export function useSignIn(): Me | null {
 
 /** Says that something was not saved, until the person has read it. */
 export function SaveNotice() {
-  const text = useSaveNotice();
+  const text = useSaveNotice(), putBack = useSaveAgain();
   if (!text) return null;
-  return <div className="returned" role="alert"><p>{text}</p><button type="button" className="text-button" onClick={closeSaveNotice}>Close</button></div>;
+  return <div className="returned" role="alert"><p>{text}</p>{putBack ? <button type="button" className="text-button" onClick={putBack}>Put mine back</button> : null}<button type="button" className="text-button" onClick={closeSaveNotice}>Close</button></div>;
 }

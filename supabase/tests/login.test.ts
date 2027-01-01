@@ -121,7 +121,7 @@ describe("signing in", () => {
     expect(person.colleagues).toContainEqual({ id: person.id, name: "Mila Test", team: "" });
     expect(JSON.stringify(person)).not.toContain("@");
     expect(await v.go("/api/events")).toMatchObject({ status: 200, text: "[]" });
-    const event = { id: "s2-e03", code: "S2/E03", name: "Lis Be Freaks", archived: false, version: 0, details: { city: "Lisbon" }, plan: {} };
+    const event = { id: "s2-e03", code: "S2/E03", name: "Lis Be Freaks", archived: false, version: 0, details: { city: "Lisbon" }, plan: { streams: {}, advances: [], costs: [] } };
     const put = (body: object) => v.go("/api/events", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await put(event)).status).toBe(403);
     expect((await put({ ...event, name: "" })).status).toBe(400);
@@ -497,5 +497,92 @@ describe("a link out of the library", () => {
     const now = await saved("mediaintake:rmzzzaa");
     expect((await save("mediaintake", now.version, { ...now.record, closed: true })).status).toBe(200);
     expect([(await press.go("/api/files", json({ name: "a.jpg", size: 5 }, as))).status, (await open(press, key)).status]).toEqual([422, 200]);
+  });
+
+  it("opens a copy of a page for somebody outside, with a small picture only, until it is switched off", async () => {
+    const put = (kind: string, version: number, record: object) => staff.go("/api/pages", { ...json({ kind, version, record }), method: "PUT" });
+    const blocks = [{ id: "b1", type: "text", text: "Doors at ten" }, { id: "b2", type: "image", text: "The street", assetId: "amzzzaa", pin: null }, { id: "b3", type: "image", text: "No", assetId: "amzzzzz", pin: null }];
+    const page = await put("page", 0, { id: "pg-http", title: "For the venue", scope: EVENT, module: "", blocks: [...blocks, { id: "b4", type: "text", text: "secret draft" }] });
+    expect(page.status, page.text).toBe(200);
+    const link = { id: "gmzzzab", pageId: "pg-http", audience: "Venue", channel: "Website", download: false, until: null, n: 1, title: "For the venue", blocks, off: false };
+    expect((await put("link", 0, link)).status).toBe(200);
+    const { key } = JSON.parse((await staff.go("/api/pages/link", json({ id: link.id }))).text), seen = await open(press, key), view = JSON.parse(seen.text).view;
+    expect([seen.status, view.title, view.parts.map((p: { id: string }) => p.id), /secret draft|Lena|fon\.test\/files/.test(seen.text)]).toEqual([200, "For the venue", ["b1", "b2"], false]);
+    const picture = view.parts[1].file.picture as string;
+    expect([(await press.go(picture)).text.endsWith("small"), view.parts[1].link, (await press.go(picture.replace(small, big))).status, (await press.go(picture.replace(small, hidden))).status]).toEqual([true, "", 404, 404]);
+    expect((await put("link", 1, { ...link, off: true })).status).toBe(200);
+    expect([(await open(press, key)).status, (await press.go(picture)).status]).toEqual([404, 404]);
+  });
+});
+
+describe("agents and password links", () => {
+  const staff = new Visitor(), boss = new Visitor(), json = (method: string, body: object): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let who = "";
+  beforeAll(async () => {
+    for (const [name, isAdmin] of [["nina", false], ["olga", true]] as const) {
+      const [p] = await admin(`${REST_URL}/people`, "POST", { email: `${name}@fon.test`, name: `${name} Test`, is_admin: isAdmin });
+      if (!isAdmin) { who = p.id; await admin(`${REST_URL}/memberships`, "POST", ["s2-e03", "company"].map((scope_id) => ({ person_id: who, scope_id, preset_id: "full" }))); }
+      await admin(`${AUTH_URL}/admin/users`, "POST", { email: `${name}@fon.test`, password, email_confirm: true });
+      expect((await (isAdmin ? boss : staff).send("/login", { email: `${name}@fon.test`, password })).status).toBe(303);
+    }
+  });
+  const makeKey = async (mayChange: boolean) => JSON.parse((await staff.go("/api/agents", json("POST", { name: mayChange ? "Janus" : "Reader", mayChange, days: 7 }))).text).key as string;
+  const ask = async (key: string, method: string, params: object = {}, headers: Record<string, string> = {}) => {
+    const r = await fetch(`${PORTAL_URL}/api/mcp`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${key}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    return { status: r.status, data: JSON.parse(await r.text()) };
+  };
+  const use = async (key: string, name: string, args: object = {}) => { const { data } = await ask(key, "tools/call", { name, arguments: args }), t = data.result.content[0].text as string; return data.result.isError ? t : JSON.parse(t); };
+
+  it("lets an agent find and change work over MCP, as the person who made the key", async () => {
+    const key = await makeKey(true);
+    expect(key).toMatch(/^fon_[\w-]{43}$/);
+    expect((await ask(key, "initialize", { protocolVersion: "2025-06-18" })).data.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "fon-portal" } });
+    expect((await ask(key, "tools/list")).data.result.tools.map((t: { name: string }) => t.name)).toContain("save_task");
+    expect(await use(key, "portal_overview")).toMatchObject({ workingFor: { id: who, name: "nina Test" }, mayChange: true });
+    const made = await use(key, "save_task", { title: "Call the venue", event: "s2-e03", due: "2027-03-01", brief: "Ask about doors" });
+    expect(made).toMatchObject({ saved: true, version: 1 });
+    expect(await use(key, "save_task", { id: made.id, version: 1, status: "review" })).toMatchObject({ version: 2 });
+    expect(await use(key, "save_task", { id: made.id, version: 1, title: "Old" })).toMatch(/Somebody changed it/);
+    expect(await use(key, "save_task", { id: made.id, status: "done" })).toMatch(/A person approves it/);
+    expect(await use(key, "comment_on_task", { id: made.id, text: "They open at ten." })).toEqual({ saved: true });
+    expect(await use(key, "read_task", { id: made.id })).toMatchObject({ title: "Call the venue", status: "review", brief: "Ask about doors", comments: [{ authorId: who, text: "They open at ten.\n\nWritten by Janus (AI)" }] });
+    expect(await use(key, "find_tasks", { text: "doors", event: "s2-e03" })).toMatchObject({ found: 1, shown: [{ id: made.id }] });
+    const page = await use(key, "save_page", { title: "Notes", event: "s2-e03", add: [{ type: "heading", text: "Venue" }, { type: "todo", text: "Call" }] });
+    const read = await use(key, "read_page", { id: page.id });
+    expect(await use(key, "save_page", { id: page.id, version: 1, change: [{ id: read.blocks[1].id, done: true }], add: [{ type: "text", text: "Done" }] })).toMatchObject({ version: 2 });
+    expect((await use(key, "read_page", { id: page.id })).blocks.map((b: { text: string; done?: boolean }) => [b.text, b.done])).toEqual([["Venue", undefined], ["Call", true], ["Done", undefined]]);
+    expect(await use(key, "add_date", { title: "Doors", date: "2027-03-05", event: "s2-e03" })).toMatchObject({ saved: true });
+    expect(await use(key, "find_dates", { from: "2027-03-05", until: "2027-03-05" })).toMatchObject({ found: 1 });
+    expect((await staff.go(`/api/work/history?id=${made.id}`)).text).toContain("nina Test with Janus");
+  });
+  it("changes plain fields of a record, and leaves decisions, money and deleting to people", async () => {
+    const key = await makeKey(true), files = await use(key, "find_records", { kind: "mediafile", text: "amzzzaa" });
+    expect(files.found).toBe(1);
+    const file = await use(key, "read_record", { id: "mediafile:amzzzaa" });
+    expect(await use(key, "change_record", { id: file.id, version: file.version, changes: { description: "The street at night" } })).toMatchObject({ saved: true });
+    expect(await use(key, "change_record", { id: file.id, version: file.version, changes: { description: "Old" } })).toMatch(/Read the record again/);
+    expect(await use(key, "change_record", { id: file.id, version: file.version + 1, changes: { blocked: { kind: "withdrawn", reason: "x", by: who, at: new Date().toISOString() } } })).toMatch(/A person does that/);
+    expect((await use(key, "read_record", { id: file.id })).record.description).toBe("The street at night");
+  });
+  it("keeps a reading key to reading, and everybody without a working key out", async () => {
+    const key = await makeKey(false);
+    expect((await ask(key, "tools/list")).data.result.tools.map((t: { name: string }) => t.name)).not.toContain("save_task");
+    expect(await use(key, "save_task", { title: "No" })).toBe("This key may only read.");
+    expect((await use(key, "find_tasks")).found).toBeGreaterThan(0);
+    expect([(await ask("fon_x", "ping")).status, (await ask(`fon_${"x".repeat(43)}`, "ping")).status, (await ask(key, "ping", {}, { Origin: "https://evil.test" })).status, (await ask(key, "resources/list")).data.error.code]).toEqual([401, 401, 403, -32601]);
+    // The key opens nothing else of the portal.
+    expect((await fetch(`${PORTAL_URL}/api/work`, { headers: { Authorization: `Bearer ${key}` } })).status).toBe(401);
+    const all = JSON.parse((await staff.go("/api/agents")).text) as { id: string; name: string; usedAt: string | null }[], mine = all.find((k) => k.name === "Reader")!;
+    expect([!!mine.usedAt, JSON.stringify(all).includes(key.slice(4))]).toEqual([true, false]);
+    expect((await staff.go(`/api/agents?id=${mine.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await ask(key, "ping")).status).toBe(401);
+  });
+  it("gives a colleague a new password with a link from the Users screen", async () => {
+    expect((await staff.go("/api/people/link", json("POST", { person: who }))).status).toBe(403);
+    const { key } = JSON.parse((await boss.go("/api/people/link", json("POST", { person: who }))).text), fresh = new Visitor(), pass = randomUUID();
+    const r = await fresh.send("/set-password", { link: key, password: pass, again: pass });
+    expect([r.status, (await fresh.go("/")).status]).toEqual([303, 200]);
+    expect((await staff.go("/api/me")).status).toBe(401);
+    expect((await new Visitor().send("/set-password", { link: key, password: next, again: next })).status).toBe(200);
   });
 });

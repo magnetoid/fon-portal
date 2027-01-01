@@ -7,7 +7,9 @@ import { syncPages } from "@/data/pages-sync";
 import { resetSetup } from "@/data/setup-store";
 import { newBlock, SAMPLE_SHARED, type Page } from "@/data/shared";
 import { isEntryInput, pageEntries, toEntryInput, type EntryInput, type SavedEntry } from "@/data/shared-pages";
-import { getShared, postPageComment, removeDate, removePage, resetShared, resolveComment, saveShared } from "@/data/shared-store";
+import { makeLink } from "@/data/page-share";
+import { isSharedId } from "@/data/numbering";
+import { changeLinks, getShared, postPageComment, removeDate, removePage, resetShared, resolveComment, saveShared } from "@/data/shared-store";
 
 const ask = vi.hoisted(() => ({ page: "" }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/pages", useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(ask) }));
@@ -55,7 +57,7 @@ afterEach(() => { cleanup(); stop(); signInAs(null); vi.useRealTimers(); });
 
 it("accepts everything the screens make, and refuses unknown kinds, fields and days", () => {
   const all = [...pageEntries(SAMPLE_SHARED), ...pageEntries({ pages: [page("n", { blocks: [newBlock("table"), newBlock("divider"), { ...newBlock("link"), url: "https://x.te", preview: "large" }, { ...newBlock("image"), assetId: "a2", pin: null }] })], dates: [] })].map((e) => toEntryInput(e, 0));
-  const uuid = (r: EntryInput) => (r.kind === "comment" ? { ...r, record: { ...r.record, id: ANA } } : r);
+  const uuid = (r: EntryInput) => (r.kind === "comment" ? { ...r, record: { ...r.record, id: ANA } } : r.kind === "link" ? { ...r, record: { ...r.record, id: "gmzzzaa" } } : r);
   expect(all.map((r) => isEntryInput(uuid(JSON.parse(JSON.stringify(r)))))).toEqual(all.map(() => true));
   const p = toEntryInput(pageEntries({ pages: [page("n")], dates: [] })[0], 0), d = { kind: "date", version: 0, record: { id: "d", kind: "hold", title: "T", scope: LIS, date: "2027-02-01" } };
   const bad = [{ ...p, kind: "toString" }, { ...p, record: { ...p.record, creatorId: BEN } }, { ...p, record: { ...p.record, title: " " } }, { ...p, record: { ...p.record, module: "Other" } }, { ...p, record: { ...p.record, blocks: [{ id: "b", type: "script", text: "" }] } }, { ...p, record: { ...p.record, id: "a:b" } }, { ...d, record: { ...d.record, date: "2027-02-31" } }, { ...d, record: { ...d.record, date: null } }, { ...d, version: -1 }, null];
@@ -84,7 +86,7 @@ it("shows what others write, and takes their version when both changed it", asyn
   put(page("a", { title: "Ben's" }), 2);
   saveShared("pages", { ...here("a")!, title: "Ana's" });
   await tick(2000);
-  expect([here("a")?.title, noticeNow()]).toEqual(["Ben's", expect.stringMatching(/Somebody else changed Ana's/)]);
+  expect([here("a")?.title, noticeNow()]).toEqual(["Ben's", expect.stringMatching(/Somebody else changed the title of Ben's.*Ana's/)]);
   put(page("a", { title: "Later" }), 3); await tick(20_000);
   expect(here("a")?.title).toBe("Later");
 });
@@ -136,4 +138,27 @@ it("offers to delete only what is yours", async () => {
   put(page("a")); put(page("b", { creatorId: ANA })); await begin(); vi.useRealTimers();
   const deletes = (id: string) => { cleanup(); ask.page = id; render(<WorkspaceProvider><PagesScreen /></WorkspaceProvider>); return !!screen.queryByText("Delete page"); };
   expect([deletes("a"), deletes("b"), deletes("p-start")]).toEqual([false, true, true]);
+});
+
+it("shares a link for people outside with the team, and the database writes down who and when", async () => {
+  put(page("p1")); await begin();
+  const terms = { audience: "Venue", channel: "", download: false, until: null };
+  expect(changeLinks((all, a) => makeLink(all, here("p1")!, terms, "2026-12-30", a))).toBe("");
+  await tick(1500);
+  const sent = puts.find((x) => x.kind === "link")!;
+  expect(sent.record).toMatchObject({ pageId: "p1", audience: "Venue", n: 1, title: "Doors", off: false });
+  expect([isSharedId(sent.record.id), "copy" in sent.record, "log" in sent.record]).toEqual([true, false, false]);
+  // Somebody else switches it off. It closes here too.
+  const id = sent.record.id as string, mine = getShared().links!.find((x) => x.id === id)!, off = { by: BEN, at: AT };
+  db.set(`link:${id}`, { id: `link:${id}`, kind: "link", version: 2, record: { ...mine, revoked: off } }); await tick(60_000);
+  expect(getShared().links!.find((x) => x.id === id)!.revoked).toEqual(off);
+});
+it("joins what two people wrote in different parts of a page, without a notice", async () => {
+  const two = [{ id: "b1", type: "text" as const, text: "At ten" }, { id: "b2", type: "text" as const, text: "North gate" }];
+  put(page("p1", { blocks: two })); await begin();
+  put(page("p1", { blocks: [two[0], { ...two[1], text: "South gate" }] }), 2);
+  saveShared("pages", page("p1", { blocks: [{ ...two[0], text: "At nine" }, two[1]] }));
+  await tick(5000);
+  expect(here("p1")!.blocks.map((b) => b.text)).toEqual(["At nine", "South gate"]);
+  expect(noticeNow()).toBe("");
 });

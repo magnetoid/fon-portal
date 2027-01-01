@@ -1,8 +1,10 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { blocked, failed, passed } from "@/lib/attempts";
+import { asOutside } from "@/lib/outside";
 import { connect, pageAfter, settings, whoIs } from "@/lib/supabase";
 
 export type Answer = { error: string; email?: string } | null;
@@ -46,14 +48,16 @@ export async function signIn(_: Answer, form: FormData): Promise<Answer> {
 
 export async function setPassword(_: Answer, form: FormData): Promise<Answer> {
   if (!settings()) redirect("/");
-  const password = text(form, "password");
+  const password = text(form, "password"), personal = /^[\w-]{43}$/.test(text(form, "link"));
   const [type, token] = text(form, "link").split(".");
-  if ((type !== "invite" && type !== "recovery") || !token) return { error: "This link is not complete. Open it again, or ask an administrator for a new one." };
+  if (!personal && ((type !== "invite" && type !== "recovery") || !token)) return { error: "This link is not complete. Open it again, or ask an administrator for a new one." };
   // Checked before the link is used, because it works only once.
   if (password.length < 12) return { error: "Use at least 12 characters." };
   if (new TextEncoder().encode(password).length > 72) return { error: "This password is too long. Use at most 72 characters." };
   if (password !== text(form, "again")) return { error: "The two passwords are not the same." };
-  const { client } = await open();
+  const { address, client } = await open();
+  if (personal) return withStaffLink(text(form, "link"), password, address, client);
+  // Made by the command on the server.
   const used = await client.auth.verifyOtp({ token_hash: token, type });
   if (used.error) return { error: !used.error.status || used.error.status >= 500 ? "Sign-in does not answer right now. Try again in a minute." : "This link was used already or is too old. Ask an administrator for a new one." };
   const { error } = await client.auth.updateUser({ password });
@@ -64,6 +68,19 @@ export async function setPassword(_: Answer, form: FormData): Promise<Answer> {
   // Whoever was signed in with the old password is out.
   await client.auth.signOut({ scope: "others" });
   redirect("/");
+}
+
+/** A link that an administrator made under Users. The database checks it, saves the password and ends the link in one step. */
+async function withStaffLink(link: string, password: string, address: string, client: Awaited<ReturnType<typeof open>>["client"]): Promise<Answer> {
+  const db = asOutside(), key = `staff link ${address}`, down = { error: "Sign-in does not answer right now. Try again in a minute." };
+  if (!db) return down;
+  if (blocked(key, 30)) return { error: "Too many tries. Wait 15 minutes, then try again." };
+  failed(key);
+  const { data, error } = await db.rpc("staff_enter", { hash: createHash("sha256").update(link).digest("hex"), secret: password });
+  if (error) return /^PT4/.test(error.code) ? { error: error.message } : down;
+  // The password is saved already, so the usual sign-in page works from here.
+  const { error: no } = await client.auth.signInWithPassword({ email: data as string, password });
+  redirect(no ? "/login" : "/");
 }
 
 export async function signOut() {

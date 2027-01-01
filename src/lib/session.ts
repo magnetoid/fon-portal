@@ -1,8 +1,14 @@
 import { cookies } from "next/headers";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { connect } from "./supabase";
 
+/** While an agent asks, the database as the person who made its key. See lib/agent.ts. */
+export const forAgent = new AsyncLocalStorage<SupabaseClient>();
 /** The database as the person who asks. It checks every right itself, so nothing here can open more. */
-export async function asPerson() {
+export async function asPerson(): Promise<SupabaseClient> {
+  const agent = forAgent.getStore();
+  if (agent) return agent;
   const jar = await cookies();
   return connect({ getAll: () => jar.getAll(), set: (n, v, o) => void jar.set(n, v, o) });
 }

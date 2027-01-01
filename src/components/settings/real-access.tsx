@@ -6,6 +6,7 @@ import { changesOf, checkRealPerson, newRealPerson, toUser, type Access, type Re
 import { PRESETS } from "@/data/settings";
 import { useSettings } from "@/data/settings-store";
 import { useWork } from "@/data/work-store";
+import { LinkOnce } from "../link-once";
 import { SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
 import { FormModal } from "./form-modal";
@@ -53,6 +54,7 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<RealPerson | null>(null);
   const [leaving, setLeaving] = useState<RealPerson | null>(null);
+  const [linking, setLinking] = useState<RealPerson | null>(null);
   const work = useWork();
   const found = people.filter((p) => `${p.name} ${p.email} ${p.title}`.toLowerCase().includes(query.trim().toLowerCase()));
   const where = (p: RealPerson) => (p.isAdmin ? "Administrator, every place" : places.filter((s) => p.places[s.id]).map((s) => `${s.label}: ${roleName(p.places[s.id])}`).join(", ") || "No places yet");
@@ -83,12 +85,13 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
             <div><b>{p.name}</b><small>{p.email}{p.title ? ` · ${p.title}` : ""}</small><small>{where(p)}</small></div>
             <span className={p.active && p.joined ? "badge badge-done" : "badge"}>{!p.active ? "Switched off" : p.joined ? "Active" : "Has not signed in yet"}</span>
             <HandOverButton items={work} person={p} onOpen={() => setLeaving(p)} />
+            {p.active ? <button type="button" className="button button-small" aria-label={`Password link for ${p.name}`} onClick={() => setLinking(p)}>Password link</button> : null}
             <button type="button" className="button button-small" aria-label={`Manage ${p.name}`} onClick={() => setEditing(p)}>Manage</button>
           </li>
         ))}
       </ul>
       {found.length ? null : <p className="empty">No users match.</p>}
-      <p className="quiet">The portal sends no email yet. Somebody new needs a link to set a password, and it is made on the server.</p>
+      <p className="quiet">Somebody new, or somebody who forgot their password, needs a password link. The portal sends no email yet, so you send the link yourself.</p>
       {editing ? (
         <FormModal title={editing.version ? `Manage ${editing.name}` : "Add user"} initial={editing} saveLabel="Save user" onClose={() => setEditing(null)} onSave={save}>
           {(p, set) => (
@@ -116,6 +119,9 @@ function RealUsers({ access: { people, places }, again }: { access: Access; agai
           )}
         </FormModal>
       ) : null}
+      {linking ? <LinkOnce title={`Password link for ${linking.name}`} label="Link" ask={["/api/people/link", { person: linking.id }]} page="/set-password"
+        intro={linking.joined ? `${linking.name} chooses a new password with this link. Until then the old one works. Afterwards every device has to sign in again.` : `${linking.name} chooses a password with this link and is then signed in.`}
+        after={() => `Send it only to ${linking.name}. It works once, until this time tomorrow, and you will not see it again. A new link ends this one.`} onClose={() => { setLinking(null); void again(); }} /> : null}
       {leaving && !editing ? <HandOver key={leaving.id} person={leaving} people={people.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name, mayOpen: (scope) => x.isAdmin || !!x.places[scope] }))} onClose={() => setLeaving(null)} /> : null}
     </section>
   );

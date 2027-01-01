@@ -42,8 +42,8 @@ export const SOURCES = [
 export type SourceId = (typeof SOURCES)[number]["id"];
 
 /** One ticket shown at the entrance. The same ticket can be scanned many times. */
-export type Scan = { scope: Scope; id: string; order: string; ticket: string; person: string; time: string };
-export type Off = { scope: Scope; source: SourceId; reason: string; by: string; at: string; back: string | null };
+export type Scan = { scope: Scope; id: string; order: string; ticket: string; person: string; time: string; /** The list it came with. Missing in the samples. */ batch?: string };
+export type Off = { id?: string; scope: Scope; source: SourceId; reason: string; by: string; at: string; back: string | null };
 export type Data = { f: Finance; src: Sources; merch: Merchandise; people: Person[]; mayMail: (p: Person, scope: Scope) => boolean; service: Service; scans: Scan[]; off: Off[]; today: string };
 export type Query = { scope: Scope; from: string | null; to: string | null; channel: string };
 

@@ -9,6 +9,7 @@ import { useScopes } from "@/data/setup-store";
 import { useWorkspace } from "../workspace";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { Area } from "../artists/parts";
+import { AgentAccess } from "./agent-access";
 import { FormModal } from "./form-modal";
 
 export function IntegrationsView() {
@@ -28,8 +29,10 @@ export function IntegrationsView() {
   }
 
   return (
+    <section>
+    <AgentAccess />
     <section className="panel">
-      <h2>Integrations &amp; APIs</h2>
+      <h2>Connected services</h2>
       <p>The {PROVIDERS.length} services the portal is planned to use. None is connected yet.</p>
       <div className="view-options">
         <SelectField label="Episode" value={scope} options={scopes} onChange={setScope} />
@@ -75,6 +78,7 @@ export function IntegrationsView() {
           )}
         </FormModal>
       ) : null}
+    </section>
     </section>
   );
 }
