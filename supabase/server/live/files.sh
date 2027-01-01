@@ -24,6 +24,7 @@ setup() {
 [Unit]
 Description=Copy of the files uploaded to the FoN portal
 After=docker.service
+OnFailure=fon-alert@%n.service
 [Service]
 Type=oneshot
 ExecStart=$PWD/files.sh copy

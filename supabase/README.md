@@ -29,9 +29,11 @@ Secrets are in `/opt/fon-supabase.env`, for root only. Copies are in `/opt/fon-s
     ./offsite.sh setup                             # once: asks for the bucket and its key, and starts the nightly copy
     ./offsite.sh send                              # a copy to R2 now
     ./offsite.sh test-restore                      # fetch the newest copy from R2, restore it into an empty database and compare
+    ./offsite.sh restore-files /some/empty/folder  # fetch the uploaded files from R2 and compare each with the database
+    ./offsite.sh alerts name@example.com           # an email there when a nightly copy fails, and one now as a test
     systemctl status fon-offsite.service           # did the last night go well
 
-Every copy is encrypted before it leaves the server. The passphrase is in `/opt/fon-supabase-offsite.env`, for root only. **Keep it in a password manager too: without it the copies cannot be opened.** To open one by hand: `gpg --decrypt fon-....dump.gpg > fon.dump`. The bucket itself decides how long copies stay.
+Every copy is encrypted before it leaves the server. The passphrase is in `/opt/fon-supabase-offsite.env`, for root only. **Keep it in a password manager too: without it the copies cannot be opened.** To open one by hand: `gpg --decrypt fon-....dump.gpg > fon.dump`. The bucket itself decides how long copies stay: nothing can be changed or removed for 30 days, and copies of the database (names that start with `fon-`) go after 90 days. Uploaded files (`files/`) are sent once, so **the 90 days must never cover `files/`**. An alert needs the server to be running: nobody is told when the whole server is down.
 
 To switch sign-in on for a portal: give its container the settings from `portal-env`. The address of the visitor is used to slow down password guessing: it is the last one in `X-Forwarded-For`, or in the header named in `VISITOR_ADDRESS_HEADER`. Use the second where two web servers stand in front of the portal, and let the first one set that header. Remove the two settings to switch sign-in off.
 
@@ -47,7 +49,7 @@ The bytes are in one private folder of the portal's server, named in `FILES_DIR`
 
 The Media Library gives two kinds of links to people without an account: to look at chosen files, and to send files for one request. The secret stands after the `#` of the address, and the database keeps only its hash (`media_links`). A new address ends the old one. A link without download never gives out the original, only the small picture.
 
-The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. **It is on the same disk, and `offsite.sh` does not send it yet.**
+The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. It is on the same disk; `offsite.sh send` sends each new file to R2 as well. After a lost server, restore the database first and then the files.
 
 ## Run the checks on a server
 
