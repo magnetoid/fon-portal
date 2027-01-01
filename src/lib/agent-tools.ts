@@ -6,6 +6,7 @@ import { GET as allWork, PUT as putWork } from "@/app/api/work/route";
 import { POST as putComment } from "@/app/api/work/comments/route";
 import { AGENT_TOOLS } from "@/data/agents";
 import type { SavedEvent } from "@/data/events";
+import { countRows, toInput, whyNotSent, wouldAdd, type ImportInput } from "@/data/imports";
 import { isStep } from "@/data/merge";
 import { BLOCKS, newBlock, type Block, type BlockType } from "@/data/shared";
 import type { SavedBusiness } from "@/data/shared-business";
@@ -15,6 +16,7 @@ import { PORTAL_KINDS } from "@/data/shared-portal";
 import { isRecord, type SavedWork } from "@/data/shared-work";
 import { DEPARTMENTS, PRIORITIES, STATUSES } from "@/data/work";
 import type { Agent } from "./agent";
+import { checkRows, ImportProblem, readWorld } from "./imports";
 import { todayAtFon } from "./outside";
 import { asPerson } from "./session";
 
@@ -138,6 +140,21 @@ const RUN: Record<string, (a: Args, agent: Agent) => Promise<unknown>> = {
     await answer(putRecords(send("PUT", [{ kind: r.kind, version: r.version, record: next }])));
     return { saved: true, id: r.id, version: r.version + 1 };
   },
+  async propose_import(a) {
+    const sent = { kind: a.kind, scope: text(a, "event"), source: a.source, rows: a.rows }, why = whyNotSent(sent);
+    if (why) no(why);
+    const input = toInput(sent as ImportInput), rows = await checkRows(input, await readWorld()), { new: added, changed, same, invalid } = countRows(rows);
+    const result = { new: added, changed, already_there: same, problems: invalid, rows_with_problems: rows.filter((r) => r.state === "invalid").slice(0, 50).map((r) => ({ key: r.key, where: r.where, problem: r.note })) };
+    if (!wouldAdd(rows)) return { waiting: false, ...result, next: invalid ? "Nothing was kept. Correct these rows in the file, or tell the person about them." : "Everything in this list is already in the portal." };
+    const { data, error } = await (await asPerson()).rpc("propose_import", { of_kind: input.kind, place: input.scope, from_source: input.source, new_rows: input.rows });
+    if (error) no(/^PT4/.test(error.code) ? error.message : "The portal does not answer right now.");
+    return { waiting: true, id: data, ...result, next: "Nothing is added yet. Ask the person to look at the rows in Settings, AI & MCP, and to approve them." };
+  },
+  async find_imports() {
+    const { data, error } = await (await asPerson()).from("imports").select("id,kind,scope_id,source,made_at,decided_at,approved,counts").order("made_at", { ascending: false }).limit(50);
+    if (error) no("The portal does not answer right now.");
+    return data!.map((i) => ({ id: i.id, kind: i.kind, event: i.scope_id, source: i.source, sent: i.made_at, state: !i.decided_at ? "waits for a person" : i.approved ? "approved" : "declined", result: i.counts }));
+  },
 };
 
 export async function runTool(name: string, args: unknown, agent: Agent): Promise<{ content: { type: "text"; text: string }[]; isError?: true }> {
@@ -147,6 +164,7 @@ export async function runTool(name: string, args: unknown, agent: Agent): Promis
     if (tool!.changes && !agent.mayChange) no("This key may only read.");
     return { content: say(await RUN[name](isRecord(args) ? args : {}, agent)) };
   } catch (e) {
+    if (e instanceof ImportProblem) return { content: say(e.message), isError: true };
     if (!(e instanceof Refused)) console.error(`Agent tool ${name} failed`, e instanceof Error ? e.name : "");
     return { content: say(e instanceof Refused ? e.message : "The portal could not do this right now."), isError: true };
   }

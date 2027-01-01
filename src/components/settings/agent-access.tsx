@@ -54,7 +54,7 @@ export function AgentAccess() {
       })}</ul> : on && keys ? <p className="empty">No agent has access.</p> : null}
       <details className="finance-more stacked"><summary>What an agent can and cannot do</summary>
         <p><b>Every key</b> reads tasks, pages, calendar dates and the records of the modules, as far as you may see them.</p>
-        <p><b>A key that may change</b> also adds tasks, comments, pages and dates, and corrects fields of records.</p>
+        <p><b>A key that may change</b> also adds tasks, comments, pages and dates, and corrects fields of records. It can propose suppliers, sponsor companies, costs and tasks from a file, and you approve them.</p>
         <p><b>No key</b> approves, publishes, shares, moves money, gives access or deletes. Chat and files stay closed. The history of a task names the agent beside the person.</p>
       </details>
       {making ? <NewKey onClose={() => { setMaking(false); void load(); }} /> : null}

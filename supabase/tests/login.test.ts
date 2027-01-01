@@ -564,6 +564,49 @@ describe("agents and password links", () => {
     expect(await use(key, "change_record", { id: file.id, version: file.version + 1, changes: { blocked: { kind: "withdrawn", reason: "x", by: who, at: new Date().toISOString() } } })).toMatch(/A person does that/);
     expect((await use(key, "read_record", { id: file.id })).record.description).toBe("The street at night");
   });
+  it("takes a list from a file, adds it only when the person approves it, and never twice", async () => {
+    const key = await makeKey(true), source = "Vendors.xlsx, Sheet1", sup = (k: string, name: string, more: object = {}) => ({ key: k, where: `Row ${k}`, values: { name, ...more } });
+    const mine = async () => JSON.parse((await staff.go("/api/imports")).text), decide = (id: string, seen: string, skip: string[] = []) => staff.go("/api/imports", json("POST", { id, seen, skip }));
+    expect(await use(key, "propose_import", { kind: "supplier", source, rows: [sup("1", "Nova Tents", { email: "x" })] })).toMatch(/only these are taken/);
+    expect(await use(key, "propose_import", { kind: "supplier", source, rows: [sup("1", "Nova Tents, call ana@tents.test")] })).toMatch(/Personal data is not imported yet/);
+    const rows = [sup("1", "Nova Tents", { category: "Staging" }), sup("2", "Nova Lights", { category: "Sound and light", city: "Bor" }), sup("3", "Nova Signs", { category: "Signs" }), sup("4", "NOVA TENTS Ltd.")];
+    expect(await use(key, "propose_import", { kind: "supplier", source, rows })).toMatchObject({ waiting: true, new: 2, problems: 2 });
+    expect(await use(key, "find_records", { kind: "vendor", text: "nova" })).toMatchObject({ found: 0 });
+    const [first] = (await mine()).waiting;
+    expect(first).toMatchObject({ agent: "Janus", source });
+    expect((await boss.go("/api/imports")).text).not.toContain("Nova");
+    expect((await decide(first.id, "0".repeat(64))).status).toBe(409);
+    expect(JSON.parse((await decide(first.id, first.seen, ["2"])).text)).toEqual({ added: 1, changed: 0, same: 0, left: 3 });
+    expect((await decide(first.id, first.seen)).status).toBe(404);
+    // The same file again: the row that came in is known, also after it moved and changed.
+    expect(await use(key, "propose_import", { kind: "supplier", source, rows: [sup("1", "Nova Tents", { category: "Staging" })] })).toMatchObject({ waiting: false, already_there: 1 });
+    expect(await use(key, "propose_import", { kind: "supplier", source, rows: [rows[1], sup("1", "Nova Tents", { category: "Transport" })] })).toMatchObject({ waiting: true, new: 1, changed: 1 });
+    const [second] = (await mine()).waiting;
+    expect(JSON.parse((await decide(second.id, second.seen)).text)).toMatchObject({ added: 1, changed: 1 });
+    const found = await use(key, "find_records", { kind: "vendor", text: "nova" });
+    expect(found.found).toBe(2);
+    // Costs and tasks go the same way.
+    const cost = (k: string, more: object = {}) => ({ key: k, where: `Row ${k}`, values: { supplier: "Nova Tents", title: "Tents", amount: 1200.5, currency: "EUR", due: "2027-05-01", invoice: `N-${k}`, ...more } });
+    expect(await use(key, "propose_import", { kind: "cost", source: "Costs", rows: [cost("1")] })).toMatch(/Choose the event/);
+    expect(await use(key, "propose_import", { kind: "cost", event: "s2-e03", source: "Costs", rows: [cost("1"), cost("2", { amount: "1.200,50" }), cost("3", { currency: "RSD" })] })).toMatchObject({ new: 1, problems: 2 });
+    expect(await use(key, "propose_import", { kind: "task", event: "s2-e03", source: "Plan", rows: [{ key: "a", where: "Row 2", values: { title: "Order nova tents", due: "2027-04-01", owner: who } }] })).toMatchObject({ new: 1 });
+    expect(await use(key, "propose_import", { kind: "company", source: "Sponsors", rows: [{ key: "a", where: "Row 2", values: { name: "Nova Drinks", domain: "https://www.nova-drinks.test/home" } }] })).toMatchObject({ new: 1 });
+    for (const i of (await mine()).waiting) { const r = await decide(i.id, i.seen); expect([r.status, r.text]).toEqual([200, expect.stringContaining('"added":1')]); }
+    expect(await use(key, "find_tasks", { text: "nova tents" })).toMatchObject({ found: 1, shown: [{ owner: who, due: "2027-04-01" }] });
+    const spent = await use(key, "find_records", { kind: "expense", text: "N-1" });
+    expect((await use(key, "read_record", { id: spent.shown[0].id })).record).toMatchObject({ amount: 1200.5, approved: null, by: who, scope: "s2-e03" });
+    expect((await use(key, "find_imports")).map((i: { state: string }) => i.state)).toEqual(Array(5).fill("approved"));
+    expect(JSON.parse((await staff.go("/api/imports?count=1")).text)).toEqual({ waiting: 0 });
+    const reader = await makeKey(false);
+    expect(await use(reader, "propose_import", { kind: "supplier", source, rows })).toBe("This key may only read.");
+  });
+  it("adds 300 rows in one go", async () => {
+    const key = await makeKey(true), rows = Array.from({ length: 300 }, (_, n) => ({ key: `${n}`, where: `Row ${n}`, values: { name: `Bulk ${n} works`, category: "Other" } }));
+    expect(await use(key, "propose_import", { kind: "supplier", source: "Bulk", rows })).toMatchObject({ new: 300 });
+    const [i] = JSON.parse((await staff.go("/api/imports")).text).waiting, from = Date.now();
+    expect(JSON.parse((await staff.go("/api/imports", json("POST", { id: i.id, seen: i.seen, skip: [] }))).text)).toMatchObject({ added: 300 });
+    expect(Date.now() - from).toBeLessThan(8000);
+  }, 30_000);
   it("keeps a reading key to reading, and everybody without a working key out", async () => {
     const key = await makeKey(false);
     expect((await ask(key, "tools/list")).data.result.tools.map((t: { name: string }) => t.name)).not.toContain("save_task");

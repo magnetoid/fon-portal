@@ -1053,3 +1053,30 @@ button.run-item:hover { border-color: currentColor; }
   .composer > div > small { display: none; }
   .composer > div > :last-child { margin-left: auto; }
 }
+
+/* Lists from files that wait for approval */
+.import-list { display: grid; gap: 12px; margin-top: 18px; }
+.import-list + .import-list { padding-top: 18px; border-top: 1px solid var(--line); }
+.panel .import-list > :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.import-list > h3 + p { margin-top: -6px; }
+.import-counts { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-list .table-scroll { max-height: 60vh; overflow: auto; }
+.import-table :is(td:first-child, td:nth-child(2), td:nth-child(4)) { width: 1%; white-space: nowrap; }
+.import-table tbody th { min-width: 200px; }
+.import-change { display: block; }
+.copy-line { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 12px 0; }
+.copy-line > label { flex: 1 1 280px; }
+/* On a phone each row is a block, so that nobody approves what they cannot read. */
+@media (max-width: 720px) {
+  .import-list .table-scroll { max-height: none; }
+  .table-scroll .work-table.import-table { display: block; min-width: 0; }
+  .import-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .import-table tbody { display: block; }
+  .import-table tbody tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .import-table tbody :is(td, th) { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+  .import-table td:first-child { grid-area: 1 / 1; }
+  .import-table tbody th { grid-area: 1 / 2; }
+  .import-table td:nth-child(4) { grid-area: 1 / 3; }
+  .import-table td:nth-child(2) { grid-area: 2 / 2 / auto / 4; color: var(--ink-soft); }
+  .import-table td:nth-child(5) { grid-area: 3 / 2 / auto / 4; }
+}

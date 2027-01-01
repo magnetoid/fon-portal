@@ -10,7 +10,6 @@ import { useWorkspace } from "../workspace";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { Area } from "../artists/parts";
 import { connectionState, COVERS } from "@/data/connections";
-import { AgentAccess } from "./agent-access";
 import { GoogleAccess, useConnections } from "./google-access";
 import { FormModal } from "./form-modal";
 
@@ -36,7 +35,6 @@ export function IntegrationsView() {
   return (
     <section>
     <GoogleAccess real={real} />
-    <AgentAccess />
     <section className="panel">
       <h2>Connected services</h2>
       <p>The {PROVIDERS.length} services the portal is planned to use. {works.length ? `${works.join(", ")}: connected.` : "None is connected yet."} For the others you can write down who looks after them, so they are ready when their account arrives.</p>

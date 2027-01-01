@@ -51,5 +51,5 @@ it("checks what it is sent, and describes every tool", () => {
   expect([keyState(k, "2027-01-01"), keyState(k, "2027-01-03"), keyState({ ...k, endedAt: "x" }, "2027-01-01")]).toEqual(["works", "ended", "stopped"]);
   expect(AGENT_TOOLS.every((t) => t.description && (t.inputSchema.required ?? []).every((r) => r in t.inputSchema.properties))).toBe(true);
   // Nothing here deletes, approves, publishes or sends.
-  expect(AGENT_TOOLS.filter((t) => t.changes).map((t) => t.name)).toEqual(["save_task", "comment_on_task", "save_page", "add_date", "change_record"]);
+  expect(AGENT_TOOLS.filter((t) => t.changes).map((t) => t.name)).toEqual(["save_task", "comment_on_task", "save_page", "add_date", "change_record", "propose_import"]);
 });

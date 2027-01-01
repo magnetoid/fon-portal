@@ -7,7 +7,8 @@ const SHARED = new RegExp(`^[a-z][${LETTERS}][${SIGNS}]{5}$`);
 /** Only ids like this can be shared. A number would mean another record in every browser. */
 export const isSharedId = (x: unknown): x is string => typeof x === "string" && SHARED.test(x);
 
-function random(letter: string) {
+/** An id that nobody else can get in the same moment. */
+export function random(letter: string) {
   const pick = (from: string) => from[Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * from.length)];
   return letter + pick(LETTERS) + Array.from({ length: 5 }, () => pick(SIGNS)).join("");
 }
