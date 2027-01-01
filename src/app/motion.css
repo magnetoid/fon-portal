@@ -5,10 +5,10 @@ html { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }
 ::selection { background: #f6cfe0; color: #111; }
 h1, h2, h3 { text-wrap: balance; }
 p, li, small { text-wrap: pretty; }
-.button:hover:enabled, a.button:hover { background: #f7f6f8; }
-.button-primary:hover:enabled, a.button-primary:hover { background: #333; }
-.icon-button:hover { background: #f4f3f6; border-color: #b9b5bd; }
-.work :is(input, textarea, select):hover:enabled, .modal :is(input, textarea, select):hover:enabled { border-color: #b9b5bd; }
+.button:hover:enabled, a.button:hover { background: var(--wash); }
+.button-primary:hover:enabled, a.button-primary:hover { background: var(--solid-hover); }
+.icon-button:hover { background: var(--wash); border-color: var(--edge); }
+.work :is(input, textarea, select):hover:enabled, .modal :is(input, textarea, select):hover:enabled { border-color: var(--edge); }
 .work :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible, .modal :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { border-color: var(--brand); outline-offset: 0; }
 .tile:hover, .modules a:hover, .card:hover { box-shadow: 0 4px 14px rgb(17 17 17 / .07); }
 .modules a > :last-child { color: var(--ink-soft); }
@@ -18,7 +18,7 @@ td > .empty, .work-table .empty { border: 0; }
 
 /* Confirmations */
 .toasts { position: fixed; bottom: 22px; left: 50%; z-index: 5; display: grid; justify-items: center; gap: 8px; translate: -50% 0; pointer-events: none; }
-.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
+.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: var(--solid); color: var(--on-solid); font-size: 13px; font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
 .toasts p::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.4 8.3l2.3 2.3 4.9-5' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px; }
 @media (max-width: 640px) { .toasts { bottom: calc(78px + env(safe-area-inset-bottom)); } }
 @media print { .toasts { display: none; } }

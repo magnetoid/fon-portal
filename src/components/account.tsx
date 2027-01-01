@@ -9,6 +9,7 @@ import type { Context } from "@/data/feedback";
 import { useFeedback } from "@/data/feedback-store";
 import { topicFor } from "@/data/help";
 import { usePeople } from "@/data/people-store";
+import { setTheme, useTheme } from "@/data/theme";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID } from "@/data/work";
 import { picturePage } from "./feedback/capture";
@@ -29,6 +30,7 @@ export function Account() {
   const scopes = useScopes();
   const waiting = useFeedback().filter((f) => !f.done).length;
   const profile = usePeople().find((p) => p.id === CURRENT_PERSON_ID);
+  const dark = useTheme() === "dark";
   const staff = isStaff(roleId);
   const topics = useTopics();
   // Read only while the menu is open, so the address is the one of this moment.
@@ -75,6 +77,9 @@ export function Account() {
             {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link><Link href="/help">Help</Link>{here ? <Link href={`/help?topic=${here.id}`}>Help for this screen</Link> : null}<Link href="/role-guides">Guide for your role</Link></> : null}
             {mayOpen(roleId, "/settings") ? <Link href="/settings">Workspace settings</Link> : null}
           </nav>
+          <div className="account-part">
+            <button type="button" role="switch" aria-checked={dark} className="account-switch" onClick={() => setTheme(dark ? "light" : "dark")}>Dark mode<i aria-hidden="true" /></button>
+          </div>
           <div className="account-part">
             <button type="button" onClick={give}>Give feedback</button>
             <small>Takes a picture of the whole page and notes any errors.</small>

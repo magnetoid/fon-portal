@@ -1,6 +1,7 @@
 "use client";
 
 import { useDensity } from "@/data/density";
+import { isWebsite, useTheme } from "@/data/theme";
 import { useKeeper } from "@/data/offline-store";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, type ReactNode } from "react";
@@ -16,13 +17,17 @@ export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   useKeeper();
   // A reader outside, and anybody who is not signed in, gets the page alone, without menus or search.
-  const alone = path === "/website" || path.startsWith("/website/") || ["/shared-page", "/shared", "/login", "/set-password", "/welcome", "/my-portal"].includes(path), density = useDensity();
+  const alone = isWebsite(path) || ["/shared-page", "/shared", "/login", "/set-password", "/welcome", "/my-portal"].includes(path), density = useDensity();
   // On the whole document, because dialogs and the lists of drop-downs are drawn outside the page.
   useLayoutEffect(() => {
     if (alone || density === "compact") return;
     document.documentElement.dataset.density = density;
     return () => { delete document.documentElement.dataset.density; };
   }, [alone, density]);
+  const dark = useTheme() === "dark" && !isWebsite(path);
+  useLayoutEffect(() => {
+    if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+  }, [dark]);
   if (alone) return children;
   return (
     <>

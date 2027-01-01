@@ -1,6 +1,8 @@
 const PATHS = {
   home: "M3 11 12 3l9 8M5 9v12h14V9M9 21v-8h6v8",
   layers: "m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
+  check: "M3 4h18v16H3zM8 12l3 3 5-6",
+  sliders: "M3 7h9M18 7h3M3 17h3M12 17h9M15 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM9 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   inbox: "M3 12l3-8h12l3 8v8H3zM3 12h5l1 3h6l1-3h5",
   gear: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",

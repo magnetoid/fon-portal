@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Sora } from "next/font/google";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/frame";
+import { THEME_SCRIPT } from "@/data/theme-script";
 import { WorkspaceProvider } from "@/components/workspace";
 import "./globals.css";
 import "./work.css";
@@ -21,8 +22,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB" className={font.variable}>
+    <html lang="en-GB" className={font.variable} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <a href="#content" className="skip-link">Skip to content</a>
         <WorkspaceProvider>
           <Frame>{children}</Frame>

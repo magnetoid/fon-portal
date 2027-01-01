@@ -38,6 +38,7 @@ export const GROUPS: Group[] = [
           ["link:Personal settings", "Your name, photo, contact details, and how the portal looks for you."],
           ["link:Help for this screen", "Opens the guide for the screen you are on."],
           ["link:Guide for your role", "One page with what your role does first. You can print it."],
+          ["switch:Dark mode", "Light text on a dark page, for the evening or a dark stage. Only you see it."],
           ["button:Give feedback", "Something is wrong or missing? This takes a picture of the whole page and sends it with your words."]] }],
       steps: ["Choose the episode at the top.", "Open a part of the portal from the menu on the left, or search for it.", "Modules such as Artists or Finance are on the page Workspaces, and have tabs for their own screens.", "Go back with the back button of your browser. Nothing you saved is lost."],
       example: "You need the offer for Nova Prado. Press ⌘ K, type “nova”, and open the booking. You do not have to know which module it is in.",

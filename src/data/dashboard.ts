@@ -42,12 +42,12 @@ const FULL_ACCESS_ONLY = ["/setup", "/settings"];
 
 const MENU: MenuItem[] = [
   { label: "Company Home", href: "/", icon: "home", group: "main" },
-  { label: "My Work", href: "/my-work", icon: "layers", group: "main" },
+  { label: "My Work", href: "/my-work", icon: "check", group: "main" },
   { label: "Workspaces", href: "/workspaces", icon: "grid", group: "main" },
   { label: "Website CMS", href: "/website-cms", icon: "page", group: "main" },
   { label: "Projects & Tasks", href: "/projects-tasks", icon: "layers", group: "main" },
   { label: "Chat", href: "/chat", icon: "inbox", group: "main" },
-  { label: "Setup", href: "/setup", icon: "gear", group: "main" },
+  { label: "Setup", href: "/setup", icon: "sliders", group: "main" },
   { label: "Settings", href: "/settings", icon: "gear", group: "main" },
   { label: "AI employees", href: "/ai-employees", icon: "brain", group: "support" },
 ];

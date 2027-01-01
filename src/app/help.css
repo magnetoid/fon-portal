@@ -4,7 +4,7 @@
 .help-start h2, .help-group h2 { font-size: 20px; }
 .help-start ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
 .help-start a { display: grid; align-content: start; gap: 6px; height: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
-.help-start a > span, .shot li > span, .shot-number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.help-start a > span, .shot li > span, .shot-number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand-solid); color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
 .help-start small, .help-cards small { color: var(--ink-soft); font-size: 12px; line-height: 1.45; }
 .help-group { margin-top: 34px; }
 .help-group > p { margin-top: 5px; color: var(--ink-soft); }
@@ -12,7 +12,7 @@
 .help-cards a { display: grid; align-content: start; gap: 6px; height: 100%; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
 .help-cards .shot-picture { aspect-ratio: 16 / 9 !important; margin-bottom: 4px; border-radius: 6px; }
 .help-cards small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-:is(.help-start, .help-cards) a:hover { border-color: #b9b5bd; box-shadow: 0 4px 14px rgb(17 17 17 / .07); }
+:is(.help-start, .help-cards) a:hover { border-color: var(--edge); box-shadow: 0 4px 14px rgb(17 17 17 / .07); }
 
 .help-with-menu { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: start; gap: 28px; }
 .help-with-menu > aside { position: sticky; top: 72px; display: grid; gap: 14px; max-height: calc(100vh - 92px); padding: 16px; overflow-y: auto; }
@@ -20,19 +20,19 @@
 .help-with-menu aside input { width: 100%; }
 .help-with-menu summary { padding: 8px 0; font-weight: 700; cursor: pointer; }
 .help-with-menu details a { display: block; padding: 7px 10px; border-radius: 6px; font-size: 13px; text-decoration: none; }
-.help-with-menu details a:hover { background: #f4f3f6; }
-.help-with-menu details a[aria-current] { background: var(--brand-tint); color: #7f1a45; font-weight: 600; }
+.help-with-menu details a:hover { background: var(--wash); }
+.help-with-menu details a[aria-current] { background: var(--brand-tint); color: var(--brand-ink); font-weight: 600; }
 .help-guide h1:focus { outline: none; }
 .help-intro { max-width: 75ch; font-size: 16px; line-height: 1.5; }
 
 .shot { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(230px, 1fr); align-items: start; gap: 22px; margin: 24px 0 0; }
 .shot-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; cursor: zoom-in; }
-.shot-picture { position: relative; display: block; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #f4f3f6; }
+.shot-picture { position: relative; display: block; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--wash); }
 .shot-picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .shot-box { position: absolute; border: 2px solid var(--brand); border-radius: 6px; }
 .shot-box[data-on] { background: rgb(172 37 94 / .14); box-shadow: 0 0 0 3px rgb(172 37 94 / .25); }
-.shot-number { position: absolute; translate: -84% -76%; box-shadow: 0 0 0 2px #fff; }
-.shot-number[data-on] { z-index: 1; background: #111; }
+.shot-number { position: absolute; translate: -84% -76%; box-shadow: 0 0 0 2px var(--paper); }
+.shot-number[data-on] { z-index: 1; background: var(--solid); }
 .shot figcaption > b { font-size: 15px; }
 .shot figcaption ol { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
 .shot li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 7px 8px; border-radius: 8px; line-height: 1.5; }
@@ -49,7 +49,7 @@
 .help-parts p, .help-parts dd { line-height: 1.55; }
 .help-parts h2 { font-size: 17px; }
 .help-parts h2 + p { margin-top: 10px; }
-.help-example { background: #f4f8ee; }
+.help-example { background: var(--good); }
 .help-parts dl { display: grid; gap: 12px; margin: 12px 0; }
 .help-parts dt { font-weight: 700; }
 .help-parts dd { margin: 3px 0 0; }
