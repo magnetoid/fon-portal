@@ -20,6 +20,7 @@ import { EMPTY_PORTAL } from "@/data/portal-sample";
 import { SAMPLE_WEBSITE } from "@/data/website-sample";
 import { answerVisitor, toWebsite, type PublicSite } from "@/data/public-site";
 import { WEB_KINDS } from "@/data/shared-website";
+import { EMPTY_CREATIVE } from "@/data/creative";
 import { EMPTY_MEDIA } from "@/data/media";
 import { obligations, paidOn, type Sources } from "@/data/obligations";
 import { newCost } from "@/data/plan";
@@ -1320,7 +1321,7 @@ describe("finance and merchandise", () => {
   const kinds = async (who: string) => [...new Set([...(await see(who)).values()].map((x) => x.kind))].sort();
   const allow = (who: string, fn: string, ...rights: string[]) => must("grants", SERVICE, "POST", rights.map((right) => ({ scope_id: "wharf", person_id: id[who], preset_id: null, function_name: fn, right, allowed: true })));
   const forget = (who: string) => must(`grants?person_id=eq.${id[who]}`, SERVICE, "DELETE");
-  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL, media: EMPTY_MEDIA };
+  const EMPTY: Growth = { commercial: EMPTY_COMMERCIAL, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE, portal: EMPTY_PORTAL, creative: EMPTY_CREATIVE, media: EMPTY_MEDIA };
   // What everybody has, and its versions.
   let g: Growth = EMPTY;
   const versions = new Map<string, number>(), used = new Set<string>();

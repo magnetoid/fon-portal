@@ -7,6 +7,7 @@ import { isSignedIn } from "@/data/me";
 import { isImage, assetById, CHANNELS, kindLabel, KINDS, newer, NO_FILTER, findAssets, previewOf, problemWith, shelfOf, STATE, stateOf, versionOf, type Asset, type Kind, type Media, type Ref, type Version } from "@/data/media";
 import type { Use } from "@/data/artists";
 import { resetMedia, useMedia } from "@/data/media-store";
+import { isSharedId } from "@/data/numbering";
 import { useAccess } from "@/data/settings-store";
 import { useToday } from "@/data/work-store";
 import { ModulePage } from "../module-page";
@@ -48,6 +49,8 @@ export function Thumb({ v, kind, src = previewOf(v) }: { v?: Version; kind: Kind
   const [failed, setFailed] = useState("");
   return src && failed !== src ? <img ref={(img) => { if (img?.complete && !img.naturalWidth && img.currentSrc) setFailed(src); }} className="thumb" src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(src)} /> : <span className="thumb thumb-none" aria-hidden="true">{kindLabel(kind)}</span>;
 }
+/** The address of a package with these versions, each once. Nothing where nobody signs in. */
+export const packageOf = (refs: Ref[]) => (isSignedIn() && refs.length ? `/api/package?files=${[...new Set(refs.filter((r) => isSharedId(r.assetId)).map((r) => `${r.assetId}.${r.pin}`))].join(",")}` : "");
 export function Checks({ label, options, value, onChange }: { label: string; options: readonly { id: string; label: string }[]; value: string[]; onChange: (v: string[]) => void }) {
   return <fieldset className="plain checks"><legend>{label}</legend>{options.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={value.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))} /> {o.label}</label>)}</fieldset>;
 }

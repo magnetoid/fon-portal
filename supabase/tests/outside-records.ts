@@ -1,4 +1,5 @@
 /** The samples as if real people had made them, with ids and names that can be shared. Only for tests. */
+import { EMPTY_CREATIVE } from "@/data/creative";
 import { EMPTY_MEDIA } from "@/data/media";
 import { SAMPLE_ARTISTS } from "@/data/artists";
 import { EMPTY_AUDIENCE } from "@/data/audience";
@@ -40,7 +41,7 @@ export function realRecords(owner: string, quay: string, reef: string, stem = "b
   x.purchasing.orders = x.purchasing.orders.map((o) => ({ ...o, versions: [...o.versions, { ...o.versions[0], n: 2, ...by, answer: null }] }));
   x.commercial.opportunities = x.commercial.opportunities.map((o) => (o.deal ? { ...o, deal: { ...o.deal, benefits: o.deal.benefits.map((b) => (b.proofs.length ? { ...b, proofs: [...b.proofs, { ...b.proofs[0], n: 2, answer: null, note: "", answeredAt: undefined }] } : b)) } } : o));
   const { commercial, finance, ...rest } = x;
-  return { ...rest, growth: { commercial, finance, portal: EMPTY_PORTAL, media: EMPTY_MEDIA, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE } } as unknown as Business;
+  return { ...rest, growth: { commercial, finance, portal: EMPTY_PORTAL, creative: EMPTY_CREATIVE, media: EMPTY_MEDIA, consent: { contacts: [], wordings: [] }, marketing: EMPTY_MARKETING, audience: EMPTY_AUDIENCE, press: EMPTY_PRESS, service: EMPTY_SERVICE, merchandise: EMPTY_MERCHANDISE, website: EMPTY_WEBSITE } } as unknown as Business;
 }
 /** Without the one shared row of purchase settings, which another test in the same database makes. */
 export const toRows = (all: Business, place: string) => JSON.parse(JSON.stringify(businessEntries(all).filter((e) => e.kind !== "desk").map((e) => { const id = e.id.slice(e.kind.length + 1); return { kind: e.kind, id, scope_id: (e.record as { scope?: string }).scope || place, data: { ...e.record, id } }; }))) as { kind: string; id: string; scope_id: string; data: Record<string, unknown> }[];

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { cache } from "react";
-import type { PublicSite } from "@/data/public-site";
+import { publicAddress, type PublicSite } from "@/data/public-site";
 import { blocked, failed } from "./attempts";
 import { say } from "./session";
 import { connect, settings } from "./supabase";
@@ -14,7 +14,9 @@ export const publicSite = cache(async (): Promise<PublicSite | null | "down"> =>
   await connection();
   if (!settings()) return null;
   const { data, error } = await asVisitor().rpc("public_site");
-  return error ? "down" : (data as PublicSite);
+  if (error) return "down";
+  const site = data as PublicSite;
+  return { ...site, files: site.files.map((f) => ({ ...f, picture: publicAddress(f.picture), film: publicAddress(f.film) })) };
 });
 
 /** Counts what one address sends in 15 minutes. As in login/actions.ts, the last address is the one our own web server saw. */

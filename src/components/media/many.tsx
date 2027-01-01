@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { COLLECTIONS, inside, kindLabel, latest, type Asset, type Media } from "@/data/media";
+import { approved, COLLECTIONS, inside, kindLabel, latest, type Asset, type Media } from "@/data/media";
 import { favouriteMany, filesCsv, folderTree, moveMany, shareMany, shelveMany, tagMany } from "@/data/media-many";
 import { changeMedia } from "@/data/media-store";
 import { downloadCsv } from "@/data/csv";
@@ -13,7 +13,8 @@ import { dateText, Problem } from "../purchases/parts";
 import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 import { folderOptions } from "./library";
-import { AssetBadge, assetHref, CHANNEL_OPTIONS, type useMediaData } from "./parts";
+import { PackageModal } from "./package";
+import { AssetBadge, assetHref, CHANNEL_OPTIONS, packageOf, type useMediaData } from "./parts";
 
 /** All folders with the number of files in and below each one. */
 export function FolderTree({ m, assets, value, onChange }: { m: Media; assets: Asset[]; value: string; onChange: (id: string) => void }) {
@@ -45,7 +46,7 @@ export function FileTable({ m, found, chosen, tick, today, star }: { m: Media; f
   );
 }
 
-type Doing = "" | "move" | "words" | "shelf" | "share";
+type Doing = "" | "package" | "move" | "words" | "shelf" | "share";
 /** One change for all chosen files. When one of them cannot follow, nothing changes and the answer names it. */
 export function ManyFiles({ d, found, chosen, setChosen }: { d: ReturnType<typeof useMediaData>; found: Asset[]; chosen: string[]; setChosen: (ids: string[]) => void }) {
   const { m, today } = d;
@@ -75,12 +76,14 @@ export function ManyFiles({ d, found, chosen, setChosen }: { d: ReturnType<typeo
           {shelves.length ? <button type="button" className="button button-small" onClick={() => open("shelf")}>Put on a shelf</button> : null}
           {shares.length ? <button type="button" className="button button-small" onClick={() => open("share")}>Share</button> : null}
           <button type="button" className="button button-small" onClick={() => { const bad = finish(changeMedia((s) => favouriteMany(s, chosen, CURRENT_PERSON_ID)), `${count} in your favourites.`); setProblem(bad); }}>Add to favourites</button>
+          <button type="button" className="button button-small" onClick={() => open("package")}>Download the files</button>
           <button type="button" className="button button-small" onClick={() => downloadCsv("Media Library files", filesCsv(m, chosen, today))}>Download the list</button>
           <button type="button" className="text-button" onClick={() => setChosen([])}>Choose none</button>
         </> : null}
       </div>
       <Problem text={problem} />
       {done ? <p role="status" className="save-bar"><b>{done}</b></p> : null}
+      {doing === "package" ? <PackageModal title={count} items={files} from={packageOf(files.map((a) => ({ assetId: a.id, pin: (approved(a) ?? latest(a)).n })))} onClose={close} /> : null}
       {doing === "move" ? <FormModal title={`Move ${count}`} saveLabel="Move" initial={{ folderId: "" }} onClose={close} onSave={(r) => finish(changeMedia((s, act) => moveMany(s, chosen, r.folderId, act)), `${count} moved.`)}>{(r, set) => <SelectField label="To the folder" value={r.folderId} empty="No folder" options={folderOptions(m)} onChange={(folderId) => set({ folderId })} />}</FormModal> : null}
       {doing === "words" ? <FormModal title={`Add words to ${count}`} saveLabel="Add" initial={{ words: "" }} onClose={close} onSave={(r) => finish(changeMedia((s, act) => tagMany(s, chosen, r.words, act)), `Words added to ${count}.`)}>{(r, set) => <TextField label="Words to find them by, with commas" value={r.words} onChange={(words) => set({ words })} />}</FormModal> : null}
       {doing === "shelf" ? <FormModal title={`Put ${count} on a shelf`} saveLabel="Put there" initial={{ scope: first(shelves), collection: COLLECTIONS[0], channel: "" }} onClose={close} onSave={(r) => (r.scope ? finish(changeMedia((s) => shelveMany(s, chosen, r)), `${count} on the shelf.`) : "Choose the episode.")}>{(r, set) => <div className="record-fields two"><SelectField label="Episode" value={r.scope} empty="Choose" options={shelves} onChange={(scope) => set({ scope })} /><SelectField label="Collection" value={r.collection} options={COLLECTIONS.map((c) => ({ id: c, label: c }))} onChange={(collection) => set({ collection })} /><SelectField label="Used for" value={r.channel} empty="Not decided" options={CHANNEL_OPTIONS} onChange={(channel) => set({ channel })} /></div>}</FormModal> : null}

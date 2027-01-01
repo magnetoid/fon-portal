@@ -427,6 +427,34 @@ describe("a link out of the library", () => {
     expect([await seen(press, big), (await open(press, key)).status]).toEqual([404, 404]);
   });
 
+  it("packs originals in one ZIP, for staff and for a link that may download, and names what stays out", async () => {
+    const zip = (r: { text: string }) => [r.text.startsWith("PK"), ...["Contents.csv", "Files/a.jpg", "Files/a (2).jpg"].map((x) => r.text.includes(x))];
+    const list = JSON.parse((await staff.go("/api/package?files=amzzzaa.1,amzzzab.1,amzzzaz.1&list=1")).text);
+    expect([list.files.map((f: { name: string; size: number }) => [f.name, f.size]), list.left.map((f: { why: string }) => f.why)]).toEqual([[["amzzzaa", 6], ["amzzzab", 9]], ["It is not here, or you do not have access to it."]]);
+    const pack = await staff.go("/api/package?files=amzzzaa.1,amzzzab.1");
+    expect([pack.status, pack.cache, pack.headers.get("content-type"), ...zip(pack)]).toEqual([200, "private, no-store", "application/zip", true, true, true, true]);
+    expect([(await stranger.go("/api/package?files=amzzzaa.1")).status, (await staff.go("/api/package?files=../x.1")).status, (await staff.go("/api/package")).status, (await staff.go("/api/package?guide=g-none-1")).status]).toEqual([401, 400, 400, 404]);
+    for (const download of [false, true]) {
+      const share = { id: download ? "lmzzzab" : "lmzzzac", code: download ? "SH-MZZZAB" : "SH-MZZZAC", scope: EVENT, title: "Two", audience: "Press", channel: "Website", refs: ["amzzzaa", "amzzzab"].map((assetId) => ({ assetId, pin: null })), download, until: null, revoked: null, log: [], by: who, at };
+      expect((await save("mediashare", 0, share)).status).toBe(200);
+      const v = new Visitor(), { key } = JSON.parse((await staff.go("/api/media/link", json({ kind: "mediashare", id: share.id }))).text);
+      await open(v, key);
+      const tag = /Path=\/shared\/files\/([0-9a-f]{16})/.exec(v.lastSet.join())![1], r = await v.go(`/shared/files/${tag}/package`);
+      if (download) expect([r.status, ...zip(r)]).toEqual([200, true, true, true, true]); else expect(r.status).toBe(403);
+      expect((await stranger.go(`/shared/files/${tag}/package`)).status).toBe(404);
+      expect((await save("mediashare", 1, { ...share, revoked: { by: who, at } })).status).toBe(200);
+      expect((await v.go(`/shared/files/${tag}/package`)).status).toBe(404);
+    }
+  });
+
+  it("gives visitors of the website the picture of a public page, and no other file", async () => {
+    const event = { name: "Picture Night", slug: "picture-night", season: 31, kind: "event", summary: "", start: "2099-07-01", end: null, when: "", doors: "", zone: "Europe/Lisbon", city: "Porto", venue: "Pier", tickets: "", access: "", picture: { assetId: "amzzzaa", pin: 1 }, alt: "A blue door", film: null, sets: [], from: 0, faq: [] };
+    await admin(`${REST_URL}/business_records`, "POST", { kind: "siteevent", id: "epicture", scope_id: EVENT, data: { id: "epicture", scope: EVENT, ownerId: who, draft: event, live: 1, log: [], releases: [{ n: 1, content: event, note: "", restored: null, by: who, at }] } });
+    const page = await stranger.go("/website/events/picture-night"), seen = await stranger.go(`/website/files/${big}/a.jpg`);
+    expect([page.text.includes(`/website/files/${big}/a.jpg`), page.text.includes("fon.test"), seen.status, seen.cache, seen.text.endsWith("big")]).toEqual([true, false, 200, "private, max-age=300", true]);
+    expect([(await stranger.go(`/website/files/${hidden}/a.jpg`)).status, (await stranger.go("/website/files/x/a.jpg")).status, (await stranger.go(`/files/${big}/a.jpg`)).status]).toEqual([404, 404, 307]);
+  });
+
   it("takes files from somebody without an account, for one request", async () => {
     const intake = { id: "rmzzzaa", code: "IN-MZZZAA", scope: EVENT, title: "Doors", wanted: "", party: "Mina", kinds: ["image"], channels: ["Website"], until: null, due: null, ownerId: who, closed: false, receipts: [], by: who, at };
     expect((await save("mediaintake", 0, intake)).status).toBe(200);

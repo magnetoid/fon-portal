@@ -13,6 +13,8 @@ import { getEpisodes } from "./setup-store";
 import { businessEntries, businessId, isSharedBusiness, toBusiness, toBusinessEntry, toBusinessInput, type Business, type BusinessEntry, type SavedBusiness } from "./shared-business";
 import { asProduct, growthNeeds, isGrowthKind, ownerOf, type GrowthKind, type GrowthRecord } from "./shared-growth";
 import { isPortalKind, PORTAL_KINDS } from "./shared-portal";
+import { CREATIVE_KINDS, isCreativeKind, type CreativeKind } from "./shared-creative";
+import { getWork } from "./work-store";
 import { isMediaKind, MEDIA_KINDS, type MediaKind } from "./shared-media";
 import { isWebKind, type WebKind } from "./shared-website";
 import { PAGES } from "./website";
@@ -102,10 +104,21 @@ function mediaName(kind: MediaKind, r: GrowthRecord): string {
     default: return String(r.name);
   }
 }
+function creativeName(kind: CreativeKind, r: GrowthRecord): string {
+  switch (kind) {
+    case "pick": return `The choice ${r.title}`;
+    case "remark": return "Your note";
+    case "question": return `The question “${r.text}”`;
+    case "piece": return `The brief of ${getWork().find((w) => w.id === r.id)?.title ?? "creative work"}`;
+    case "guide": return `${r.title}, version ${r.n},`;
+    default: return String(r.title);
+  }
+}
 function growthName(kind: GrowthKind, r: GrowthRecord): string {
   if (isMoneyKind(kind)) return moneyName(kind, r);
   if (isWebKind(kind)) return webName(kind, r);
   if (isMediaKind(kind)) return mediaName(kind, r);
+  if (isCreativeKind(kind)) return creativeName(kind, r);
   const { press, consent, audience } = getGrowth(), who = (id: unknown) => consent.contacts.find((c) => c.id === id)?.email ?? "a visitor", party = (id: unknown) => getCases().find((c) => c.id === id)?.party ?? "a partner";
   if (isPortalKind(kind)) {
     const { contacts, accesses } = getGrowth().portal, name = (id: unknown) => contacts.find((c) => c.id === id)?.name ?? "somebody";
@@ -225,7 +238,7 @@ function needs(e: BusinessEntry): string | string[] | null {
 const within = (id: string) => all().filter((e) => (isMoneyKind(e.kind) ? needs(e)!.includes(id) : !["deal", "shift", "organisation"].includes(e.kind) && parentOf(e) === id)).map((e) => e.id);
 /** These mean something only when everybody has them: a released time, control, a decision, a pass, a promise to a person. */
 const ONLY_SHARED: string[] = ["release", "handover", "offline", "decision", "batch", "nomination", "application", "slot", "shift", "hours", "deadline",
-  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch", ...MONEY_KINDS, ...PORTAL_KINDS, ...MEDIA_KINDS];
+  "company", "join", "opportunity", "agreement", "intake", "wording", "contact", "profile", "merge", "bounce", "pause", "buyer", "choice", "touch", "model", "ruling", "count", "run", "pitch", ...MONEY_KINDS, ...PORTAL_KINDS, ...MEDIA_KINDS, ...CREATIVE_KINDS];
 function refusedNew(e: BusinessEntry): string {
   if (!ONLY_SHARED.includes(e.kind)) return "It stays in this browser only.";
   // What was added to a refused company or person goes with it.

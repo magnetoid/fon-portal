@@ -102,7 +102,7 @@ it("keeps a shelf once, private things private, and a file where others use it",
   const f = await now(`mediafile:${COMPANY}`);
   expect(await said(save("ida", ["mediafile", { ...f.record, scope: COVE }, f.version]))).toBe(NO);
   await must("memberships", SERVICE, { person_id: id.ida, scope_id: COVE, preset_id: "full" });
-  expect(await said(save("ida", ["mediafile", { ...f.record, scope: COVE }, f.version]))).toBe("422 Another event uses this file. Take it off its shelf, its task or its link first.");
+  expect(await said(save("ida", ["mediafile", { ...f.record, scope: COVE }, f.version]))).toBe("422 Another event uses this file. Take it away there first.");
   await must(`memberships?person_id=eq.${id.ida}&scope_id=eq.${COVE}`, SERVICE, undefined, "DELETE");
 });
 

@@ -1,26 +1,19 @@
 "use client";
 
-/** Keeps creative work in this browser only. The database will replace this file. */
+/** Creative work for the screens of the portal. growth-store.ts keeps it, and the database for somebody who is signed in. */
 import type { Act } from "./cases";
-import { EMPTY_CREATIVE, makePieces, type Creative } from "./creative";
-import { SAMPLE_CREATIVE } from "./creative-sample";
-import { createSavedState } from "./saved-state";
+import { makePieces, type Creative } from "./creative";
+import { changeGrowth, resetParts, useGrowth } from "./growth-store";
 import { CURRENT_PERSON_ID, type WorkItem } from "./work";
 import { addItems } from "./work-store";
 
-const store = createSavedState<Creative>("fon-creative-v1", SAMPLE_CREATIVE, (s) => !!s && Object.keys(EMPTY_CREATIVE).every((k) => Array.isArray((s as Record<string, unknown>)[k])));
-export const useCreative = store.use;
-export const resetCreative = store.reset;
-
+export const useCreative = () => useGrowth().creative;
+export const resetCreative = () => resetParts("creative");
 /** Works on the latest saved state and returns the reason when nothing changed. */
-export function changeCreative(change: (s: Creative, act: Act) => Creative | string): string {
-  const next = change(store.get(), { by: CURRENT_PERSON_ID, at: new Date().toISOString() });
-  if (typeof next === "string") return next;
-  store.set(next);
-  return "";
-}
+export const changeCreative = (change: (s: Creative, act: Act) => Creative | string) => changeGrowth("creative", change, CURRENT_PERSON_ID);
+/** The tasks first, because a piece without its task means nothing. */
 export function makeWork(work: WorkItem[], outputId: string) {
-  const { state, items } = makePieces(store.get(), work, outputId);
-  store.set(state);
+  let items: WorkItem[] = [];
+  changeCreative((s) => { const made = makePieces(s, work, outputId); items = made.items; return made.state; });
   if (items.length) addItems(items);
 }

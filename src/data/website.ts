@@ -195,8 +195,15 @@ function begun(d: AnyDoc, act: Act): AnyDoc {
   if (!isSignedIn() || !PAGES.some(([id]) => id === d.id) || isUuid(d.log[0]?.by)) return d;
   return { ...d, ownerId: act.by, releases: [], live: null, log: [] };
 }
-/** Files are not shared yet, so a page that is shared has none. */
-const shareable = <C extends Content>(d: { id: string }, c: C): C => (isReal(d) || (isSignedIn() && PAGES.some(([id]) => id === d.id)) ? { ...c, picture: null, alt: "", ...("film" in c ? { film: null } : {}) } : c);
+const isForOthers = (d: { id: string }) => isReal(d) || (isSignedIn() && PAGES.some(([id]) => id === d.id));
+/** The sample picture that a page started with stays behind when the page becomes a real one. */
+export function withoutSamples<C extends Content>(d: { id: string; draft?: Content }, c: C): C {
+  const first = (r: Ref | null | undefined, was: Ref | null | undefined) => isForOthers(d) && !!r && !isSharedId(r.assetId) && (!d.draft || r.assetId === was?.assetId);
+  return { ...c, ...(first(c.picture, d.draft?.picture) ? { picture: null, alt: "" } : {}), ...("film" in c && first(c.film, d.draft && "film" in d.draft ? d.draft.film : null) ? { film: null } : {}) };
+}
+/** A page that others see shows only files that others have. */
+const onlyHere = (d: { id: string }, c: Content) => isForOthers(d) && [c.picture, "film" in c ? c.film : null].some((r) => r && !isSharedId(r.assetId));
+export const SAMPLE_PICTURE = "This picture or film is only a sample in this browser. Choose one that is really in the Media Library, or remove it.";
 
 const put = (s: Website, list: List, d: AnyDoc, act: Act, text: string): Website => ({ ...s, [list]: swap(docs(s, list), { ...d, log: [...d.log, { text, ...act }] }) });
 /** The files a page shows are fixed at the release, so a newer version of a file never changes a public page by itself. */
@@ -215,7 +222,8 @@ const trimmed = <T>(value: T): T => (typeof value === "string" ? value.trim() : 
 /** A draft may be unfinished. Only an address that people may already know cannot change. */
 export function saveDraft(s: Website, list: List, id: string, content: Content, act: Act): R {
   const d = docOf(s, list, id)!;
-  const next = shareable(d, trimmed(content));
+  const next = withoutSamples(d, trimmed(content));
+  if (onlyHere(d, next)) return SAMPLE_PICTURE;
   if (list === "events" && !(next as EventContent).name) return "Enter the public name.";
   if ("slug" in next && d.releases.length && next.slug !== (d.draft as EventContent).slug) return "People may already use this address, so it cannot change.";
   return equal(next, d.draft) ? s : put(s, list, { ...begun(d, act), draft: next }, act, "Changed the draft");
@@ -227,7 +235,8 @@ export function addEvent(s: Website, scope: Scope, content: EventContent, ownerI
   if (!c.name) return "Enter the public name.";
   if (hasPage(s, scope)) return "This event already has a page.";
   const id = nextId("e", s.events);
-  return put(s, "events", { id, scope, ownerId, draft: shareable({ id }, c), releases: [], live: null, log: [] }, act, "Set up the page");
+  if (onlyHere({ id }, c)) return SAMPLE_PICTURE;
+  return put(s, "events", { id, scope, ownerId, draft: c, releases: [], live: null, log: [] }, act, "Set up the page");
 }
 export function publish(s: Website, list: List, id: string, note: string, a: Around, act: Act): R {
   const d = docOf(s, list, id)!;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { assetById, CHANNELS, COLLECTIONS, kindLabel, moveOnShelf, addToTask, putOnShelf, renameCollection, shelfOf, STATE, stateOf, takeOffShelf, versionOf, type ShelfItem } from "@/data/media";
+import { assetById, CHANNELS, latest, COLLECTIONS, kindLabel, moveOnShelf, addToTask, putOnShelf, renameCollection, shelfOf, STATE, stateOf, takeOffShelf, versionOf, type ShelfItem } from "@/data/media";
 import { changeMedia, useMedia } from "@/data/media-store";
 import { useAccess } from "@/data/settings-store";
 import { useToday, useWork } from "@/data/work-store";
@@ -10,7 +10,8 @@ import { useOneEpisode } from "../episode-choice";
 import { FormModal } from "../settings/form-modal";
 import { SelectField, TextField } from "../work/fields";
 import { useWorkspace } from "../workspace";
-import { AssetBadge, assetHref, CHANNEL_OPTIONS, kindOptions, MediaPage, PickFile, PinField, RefLine, SHELF, Thumb, MEDIA } from "./parts";
+import { PackageModal } from "./package";
+import { AssetBadge, assetHref, CHANNEL_OPTIONS, kindOptions, MediaPage, packageOf, PickFile, PinField, RefLine, SHELF, Thumb, MEDIA } from "./parts";
 
 export function ShelfScreen() {
   const e = useOneEpisode(SHELF);
@@ -23,6 +24,7 @@ export function ShelfScreen() {
   const [picking, setPicking] = useState<null | { collection: string; channel: string }>(null);
   const [editing, setEditing] = useState<ShelfItem | null>(null);
   const [renaming, setRenaming] = useState("");
+  const [packing, setPacking] = useState(false);
   const [using, setUsing] = useState<ShelfItem | null>(null);
   const items = shelfOf(m, e.scope);
   const names = [...new Set(items.map((x) => x.collection))].sort((a, b) => (COLLECTIONS.indexOf(a) + 1 || 99) - (COLLECTIONS.indexOf(b) + 1 || 99));
@@ -35,8 +37,9 @@ export function ShelfScreen() {
   const options = [...new Set([...COLLECTIONS, ...names])].map((x) => ({ id: x, label: x }));
   return (
     <MediaPage title="Asset Library" needs={SHELF} note="The files this episode works with. Each one has a single original in the Media Library."
-      action={canEdit ? <button type="button" className="button button-primary" onClick={() => setAdding({ collection: COLLECTIONS[0], channel: "" })}>Add to the shelf</button> : undefined}>
+      action={<div className="page-actions">{canEdit ? <button type="button" className="button button-primary" onClick={() => setAdding({ collection: COLLECTIONS[0], channel: "" })}>Add to the shelf</button> : null}{shown.length ? <button type="button" className="button" onClick={() => setPacking(true)}>Download the files</button> : null}</div>}>
       {e.picker}
+      {packing ? <PackageModal title={`${shown.length} ${shown.length === 1 ? "file" : "files"} of the shelf`} items={shown.map((x) => assetById(m, x.assetId)!)} from={packageOf(shown.map((x) => ({ assetId: x.assetId, pin: (versionOf(m, x) ?? latest(assetById(m, x.assetId)!)).n })))} onClose={() => setPacking(false)} /> : null}
       <div className="view-options">
         <TextField label="Search the shelf" type="search" value={filter.query} onChange={(query) => change({ query })} />
         <SelectField label="Kind" value={filter.kind} empty="All" options={kindOptions} onChange={(kind) => change({ kind })} />

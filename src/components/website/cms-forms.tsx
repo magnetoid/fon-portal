@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { assetById, versionOf, type Ref } from "@/data/media";
-import { isSignedIn } from "@/data/me";
 import { useMedia } from "@/data/media-store";
-import { isReal, MENU, NEWS, readAnswer, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime } from "@/data/website";
+import { MENU, NEWS, readAnswer, saveDraft, slugOf, type Doc, type EventContent, type Faq, type News, type PageContent, type Post, type SetTime, withoutSamples } from "@/data/website";
 import { factChoices } from "@/data/website-more";
 import { changeWebsite, useWebsite } from "@/data/website-store";
 import { useToday } from "@/data/work-store";
@@ -14,13 +13,12 @@ import { FormModal } from "../settings/form-modal";
 import { DateField, SelectField, TextField } from "../work/fields";
 
 /** The files of a page. They are picked in a second window, so they live next to the form and not in it. */
-function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: string, /** Shared with others. Files are not yet, so such a page has none. */ shared: boolean) {
+function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: string) {
   const m = useMedia();
   const today = useToday();
   const [files, setFiles] = useState({ picture: initial.picture, film: initial.film ?? null });
   const [picking, setPicking] = useState<"picture" | "film" | "">("");
   const field = (key: "picture" | "film", label: string) => {
-    if (shared) return null;
     const r = files[key];
     const a = r && assetById(m, r.assetId);
     return (
@@ -31,12 +29,12 @@ function useFiles(initial: { picture: Ref | null; film?: Ref | null }, scope: st
     );
   };
   const picker = picking ? <PickFile title={`Choose a ${picking}`} scope={scope || "company"} channel="Website" kinds={picking === "film" ? ["video"] : ["image", "design"]} whole onPick={(r) => setFiles({ ...files, [picking]: r })} onClose={() => setPicking("")} /> : null;
-  const alt = (value: string, onChange: (v: string) => void) => (shared ? <p className="quiet">Pictures and films come when files are shared. Until then visitors see a drawing.</p> : <TextField label="What the picture shows, for people who cannot see it" value={value} onChange={onChange} />);
+  const alt = (value: string, onChange: (v: string) => void) => (<TextField label="What the picture shows, for people who cannot see it" value={value} onChange={onChange} />);
   return { files, field, alt, picker };
 }
 
 export function PageForm({ d, onClose }: { d: Doc<PageContent>; onClose: () => void }) {
-  const { files, field, alt, picker } = useFiles(d.draft, "company", isSignedIn());
+  const { files, field, alt, picker } = useFiles(withoutSamples(d, d.draft), "company");
   const site = d.id === "site";
   return (
     <>
@@ -58,7 +56,7 @@ export function PageForm({ d, onClose }: { d: Doc<PageContent>; onClose: () => v
 }
 
 export function PostForm({ d, onClose }: { d: Post; onClose: () => void }) {
-  const { files, field, alt, picker } = useFiles(d.draft, d.scope, isReal(d));
+  const { files, field, alt, picker } = useFiles(withoutSamples(d, d.draft), d.scope);
   return (
     <>
       <FormModal title={`Edit ${d.draft.title}`} saveLabel="Save the draft" initial={d.draft} onClose={onClose} onSave={(r) => changeWebsite((s, act) => saveDraft(s, "posts", d.id, { ...r, author: r.author?.trim() || undefined, picture: files.picture }, act))}>
@@ -82,7 +80,7 @@ const newRow = <T extends { id: string }>(rows: T[], letter: string, row: Omit<T
 /** Edits an existing event page, or sets up a new one when `onAdd` is given. */
 export function EventForm({ d, initial = d!.draft, scope = d!.scope, onAdd, onClose }: { d?: Doc<EventContent>; initial?: EventContent; scope?: string; onAdd?: (c: EventContent, scope: string) => string; onClose: () => void }) {
   const { seasons } = useWebsite();
-  const { files, field, alt, picker } = useFiles(initial, scope, d ? isReal(d) : isSignedIn());
+  const { files, field, alt, picker } = useFiles(d ? withoutSamples(d, initial) : initial, scope);
   return (
     <>
       <FormModal title={d ? `Edit ${d.draft.name}` : initial.name ? `Set up the page of ${initial.name}` : "Add an event"} saveLabel="Save the draft" initial={initial} onClose={onClose}

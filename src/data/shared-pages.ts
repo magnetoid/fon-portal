@@ -28,6 +28,7 @@ export const toLists = (all: PageEntry[]): Required<Lists> => ({
 });
 
 const SAMPLES = new Set(pageEntries(SAMPLE_SHARED).map((e) => e.id));
+export const isSamplePage = (id: string) => SAMPLES.has(pageEntryId("page", id));
 /** Everything except the samples, comments on them, and what belongs to drafts and sample events. */
 export function isSharedPageEntry(e: PageEntry, all: Lists, episodes: Episode[]): boolean {
   if (SAMPLES.has(e.id)) return false;
@@ -51,7 +52,7 @@ export const isRecordId = (x: unknown): x is string => typeof x === "string" && 
 const isTitle = (x: unknown) => isText(x, 500) && !!x.trim();
 const maybe = (x: unknown, check: (x: unknown) => boolean) => x === undefined || check(x);
 /** An address may be half typed. The screens open only what is a full https address. */
-const isBlock = (b: unknown) => isRecord(b) && only(b, "id type text done url rows assetId pin preview") && isRecordId(b.id) && BLOCKS.some((x) => x.id === b.type) && isText(b.text, 50_000)
+export const isBlock = (b: unknown): boolean => isRecord(b) && only(b, "id type text done url rows assetId pin preview") && isRecordId(b.id) && BLOCKS.some((x) => x.id === b.type) && isText(b.text, 50_000)
   && maybe(b.done, (x) => typeof x === "boolean") && maybe(b.url, (x) => isText(x, 5000)) && maybe(b.assetId, (x) => isText(x, 200)) && maybe(b.pin, (x) => x === null || Number.isInteger(x))
   && maybe(b.preview, (x) => PREVIEW_SIZES.some((p) => p.id && p.id === x))
   && maybe(b.rows, (x) => Array.isArray(x) && x.length > 0 && x.length <= 500 && x.every((r) => Array.isArray(r) && r.length > 0 && r.length <= 50 && r.every((c) => isText(c, 5000))));

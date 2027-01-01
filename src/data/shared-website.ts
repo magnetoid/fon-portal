@@ -1,6 +1,6 @@
 /**
  * The website between the portal and its database: shared pages, event pages, articles, seasons and recordings.
- * shared-growth.ts puts them together with everything else. Visitors get only releases, through public-site.ts.
+ * shared-growth.ts puts them together with everything else. Visitors get only releases, through public-site.ts. Files are in the library, and a page only says which version it shows.
  */
 import { act, FIXED, list, localTime, LONG, maybe, maybeDay, name, oneOf, orNull, realLink, same, shape, text, who, whole, without, zone, type Check } from "./checks";
 import { isSharedId } from "./numbering";
@@ -16,24 +16,28 @@ type Any = Record<string, unknown>;
 
 /** A season is the only one with its number, and each shared page is there once. */
 export const webId = (kind: WebKind, r: Any) => (kind === "season" ? `n-${r.n}` : String(r.id));
-export type WebNeed = [WebKind | "story", string];
-export const webNeeds = (kind: WebKind, r: Any): WebNeed[] => (kind === "recording" ? [["siteevent", String(r.eventId)]] : kind === "sitepost" ? [["story", String(r.pressId)]] : []);
+export type WebNeed = [WebKind | "story" | "mediafile", string];
+export function webNeeds(kind: WebKind, r: Any): WebNeed[] {
+  if (kind === "season") return [];
+  if (kind === "recording") return [["siteevent", String(r.eventId)]];
+  const { draft } = r as unknown as Doc<EventContent>;
+  return [...(kind === "sitepost" ? [["story", String(r.pressId)] as WebNeed] : []), ...[draft.picture, draft.film].flatMap((x): WebNeed[] => (x ? [["mediafile", x.assetId]] : []))];
+}
 /** Whether somebody made it while signed in. A shared page is a sample until somebody writes its first draft. */
 export const webMade = (kind: WebKind, r: Any, isPerson: (x: unknown) => boolean): boolean => (kind === "season" ? isPerson(r.by) : kind === "sitepage" ? isPerson((r.log as { by: string }[])[0]?.by) : isSharedId(r.id));
 
 /* ---------- What the portal's server accepts ---------- */
 
 const id = isSharedId as Check, inner = text(80), n: Check = (x) => whole(x) && x !== 0, clock: Check = (x) => x === "" || (typeof x === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x));
-/** Files are shared later. Until then a page has none, so that nobody publishes a picture that only one browser has. */
-const none = oneOf([null]);
-const pictures = { picture: none, alt: LONG, film: none };
+const file = orNull(shape({ assetId: id, pin: orNull(n) }));
+const pictures = { picture: file, alt: LONG, film: file };
 const page = shape({ kicker: text(), title: text(), text: LONG, ...pictures, menu: list(text(80), 10) });
 const event = shape({
   name, slug: text(200), season: whole, kind: oneOf(["event", "past", "concept"]), news: maybe(oneOf(["sold-out", "postponed", "cancelled"])), summary: LONG, start: maybeDay, end: maybeDay, when: text(200), doors: clock, zone,
   city: text(), venue: text(), tickets: text(2000), access: LONG, ...pictures, from: whole,
   sets: list(shape({ id: inner, artist: text(), stage: text(), start: localTime, end: localTime }), 1000), faq: list(shape({ id: inner, q: LONG, a: LONG }), 200),
 });
-const post = shape({ slug: text(200), title: name, text: LONG, summary: LONG, picture: none, alt: LONG, issue: n, author: maybe(text()) });
+const post = shape({ slug: text(200), title: name, text: LONG, summary: LONG, picture: file, alt: LONG, issue: n, author: maybe(text()) });
 const doc = (content: Check, own: Check) => ({
   id: own, scope: text(80), ownerId: who, draft: content, live: orNull(n), log: list(shape({ text: LONG, ...act }), 10_000),
   releases: list(shape({ n, content, note: LONG, restored: orNull(n), ...act }), 1000),

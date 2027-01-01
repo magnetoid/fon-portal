@@ -78,11 +78,12 @@ it("lets samples step aside where a real file is, and a file go that this person
   // A sample shelf still holds its sample files.
   add("Door"); await tick(2000);
   expect(getMedia().assets).toHaveLength(before + 1);
+  // The sample idea of this event still shows its picture.
   // A shelf whose file is hidden from this person shows nothing, and nothing breaks.
   const x = getMedia().assets.at(-1)!;
   change((s) => putOnShelf(s, { assetId: x.id, pin: null, scope: LIS, collection: "Guide", channel: "", note: "" }));
   await tick(2000);
-  expect([getMedia().assets.filter((a) => a.scope === LIS).map((a) => a.name), getMedia().assets.some((a) => a.scope === "company")]).toEqual([["Door"], true]);
+  expect([getMedia().assets.filter((a) => a.scope === LIS).map((a) => a.name), getMedia().assets.some((a) => a.scope === "company")]).toEqual([["Painted street", "Door"], true]);
   db.delete(`mediafile:${x.id}`); await tick(31_000);
   expect([own(), shelfOf(getMedia(), LIS).some((i) => i.assetId === x.id)]).toEqual([[], false]);
 });

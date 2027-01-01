@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { problemWith, versionOf, type Ref } from "@/data/media";
-import { useMedia } from "@/data/media-store";
+import type { Ref } from "@/data/media";
 import { dateLine, newsLabel, placeLine, type Listed } from "@/data/website";
-import { useToday } from "@/data/work-store";
+import { useSiteFile } from "./site-data";
 
 export const eventHref = (slug: string) => `/website/events/${slug}`;
 
@@ -26,9 +25,7 @@ export function Face({ look = 0 }: { look?: number }) {
 
 /** Shows a picture only while its permission holds. Otherwise visitors see a drawing, never a hole or a withdrawn file. */
 export function SitePicture({ r, alt, look = 0 }: { r: Ref | null; alt: string; look?: number }) {
-  const m = useMedia();
-  const today = useToday();
-  const src = r && !problemWith(m, r, "Website", today) ? versionOf(m, r)?.preview : "";
+  const src = useSiteFile(r).picture;
   const [broken, setBroken] = useState("");
   return src && broken !== src ? <img className="site-picture" src={src} alt={alt} onError={() => setBroken(src)} /> : <div className="site-picture site-blank"><Face look={look} /></div>;
 }
@@ -37,13 +34,11 @@ const REDUCED = "(prefers-reduced-motion: reduce)";
 const useCalm = () => useSyncExternalStore((notify) => { const q = window.matchMedia?.(REDUCED); q?.addEventListener("change", notify); return () => q?.removeEventListener("change", notify); }, () => !!window.matchMedia?.(REDUCED).matches, () => true);
 /** The picture is always there. The film plays over it, silent, and goes away when it cannot load or the visitor wants no motion. */
 export function Backdrop({ picture, film }: { picture: Ref | null; film: Ref | null }) {
-  const m = useMedia();
-  const today = useToday();
   const calm = useCalm();
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
-  const src = film && !problemWith(m, film, "Website", today) ? versionOf(m, film)?.link : "";
+  const src = useSiteFile(film).film;
   const playing = choice ?? !calm;
   const shown = !!src && !failed;
   useEffect(() => {

@@ -4,10 +4,13 @@
  * Every change returns a new state, or a sentence that says why nothing changed.
  */
 import type { Act } from "./cases";
+import { isSignedIn } from "./me";
 import { assetById, latest, previewOf, problemWith, versionOf, type Media, type Ref } from "./media";
+import { isSharedId, nextId } from "./numbering";
 import { safe } from "./production";
 import { kindLabel, STATE, type Placement } from "./marketing";
 import type { Block, Page } from "./shared";
+import { isSamplePage } from "./shared-pages";
 import { FIGMA_TEMPLATES } from "./setup";
 import { createItem, formatDate, safeLink, type Scope, type WorkItem } from "./work";
 
@@ -55,13 +58,15 @@ export type Creative = { ideas: Idea[]; decisions: Decision[]; remarks: Remark[]
 export const EMPTY_CREATIVE: Creative = { ideas: [], decisions: [], remarks: [], questions: [], outputs: [], pieces: [], guides: [], lessons: [] };
 export type R = Creative | string;
 const swap = <T extends { id: string }>(list: T[], next: T) => (list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next]);
-const nextNumber = (list: { id: string }[]) => Math.max(0, ...list.map((x) => Number(x.id.slice(1)))) + 1;
+/** What others see has to lead to files that others have. */
+export const SAMPLE_FILE = "This file is only a sample in this browser. Add the real one to the Media Library first.";
+const onlyHere = (recordId: string, assetId: string) => isSignedIn() && isSharedId(recordId) && !!assetId && !isSharedId(assetId);
 const FULL_LINK = "Paste a full link that starts with https://";
 
 /* ---------- Ideas and decisions ---------- */
 
 export const ideasFor = (s: Creative, scope: Scope, stepId: string) => s.ideas.filter((x) => x.scope === scope && x.stepId === stepId);
-export const decisionFor = (s: Creative, scope: Scope, stepId: string) => s.decisions.findLast((x) => x.scope === scope && x.stepId === stepId);
+export const decisionFor = (s: Creative, scope: Scope, stepId: string) => s.decisions.reduce<Decision | undefined>((last, x) => (x.scope === scope && x.stepId === stepId && x.n > (last?.n ?? 0) ? x : last), undefined);
 export const workingName = (s: Creative, scope: Scope) => decisionFor(s, scope, "name")?.title ?? "";
 /** How far the pieces and guides of an episode are. */
 export function progressOf(s: Creative, scope: Scope) {
@@ -86,8 +91,9 @@ export function saveIdea(s: Creative, input: Omit<Idea, keyof Act>, act: Act): R
   if (!input.title.trim()) return "Enter a title.";
   const link = input.link.trim() ? safeLink(input.link) : "";
   if (link === null) return FULL_LINK;
-  const old = s.ideas.find((x) => x.id === input.id);
-  return { ...s, ideas: swap(s.ideas, { ...input, title: input.title.trim(), text: input.text.trim(), link, id: input.id || `i${nextNumber(s.ideas)}`, by: old?.by ?? act.by, at: old?.at ?? act.at }) };
+  const old = s.ideas.find((x) => x.id === input.id), id = input.id || nextId("i", s.ideas);
+  if (onlyHere(id, input.assetId)) return SAMPLE_FILE;
+  return { ...s, ideas: swap(s.ideas, { ...input, title: input.title.trim(), text: input.text.trim(), link, id, by: old?.by ?? act.by, at: old?.at ?? act.at }) };
 }
 /** The other ideas stay, so the team can come back to them. */
 export function choose(s: Creative, ideaId: string, level: Level, reason: string, act: Act): R {
@@ -98,12 +104,12 @@ export function choose(s: Creative, ideaId: string, level: Level, reason: string
   return { ...s, decisions: [...s.decisions, { scope: x.scope, stepId: x.stepId, n: (last?.n ?? 0) + 1, ideaId: x.id, title: x.title, text: x.text, level, reason: reason.trim(), ...act }] };
 }
 export function addRemark(s: Creative, scope: Scope, stepId: PartId, text: string, act: Act): R {
-  return text.trim() ? { ...s, remarks: [...s.remarks, { id: `r${nextNumber(s.remarks)}`, scope, stepId, text: text.trim(), ...act }] } : "Write something first.";
+  return text.trim() ? { ...s, remarks: [...s.remarks, { id: nextId("r", s.remarks), scope, stepId, text: text.trim(), ...act }] } : "Write something first.";
 }
 export function ask(s: Creative, input: Pick<Question, "scope" | "text" | "ownerId" | "due">, act: Act): R {
   if (!input.text.trim()) return "Write the question.";
   if (!input.ownerId) return "Choose who finds the answer.";
-  return { ...s, questions: [...s.questions, { ...input, text: input.text.trim(), id: `q${nextNumber(s.questions)}`, answer: null, ...act }] };
+  return { ...s, questions: [...s.questions, { ...input, text: input.text.trim(), id: nextId("q", s.questions), answer: null, ...act }] };
 }
 export function answer(s: Creative, id: string, text: string, act: Act): R {
   return text.trim() ? { ...s, questions: s.questions.map((x) => (x.id === id ? { ...x, answer: { text: text.trim(), ...act } } : x)) } : "Write the answer.";
@@ -118,7 +124,7 @@ export function saveOutput(s: Creative, input: Omit<Output, "quantity"> & { quan
   if (!Number.isInteger(input.quantity) || input.quantity! < 1 || input.quantity! > 50) return "Enter how many, from 1 to 50.";
   const made = s.pieces.filter((p) => p.outputId === input.id).length;
   if (input.quantity! < made) return `${made} are already in Projects & Tasks.`;
-  return { ...s, outputs: swap(s.outputs, { ...input, quantity: input.quantity!, title: input.title.trim(), id: input.id || `o${nextNumber(s.outputs)}` }) };
+  return { ...s, outputs: swap(s.outputs, { ...input, quantity: input.quantity!, title: input.title.trim(), id: input.id || nextId("o", s.outputs) }) };
 }
 const basisNow = (s: Creative, scope: Scope, follows: StepId[]) => Object.fromEntries(follows.map((id) => [id, decisionFor(s, scope, id)?.n ?? 0]));
 /** One task for each piece. Asking again finds the same tasks, because their ids come from the output. */
@@ -139,6 +145,9 @@ export function savePiece(s: Creative, input: Pick<Piece, "id" | "objective" | "
   const design = input.design.trim() ? safeLink(input.design) : "";
   if (design === null) return FULL_LINK;
   if (input.lessons?.some((id) => !lessonsFor(s).some((x) => x.id === id))) return "One of the lessons is not confirmed any more.";
+  const own = s.pieces.find((p) => p.id === input.id)?.outputId ?? "";
+  if (input.refs?.some((r) => onlyHere(own, r.assetId))) return SAMPLE_FILE;
+  if (input.lessons?.some((id) => onlyHere(own, id))) return "This lesson is only a sample in this browser.";
   return { ...s, pieces: s.pieces.map((p) => (p.id === input.id ? { ...p, ...input, design } : p)) };
 }
 /** Only a lesson that somebody confirmed may guide new work. */
@@ -148,6 +157,7 @@ export function handIn(s: Creative, m: Media, id: string, assetId: string): R {
   const a = assetById(m, assetId);
   const p = s.pieces.find((x) => x.id === id)!;
   if (!a) return "Choose a file.";
+  if (onlyHere(p.outputId, assetId)) return SAMPLE_FILE;
   if (a.scope !== "company" && a.scope !== p.scope) return `${a.name} belongs to another episode.`;
   if (a.blocked) return "The file is not available now.";
   return { ...s, pieces: s.pieces.map((x) => (x.id === id ? { ...x, result: { assetId, pin: latest(a).n } } : x)) };
@@ -171,7 +181,7 @@ export function fingerprint(text: string): string {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return [b, a].map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
 }
-export const guidesOf = (s: Creative, pageId: string) => s.guides.filter((g) => g.pageId === pageId);
+export const guidesOf = (s: Creative, pageId: string) => s.guides.filter((g) => g.pageId === pageId).toSorted((a, b) => a.n - b.n);
 /** The page as it is now, with the exact versions of its files. Later changes of the page or a file do not reach it. */
 export function issueGuide(s: Creative, m: Media, page: Page, note: string, today: string, act: Act): R {
   const used = page.blocks.filter((b) => b.assetId);
@@ -180,9 +190,11 @@ export function issueGuide(s: Creative, m: Media, page: Page, note: string, toda
   const files = [...new Map(used.map((b) => { const v = versionOf(m, refOf(b))!; return [`${b.assetId} ${v.n}`, { assetId: b.assetId!, name: assetById(m, b.assetId!)!.name, n: v.n, filename: v.filename, link: v.link, preview: previewOf(v) }] as const; })).values()];
   const blocks = page.blocks.map((b) => (b.assetId ? { ...b, pin: versionOf(m, refOf(b))!.n } : { ...b }));
   const print = fingerprint(JSON.stringify([page.title, blocks, files.map((f) => [f.assetId, f.n, f.link])]));
-  const before = guidesOf(s, page.id);
+  const before = guidesOf(s, page.id), n = before.length + 1;
+  if (isSignedIn() && !isSamplePage(page.id) && files.some((f) => !isSharedId(f.assetId))) return SAMPLE_FILE;
   if (before.at(-1)?.print === print) return `Nothing changed since version ${before.length}.`;
-  return { ...s, guides: [...s.guides, { id: `g${nextNumber(s.guides)}`, pageId: page.id, scope: page.scope, n: before.length + 1, title: page.title || "Untitled page", blocks: structuredClone(blocks), files, print, note: note.trim(), ...act }] };
+  return { ...s, guides: [...s.guides, { // Two people who issue it in the same moment cannot both have this version.
+    id: isSignedIn() ? `g-${page.id}-${n}` : nextId("g", s.guides), pageId: page.id, scope: page.scope, n, title: page.title || "Untitled page", blocks: structuredClone(blocks), files, print, note: note.trim(), ...act }] };
 }
 export function guideFile(g: Guide, episode: string): string {
   const line = (b: Block) => {
@@ -195,7 +207,7 @@ export function guideFile(g: Guide, episode: string): string {
     if (b.type === "image" || b.type === "link") return `<figure>${picture ? `<img src="${safe(picture)}" alt="${safe(b.text || f?.name || "")}">` : ""}<figcaption>${link ? `<a href="${safe(link)}">${safe(b.text || f?.name || link)}</a>` : safe(b.text)}</figcaption></figure>`;
     return `<p>${b.type === "bullet" ? "• " : b.type === "todo" ? "☐ " : ""}${safe(b.text)}</p>`;
   };
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(g.title)}, version ${g.n}</title><style>body{font:16px/1.55 sans-serif;max-width:760px;margin:32px auto;padding:0 18px}img{max-width:100%}td,th{padding:6px 8px;border:1px solid #999;text-align:left}table{border-collapse:collapse}figure{margin:18px 0}</style><h1>${safe(g.title)}</h1><p>${safe(episode)} · version ${g.n} · ${safe(formatDate(g.at.slice(0, 10)))} ${g.at.slice(0, 4)}</p>${g.blocks.map(line).join("")}${g.files.length ? `<h2>Files</h2><table><tr><th>File</th><th>Version</th><th>File name</th></tr>${g.files.map((f) => `<tr><td><a href="${safe(f.link)}">${safe(f.name)}</a></td><td>${f.n}</td><td>${safe(f.filename)}</td></tr>`).join("")}</table>` : ""}<p><small>Check number ${g.print}</small></p></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(g.title)}, version ${g.n}</title><style>body{font:16px/1.55 sans-serif;max-width:760px;margin:32px auto;padding:0 18px}img{max-width:100%}td,th{padding:6px 8px;border:1px solid #999;text-align:left}table{border-collapse:collapse}figure{margin:18px 0}</style><h1>${safe(g.title)}</h1><p>${safe(episode)} · version ${g.n} · ${safe(formatDate(g.at.slice(0, 10)))} ${g.at.slice(0, 4)}</p>${g.blocks.map(line).join("")}${g.files.length ? `<h2>Files</h2><table><tr><th>File</th><th>Version</th><th>File name</th></tr>${g.files.map((f) => `<tr><td>${f.link ? `<a href="${safe(f.link)}">${safe(f.name)}</a>` : safe(f.name)}</td><td>${f.n}</td><td>${safe(f.filename)}</td></tr>`).join("")}</table>` : ""}<p><small>Check number ${g.print}</small></p></html>`;
 }
 
 /* ---------- Where a file is used ---------- */
@@ -229,8 +241,10 @@ export function saveLesson(s: Creative, m: Media, input: LessonInput, act: Act):
   if (!input.from || !input.to || input.to < input.from) return "Enter the first and the last day.";
   if (!Number.isInteger(input.seen) || input.seen! < 1) return "Enter how many people saw it.";
   if (!Number.isInteger(input.results) || input.results! < 0 || input.results! > input.seen!) return "The results cannot be more than the people who saw it.";
+  const id = input.id || nextId("l", s.lessons);
+  if (onlyHere(id, a.id)) return SAMPLE_FILE;
   const pin = old && old.assetId === a.id ? old.pin : latest(a).n;
-  return { ...s, lessons: swap(s.lessons, { ...input, title: input.title.trim(), pin, id: input.id || `l${nextNumber(s.lessons)}`, verified: null, by: old?.by ?? act.by, at: old?.at ?? act.at }) };
+  return { ...s, lessons: swap(s.lessons, { ...input, title: input.title.trim(), pin, id, verified: null, by: old?.by ?? act.by, at: old?.at ?? act.at }) };
 }
 const days = (x: Lesson) => (Date.parse(x.to!) - Date.parse(x.from!)) / 864e5 + 1;
 /** Compares only like with like. `sure` needs a difference that chance alone rarely gives. */
@@ -252,6 +266,7 @@ export function verifyLesson(s: Creative, id: string, againstId: string, lesson:
   const b = s.lessons.find((x) => x.id === againstId);
   if (a.verified) return "This lesson was already confirmed.";
   if (!b || a === b) return "Choose what to compare it with.";
+  if (onlyHere(a.id, b.id)) return "That result is only a sample in this browser.";
   const r = compareLessons(a, b);
   if (!r.sure) return r.text;
   if (!lesson.trim()) return "Write what we learned.";

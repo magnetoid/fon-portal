@@ -7,12 +7,19 @@ import { uploadWithPicture } from "@/data/upload";
 import { When } from "../cases/parts";
 import { dateText, Problem } from "../purchases/parts";
 import { SelectField, TextField } from "../work/fields";
+import { PackageModal } from "./package";
 import { kindOptions, Thumb } from "./parts";
 
 type Shared = Extract<ReturnType<typeof shareView>, { open: true }>;
 /** The files of a link. Staff and the person outside get the same drawing, from the same `shareView`. */
 export function ShareFiles({ seen }: { seen: Shared }) {
+  const [packing, setPacking] = useState(false);
+  // Only the page of the link itself has such an address. Staff who look at it have the library.
+  const tag = seen.files.map((f) => /^\/shared\/files\/([0-9a-f]{16})\//.exec(f.link)?.[1]).find(Boolean);
   return seen.files.length ? (
+    <>
+    {tag && seen.files.length > 1 ? <p><button type="button" className="button button-primary" onClick={() => setPacking(true)}>Download all {seen.files.length} files</button></p> : null}
+    {packing ? <PackageModal title={seen.title} items={seen.files} from={`/shared/files/${tag}/package`} onClose={() => setPacking(false)} /> : null}
     <ul className="gallery">{seen.files.map((f) => {
       const plays = !!f.link && (f.kind === "video" || f.kind === "audio") && isPlayable({ link: f.link } as Version);
       return (
@@ -24,6 +31,7 @@ export function ShareFiles({ seen }: { seen: Shared }) {
         </li>
       );
     })}</ul>
+    </>
   ) : <p>No files right now.</p>;
 }
 

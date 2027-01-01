@@ -1,3 +1,4 @@
+import { EMPTY_CREATIVE } from "@/data/creative";
 import { SAMPLE_MEDIA } from "@/data/media-sample";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ import { EMPTY_FINANCE } from "@/data/finance";
 import { EMPTY_MERCHANDISE } from "@/data/merchandise";
 import { SAMPLE_WEBSITE } from "@/data/website-sample";
 import { EMPTY_PORTAL } from "@/data/portal-sample";
+import { isCreativeKind } from "@/data/shared-creative";
 import { isPortalKind } from "@/data/shared-portal";
 import { isWebKind } from "@/data/shared-website";
 import { isSharedId } from "@/data/numbering";
@@ -34,7 +36,7 @@ import { isMoneyKind } from "@/data/shared-money";
 
 const LIS = "s2-e03", ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", TODAY = "2026-12-30";
 const person = (id: string): Me => ({ id, name: id === ANA ? "Ana" : "Ben", title: "", isAdmin: false, events: [{ id: LIS, name: "Lis Be Freaks", role: "full" }, { id: "company", name: "Company", role: "full" }], colleagues: [{ id: ANA, name: "Ana" }, { id: BEN, name: "Ben" }] });
-const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: SAMPLE_WEBSITE, portal: EMPTY_PORTAL, media: JSON.parse(JSON.stringify(SAMPLE_MEDIA).replaceAll(/"data:image[^"]*"/g, '"https://example.com/small.png"')) as typeof SAMPLE_MEDIA };
+const SAMPLES: Growth = { commercial: SAMPLE_COMMERCIAL, consent: SAMPLE_CONSENT, marketing: SAMPLE_MARKETING, audience: SAMPLE_AUDIENCE, press: SAMPLE_PRESS, service: SAMPLE_SERVICE, finance: EMPTY_FINANCE, merchandise: EMPTY_MERCHANDISE, website: SAMPLE_WEBSITE, portal: EMPTY_PORTAL, creative: EMPTY_CREATIVE, media: JSON.parse(JSON.stringify(SAMPLE_MEDIA).replaceAll(/"data:image[^"]*"/g, '"https://example.com/small.png"')) as typeof SAMPLE_MEDIA };
 let db: Map<string, SavedBusiness>, puts: BusinessInput[][], refuse: string, offline: boolean, who: string, stop: () => void;
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const begin = async (id = ANA) => { stop(); who = id; signInAs(person(id)); stop = syncBusiness(id); await tick(); };
@@ -90,8 +92,8 @@ it("accepts everything the screens make, and refuses other fields, links and peo
   });
   expect(all.filter((e) => !isBusinessInput(e)).map((e) => JSON.stringify(e))).toEqual([]);
   const seen = new Set(all.map((e) => e.kind));
-  // Finance and merchandise go through the same checks in supabase/tests/access.test.ts, and the last two in media-sync.test.tsx.
-  expect(GROWTH_KINDS.filter((k) => !isMoneyKind(k) && !isWebKind(k) && !isPortalKind(k) && !seen.has(k))).toEqual(["taskfile", "mediasearch"]);
+  // Finance and merchandise go through the same checks in supabase/tests/access.test.ts, the last two in media-sync.test.tsx, and creative work in creative-sync.test.tsx.
+  expect(GROWTH_KINDS.filter((k) => !isMoneyKind(k) && !isWebKind(k) && !isPortalKind(k) && !isCreativeKind(k) && !seen.has(k))).toEqual(["taskfile", "mediasearch"]);
   const one = (kind: string) => JSON.parse(JSON.stringify(all.find((e) => e.kind === kind)!)) as BusinessInput;
   for (const [kind, change] of [["company", { more: 1 }], ["contact", { key: "secret" }], ["page", { url: "javascript:alert(1)" }], ["placement", { state: "maybe" }], ["sheet", { rows: [{ id: "w1" }] }], ["desk", { from: 99 }], ["campaign", { ceiling: -1 }]] as const) { const e = one(kind); expect(isBusinessInput({ ...e, record: { ...e.record, ...change } }), kind).toBe(false); }
 });

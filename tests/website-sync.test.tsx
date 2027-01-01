@@ -25,7 +25,7 @@ const me: Me = { id: ANA, name: "Ana", title: "", isAdmin: true, events: [{ id: 
 const around: Around = { media: EMPTY_MEDIA, press: { releases: [] } as unknown as Around["press"], names: { bookings: [], cases: [] }, today: TODAY };
 const night = { ...emptyEvent(7), name: "Pier Night", slug: "pier-night", summary: "By the water.", start: "2027-06-01", venue: "Pier", city: "Porto", tickets: "https://tickets.example/pier" };
 const site = (more: Partial<PublicSite> = {}): PublicSite => ({
-  started: true, hiring: true, pages: [], events: [{ id: "eabcdef", scope: "s2-e03", n: 2, at: "2026-12-01T10:00:00.000Z", content: night }], posts: [], seasons: [{ n: 7, title: "Tides" }], recordings: [],
+  started: true, hiring: true, pages: [], events: [{ id: "eabcdef", scope: "s2-e03", n: 2, at: "2026-12-01T10:00:00.000Z", content: night }], posts: [], seasons: [{ n: 7, title: "Tides" }], recordings: [], files: [],
   jobs: [{ code: "J-ABCDEF", title: "Rigger", description: "Hang things.", requirements: "", location: "Porto", contract: "Freelance", start: null, end: null, closes: null, fee: null, per: "day", questions: ["Can you climb?"] }], hours: { from: 9, to: 17 }, ...more,
 });
 let db: Map<string, SavedBusiness>, puts: BusinessInput[][], stop: () => void;
@@ -87,14 +87,14 @@ it("needs a real season before a real event is public, and then the samples step
   const before = puts.length; await tick(2000); expect(puts.length).toBe(before);
 });
 
-it("hides files in the form of a shared page", async () => {
+it("offers the files of the library in the form of a shared page", async () => {
   await begin();
   path = "/website-cms"; search = "view=pages";
   render(<WorkspaceProvider><WebsiteCms /></WorkspaceProvider>);
   await act(() => tick(50));
   fireEvent.click(screen.getByRole("button", { name: /^Edit\s*Home/ }));
   const form = within([...document.querySelectorAll<HTMLElement>("dialog.modal")].at(-1)!);
-  expect([form.queryByRole("button", { name: "Choose a picture" }), !!form.getByText(/Pictures and films come when files are shared/)]).toEqual([null, true]);
+  expect(form.getByRole("button", { name: "Choose a picture" })).toBeTruthy();
 });
 
 it("shows visitors the real website and nothing of the sample", () => {
@@ -174,4 +174,12 @@ it("answers from the page that is public, and hands over what it does not know",
   expect(ask("I was hurt", "")).toMatchObject({ place: "", answer: { topic: "Safety" } });
   expect(toWebsite(site()).events[0].live).toBe(2);
   expect(toJobs(site())[0]).toMatchObject({ state: "open", ownerId: "" });
+});
+
+it("shows visitors only the pictures that the server lets out", () => {
+  const ref = { assetId: "aabcdef", pin: 2 }, picture = "/website/files/0f8fad5b-d9cb-469f-a165-708677289501/door.jpg", home = { ...emptyPage(), title: "By the sea", picture: ref, alt: "A blue door" };
+  visit(<Home />, site({ pages: [{ id: "home", n: 1, content: home }], files: [{ assetId: "aabcdef", n: 2, picture, film: "" }] }));
+  expect(document.body.innerHTML).toContain(picture);
+  // Withdrawn, or another version: the page stays, and the picture is gone.
+  for (const files of [[], [{ assetId: "aabcdef", n: 1, picture, film: "" }]]) { visit(<Home />, site({ pages: [{ id: "home", n: 1, content: home }], files })); expect([document.body.innerHTML.includes(picture), !!screen.getByRole("heading", { name: "By the sea" })]).toEqual([false, true]); }
 });

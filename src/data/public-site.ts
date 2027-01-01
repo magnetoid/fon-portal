@@ -1,7 +1,8 @@
 /**
  * What visitors get from the database: releases that are public now, open roles and the opening hours.
- * It becomes the same shape that the pages already read, so a page cannot tell where its words come from.
+ * Pictures and films come only when their permission for the website holds today. It becomes the same shape that the pages already read, so a page cannot tell where its words come from.
  */
+import { ADDRESS } from "./files";
 import type { Vacancy } from "./hiring";
 import { answerFor, topicOf } from "./service";
 import type { Knowledge } from "./settings";
@@ -18,7 +19,10 @@ export type PublicSite = {
   recordings: { id: string; eventId: string; artist: string; link: string }[];
   jobs: PublicJob[];
   hours: { from: number; to: number } | null;
+  /** What the public pages show. Empty addresses where a file is no picture or no film. */ files: { assetId: string; n: number; picture: string; film: string }[];
 };
+/** Files of the portal get an address that visitors may open. Other addresses stay as they are. */
+export const publicAddress = (link: string) => { const m = ADDRESS.exec(link); return m ? `/website/files/${m[1]}/${m[2] ?? ""}` : link; };
 
 const nobody = { by: "", at: "" };
 const doc = <C>(x: { id: string; n: number; content: C; scope?: string; at?: string }) => ({ id: x.id, scope: x.scope ?? "company", ownerId: "", draft: x.content, live: x.n, log: [], releases: [{ n: x.n, content: x.content, note: "", restored: null, by: "", at: x.at ?? "" }] });
