@@ -1,7 +1,7 @@
 import { asPerson, PRIVATE as headers, refused, say } from "@/lib/session";
 import { settings } from "@/lib/supabase";
 
-const KINDS = ["defaults", "team", "email-rule", "connection", "knowledge", "suggestion"];
+const KINDS = ["defaults", "team", "email-rule", "connection", "knowledge", "suggestion", "template", "letterhead", "figma"];
 
 /** Who changed which setting. The database gives only the places that this person runs. The newest first. */
 export async function GET() {

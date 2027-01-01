@@ -4,8 +4,10 @@
  * Every change returns a new record, or a sentence that says why nothing changed.
  */
 import { decide, finish, isDone, itemNamed, itemState, moveStage, openCase, PARTY, submit, type Act, type Case, type Hidden, type HistoryEntry, type Side, type Signature } from "./cases";
+import { same as alike } from "./checks";
 import { momentOf } from "./hiring";
 import { codeOf, nextId } from "./numbering";
+import type { Stationery } from "./setup";
 import { formatDate, personName, safeLink, type Scope } from "./work";
 
 export const MONEY = ["EUR", "GBP", "USD"].map((c) => ({ id: c, label: c }));
@@ -16,7 +18,9 @@ export type Terms = {
   tax: string; billing: string; travel: string; inclusions: string; exclusivity: string; capture: string;
 };
 /** Offers are never changed. `from` says who proposed these terms, and only the last version can be answered. */
-export type Offer = { n: number; from: Side; by: string; at: string; slot: Slot; terms: Terms; letter: string; comment: string; answer: null | "accepted" | "declined" | "countered" | "replaced" };
+export type Offer = { n: number; from: Side; by: string; at: string; slot: Slot; terms: Terms; letter: string; comment: string; answer: null | "accepted" | "declined" | "countered" | "replaced"; /** The letterhead it went out on. Only where it differs from the version before. */ paper?: Stationery };
+/** The letterhead of one version, or nothing for an offer from before letterheads were kept. */
+export const paperOf = (offers: Offer[], n: number) => offers.findLast((o) => o.n <= n && o.paper)?.paper;
 /** One journey of the party. Times are local at the venue, and `at` is when they land or leave. */
 export type Trip = { id: string; way: "in" | "out"; by: string; number: string; place: string; at: string; people: number; pickup: string; from: string; to: string; driver: string };
 export type Booking = {
@@ -190,7 +194,7 @@ export const letterValues = (b: Booking, t: Terms, event: string): Record<string
   payment_terms: [t.deposit ? `${termText(t, "deposit")} by ${termText(t, "depositDue")}` : "", t.fee !== null && t.fee > t.deposit ? `${money(t.fee - t.deposit, t.currency)} by ${termText(t, "balanceDue")}` : ""].filter(Boolean).join(", "),
 });
 /** Sends the draft as the next version. Whatever was open before can no longer be accepted. */
-export function issue(s: Artists, id: string, seen: number, letter: string, today: string, act: Act): R {
+export function issue(s: Artists, id: string, seen: number, letter: string, today: string, act: Act, paper?: Stationery): R {
   const b = bookingById(s, id);
   if (b.ended) return ENDED;
   if (b.dealN !== null) return "The terms are already agreed.";
@@ -200,7 +204,7 @@ export function issue(s: Artists, id: string, seen: number, letter: string, toda
   const problem = checkTerms(b.draft, today);
   if (problem) return problem;
   const n = seen + 1;
-  const offers = [...b.offers.map((o) => (o.answer === null || o.answer === "accepted" ? { ...o, answer: "replaced" as const } : o)), { n, from: "fon" as const, ...act, slot: b.slot, terms: b.draft, letter, comment: "", answer: null }];
+  const offers = [...b.offers.map((o) => (o.answer === null || o.answer === "accepted" ? { ...o, answer: "replaced" as const } : o)), { n, from: "fon" as const, ...act, slot: b.slot, terms: b.draft, letter, comment: "", answer: null, ...(paper && !alike(paperOf(b.offers, seen), paper) ? { paper } : {}) }];
   return withBooking(s, log({ ...b, offers, draft: null }, act, `Sent offer version ${n}`, "them"));
 }
 
@@ -429,7 +433,7 @@ export function artistView(s: Artists, b: Booking) {
   const agreed = deal(b), slot = agreed ? b.slot : last?.slot ?? b.slot;
   return {
     code: b.code, artist: b.artist, contact: personName(b.ownerId), ended: !!b.ended, set: b.offers.length ? slotText(slot) : "", moved: agreed && slotText(agreed.slot) !== slotText(b.slot) ? slotText(agreed.slot) : "",
-    offer: last ? { n: last.n, from: last.from, terms: last.terms, letter: last.letter, comment: last.comment, answer: last.answer, agreed: b.dealN === last.n, signed: signerOf(b, last.n)?.name ?? "" } : null,
+    offer: last ? { n: last.n, from: last.from, terms: last.terms, letter: last.letter, paper: paperOf(b.offers, last.n), comment: last.comment, answer: last.answer, agreed: b.dealN === last.n, signed: signerOf(b, last.n)?.name ?? "" } : null,
     approvals: s.approvals.filter((a) => a.bookingId === b.id && !a.revoked).map((a) => { const v = a.versions.at(-1)!; return { id: a.id, title: a.title, type: a.type, n: v.n, link: v.link, use: v.use, answer: v.answer, note: v.note }; }),
   };
 }

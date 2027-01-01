@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { DEALS } from "@/data/setup";
+import { isSignedIn } from "@/data/me";
 import { resetSetup, useSetup } from "@/data/setup-store";
 import { SelectField } from "../work/fields";
 import { AiView } from "./ai-view";
@@ -44,8 +45,8 @@ export function SetupScreen() {
       </div>
       <View key={perEpisode ? episode.id : id} />
       <p className="sample-note">
-        Sample setup, saved in this browser only.{" "}
-        <button type="button" className="text-button" onClick={() => window.confirm("Remove your episodes, ideas and documents, and bring back the sample setup?") && resetSetup()}>Reset setup</button>
+        {isSignedIn() ? "Templates, the letterhead and links to design files are shared with all staff. People with full access change them. Your drafts and ideas are seen by you and by people with full access. Examples stay in this browser." : "Sample setup, saved in this browser only."}{" "}
+        <button type="button" className="text-button" onClick={() => window.confirm(isSignedIn() ? "Remove what is only in this browser, and bring back the samples? What is shared stays." : "Remove your episodes, ideas and documents, and bring back the sample setup?") && resetSetup()}>Reset setup</button>
       </p>
     </div>
   );

@@ -48,7 +48,7 @@ export function OfferAnswer({ id, offer }: { id: string; offer: NonNullable<Seen
       {offer.signed ? <p>Accepted by {offer.signed}.</p> : null}
       {offer.comment ? <p>“{offer.comment}”</p> : null}
       <TermList terms={offer.terms} money />
-      {offer.letter ? <Sheet stationery={stationery} body={offer.letter} /> : null}
+      {offer.letter ? <Sheet stationery={offer.paper ?? stationery} body={offer.letter} /> : null}
       {offer.from === "fon" && !offer.answer ? (
         <div className="inline-actions wrap">
           <button type="button" className="button button-small button-primary" onClick={() => setAccepting(true)}>Accept version {offer.n}</button>

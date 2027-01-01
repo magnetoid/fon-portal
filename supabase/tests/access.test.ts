@@ -321,6 +321,45 @@ describe("settings and company knowledge", () => {
     expect(await must("record_changes?kind=eq.knowledge", key.ana, "GET")).toEqual([]);
   });
 
+  it("lets those who run a place change its templates, and keeps every earlier version as it was", async () => {
+    const text = (version: number, past: object[] = [], more: object = {}) => ({ id: "t1", name: "Offer", type: "Artist offer", body: `Words ${version}`, version, signers: [], past, ...more });
+    const was = (version: number, who = "boss") => ({ name: "Offer", type: "Artist offer", body: `Words ${version}`, version, signers: [], by: id[who as keyof typeof id], at: "2026-12-30T10:00:00Z" });
+    expect((await save("ana", "template", "t1", text(1))).status).toBe(403);
+    expect((await save("ben", "template", "t1", text(1))).status).toBe(403);
+    expect((await save("boss", "template", "t1", text(1))).status).toBe(200);
+    expect((await save("ben", "template", "t-club", text(1, [], { id: "t-club" }), club)).status).toBe(200);
+    // Ana is only a Local Hero in the club.
+    expect([await seen("ana", "template"), await seen("ben", "template"), await seen("stranger", "template")]).toEqual([["t1"], ["t-club", "t1"], []]);
+    const next = (data: object, seen_version = 1) => save("boss", "template", "t1", data, { seen_version });
+    expect([(await next(text(2))).status, (await next(text(2, [{ ...was(1), body: "Other" }]))).status, (await next(text(2, [was(1, "ben")]))).status, (await next(text(3, [was(1)]))).status]).toEqual([422, 422, 422, 422]);
+    expect((await next(text(2, [was(1)]))).status).toBe(200);
+    // Two changes before the first was saved.
+    expect((await next(text(4, [was(1), was(2), was(3)]), 2)).status).toBe(200);
+    expect((await next(text(5, [{ ...was(1), at: "2026-12-31T10:00:00Z" }, was(2), was(3), was(4)]), 3)).status).toBe(422);
+    expect((await next(text(5, [was(4)]), 3)).status).toBe(422);
+  });
+
+  it("keeps one letterhead and the design links for the company, and shows them to all staff", async () => {
+    const paper = { company: "FoN", identity: "", header: "", footer: "", pages: "of" };
+    for (const who of ["ana", "ben"]) expect((await save(who, "letterhead", "workspace", paper)).status).toBe(403);
+    expect([(await save("boss", "letterhead", "workspace", paper)).status, (await save("boss", "letterhead", "other", paper)).status, (await save("boss", "letterhead", "workspace", paper, { ...club, seen_version: 1 })).status]).toEqual([200, 422, 422]);
+    expect([(await save("boss", "figma", "photo", { url: "" })).status, (await save("ana", "figma", "video", { url: "" })).status, (await save("ben", "figma", "video", { url: "" }, club)).status]).toEqual([200, 403, 422]);
+    expect([await seen("ana", "letterhead"), await seen("ben", "figma"), await seen("stranger", "letterhead")]).toEqual([["workspace"], ["photo"], []]);
+  });
+
+  it("shows drafts and ideas to their maker and to those who run the place, and keeps what a draft started with", async () => {
+    const draft = (more: object = {}) => ({ title: "Offer", body: "{{fee}}", values: { fee: "900" }, version: 1, templateId: "t1", templateVersion: 1, stationery: { company: "FoN" }, ...more });
+    expect([(await save("ana", "document", "d1", draft(), lisbon)).status, (await save("ana", "document", "d2", draft(), club)).status, (await save("ben", "document", "d3", draft(), club)).status]).toEqual([200, 403, 200]);
+    expect([await seen("ana", "document"), await seen("ben", "document"), await seen("boss", "document")]).toEqual([["d1"], ["d3"], ["d1", "d3"]]);
+    const change = (who: string, more: object, place: object = lisbon) => save(who, "document", "d1", draft({ version: 2, ...more }), { ...place, seen_version: 1 });
+    expect([(await change("ben", {})).status, (await change("ana", { body: "Other" })).status, (await change("ana", { stationery: { company: "X" } })).status, (await change("boss", {}, club)).status]).toEqual([403, 422, 422, 422]);
+    expect((await change("ana", { values: { fee: "950" } })).status).toBe(200);
+    expect([(await save("ana", "idea", "i1", { id: "i1", name: "Beach" })).status, (await save("ana", "idea", "i2", {}, lisbon)).status, (await save("ben", "idea", "i1", {}, { seen_version: 1 })).status]).toEqual([200, 422, 403]);
+    expect([await seen("ana", "idea"), await seen("ben", "idea"), await seen("boss", "idea")]).toEqual([["i1"], [], ["i1"]]);
+    expect((await save("ana", "idea", "i1", { id: "i1", name: "Beach", removed: true }, { seen_version: 1 })).status).toBe(200);
+    expect(await must("record_changes?kind=in.(document,idea)", key.ana, "GET")).toEqual([]);
+  });
+
   it("lets staff write a draft of a fact, but not release or change it", async () => {
     expect((await save("ana", "knowledge", "draft", fact({ released: null }), lisbon)).status).toBe(200);
     expect((await save("ana", "knowledge", "draft", fact(), { ...lisbon, seen_version: 1 })).status).toBe(403);

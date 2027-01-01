@@ -148,6 +148,14 @@ describe("signing in", () => {
     expect((await v.go("/api/records", json("PUT", { ...record, recordId: "f-2", scope: "company", data: { ...fact, id: "f-2", scope: "company", released: { title: "Doors", text: "At ten", version: 1 } } }))).status).toBe(403);
     // The other tests left records of the company in the same database, and staff may see those.
     expect(JSON.parse((await v.go("/api/records")).text).filter((r: { scope: string }) => r.scope === "s2-e03")).toEqual([{ ...record, version: 1, id: "knowledge:f-1", creatorId: person.id, at: expect.any(String) }]);
+    const paper = { company: "FoN", identity: "", header: "", footer: "", pages: "of" };
+    const draft = { kind: "document", recordId: "d-1", scope: "s2-e03", version: 0, data: { id: "d-1", title: "Offer", templateId: "nda", templateVersion: 1, body: "{{fee}}", signers: [], values: { fee: "900" }, stationery: paper, version: 1 } };
+    expect(await v.go("/api/records", json("PUT", draft))).toMatchObject({ status: 200, text: '{"version":1}' });
+    expect((await v.go("/api/records", json("PUT", { ...draft, version: 1, data: { ...draft.data, body: "Other" } }))).status).toBe(422);
+    expect((await v.go("/api/records", json("PUT", { kind: "letterhead", recordId: "workspace", scope: "company", version: 0, data: paper }))).status).toBe(403);
+    expect((await v.go("/api/records", json("PUT", { kind: "letterhead", recordId: "workspace", scope: "company", version: 0, data: { ...paper, logo: "https://evil.test/a.png" } }))).status).toBe(400);
+    expect(JSON.parse((await v.go("/api/records?part=setup")).text).filter((r: { kind: string }) => r.kind === "document")).toEqual([{ ...draft, version: 1, id: "document:d-1", creatorId: person.id, at: expect.any(String) }]);
+    expect((await v.go("/api/records")).text).not.toContain("document:d-1");
     const context = { path: "/budget", title: "Budget", episode: "", role: "", person: "", dialog: "", browser: "", screen: "", language: "", zone: "", errors: [], steps: [] };
     const report = { id: randomUUID(), kind: "idea", text: "Bigger letters", done: false, version: 0, context }, photo = `/api/feedback/picture?id=${report.id}`;
     // As large as the portal lets through, because every server on the way has to take it.

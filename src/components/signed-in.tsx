@@ -12,6 +12,7 @@ import { forgetPeople, syncPeople } from "@/data/people-sync";
 import { syncPages } from "@/data/pages-sync";
 import { closeSaveNotice, useSaveNotice } from "@/data/record-sync";
 import { syncSettings } from "@/data/settings-sync";
+import { forgetSetup, syncSetup } from "@/data/setup-sync";
 import { syncWork } from "@/data/work-sync";
 
 /** The last person on this device, for Show day without a network. The server still decides everything it is asked. */
@@ -40,7 +41,7 @@ export function useSignIn(): Me | null {
       if (next) keepProfile(next);
       setMe(next);
     };
-    if (door) { remember(null); forgetChat(); forgetBusiness(); forgetPeople(); now(null); }
+    if (door) { remember(null); forgetChat(); forgetBusiness(); forgetPeople(); forgetSetup(); now(null); }
     else if (!outside) {
       fetch("/api/me").then(async (r) => {
         if (!r.ok && r.status !== 401) throw new Error("no answer");
@@ -55,7 +56,7 @@ export function useSignIn(): Me | null {
   const id = me?.id;
   useEffect(() => {
     if (!id) return;
-    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id)];
+    const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncSetup(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
   return me;

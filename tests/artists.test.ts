@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agree, announcement, answerApproval, approvalState, artistSteps, artistView, askApproval, bookingById, caseOf, clashes, cueState, daySheet, editBooking, endBooking, issue, passCue, payments, placeHold, respond, revoke, SAMPLE_ARTISTS, saveCue, saveDraft, saveOutput, setDay, sheetState, startBooking, statusOf, whyNot, type Artists, type Terms } from "@/data/artists";
+import { paperOf, agree, announcement, answerApproval, approvalState, artistSteps, artistView, askApproval, bookingById, caseOf, clashes, cueState, daySheet, editBooking, endBooking, issue, passCue, payments, placeHold, respond, revoke, SAMPLE_ARTISTS, saveCue, saveDraft, saveOutput, setDay, sheetState, startBooking, statusOf, whyNot, type Artists, type Terms } from "@/data/artists";
 import { decide, isPrivate, itemNamed, itemState, PARTY, SAMPLE_CASES, submit, type Act, type Case } from "@/data/cases";
 
 const ok = <T,>(r: T | string): T => { if (typeof r === "string") throw new Error(r); return r; };
@@ -25,6 +25,16 @@ describe("holds", () => {
 });
 
 describe("offers", () => {
+  it("keeps the letterhead of every version, also after the letterhead changed", () => {
+    const old = { company: "Old", identity: "", header: "", footer: "", pages: "of" as const }, next = { ...old, company: "New" };
+    const send = (x: Artists, paper: typeof old) => ok(issue(ok(saveDraft(x, "b3", terms)), "b3", bookingById(x, "b3").offers.length, "Letter", TODAY, staff, paper));
+    const n = bookingById(S, "b3").offers.length, sent = send(send(send(S, old), { ...old }), next), { offers } = bookingById(sent, "b3");
+    expect([1, 2, 3].map((k) => paperOf(offers, n + k)?.company)).toEqual(["Old", "Old", "New"]);
+    // The same letterhead is not kept twice.
+    expect(offers.slice(n).map((o) => !!o.paper)).toEqual([true, false, true]);
+    expect(artistView(sent, bookingById(sent, "b3")).offer?.paper?.company).toBe("New");
+  });
+
   it("need complete terms and a set", () => {
     const s = ok(startBooking(S, { ...S.bookings[2], artist: "New Act", slot: { stage: "", start: "", end: "", zone: "Europe/Lisbon" } }, staff));
     expect(issue(ok(saveDraft(s, "b5", terms)), "b5", 0, "", TODAY, staff)).toMatch(/stage and the time/);

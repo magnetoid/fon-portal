@@ -10,6 +10,7 @@ import { GROWTH_CHECKS, GROWTH_KINDS, growthEntries, growthScope, isGrowthKind, 
 import type { Production } from "./production";
 import { MONEY_CODES } from "./shared-money";
 import type { Episode } from "./setup";
+import { stationery } from "./shared-setup";
 import { HIRING_LISTS, isOwn, isSiteKind, listOf, PRODUCTION_LISTS, SITE_CHECKS, siteId, siteScope, whySiteNotSaved, type SiteKind, type SiteRecords } from "./shared-production";
 import { isRecord, isText } from "./shared-work";
 import { DEPARTMENTS } from "./work";
@@ -95,7 +96,7 @@ const CHECKS: Record<BusinessKind, Check> = {
   booking: shape({
     id: isSharedId, code: text(20), scope: text(80), artist: name, agency: text(), contact: text(), email: text(), ownerId: who, slot,
     hold: orNull(shape({ priority: whole, expires: day })), draft: orNull(offerTerms), dealN: orNull(whole), caseId: orNull(isSharedId),
-    offers: list(shape({ n: whole, from: side, ...act, slot, terms: offerTerms, letter: LONG, comment: LONG, answer: oneOf([null, "accepted", "declined", "countered", "replaced"]) }), 200),
+    offers: list(shape({ n: whole, from: side, ...act, slot, terms: offerTerms, letter: LONG, comment: LONG, answer: oneOf([null, "accepted", "declined", "countered", "replaced"]), paper: maybe(stationery) }), 200),
     day: shape({ pickup: LONG, loadIn: LONG, soundcheck: LONG, contact: LONG, trips: maybe(list(trip, 100)) }), ended: orNull(shape({ kind: oneOf(["declined", "cancelled"]), reason: LONG, at: time })), notes: list(note), history, hidden,
   }),
   approval: shape({ id: isSharedId, bookingId: isSharedId, title: name, type: oneOf(APPROVAL_TYPES.map((t) => t.id)), revoked: LONG, versions: list(shape({ n: whole, ...act, link: realLink, use, answer: oneOf([null, "approved", "changes"]), note: LONG }), 200) }),

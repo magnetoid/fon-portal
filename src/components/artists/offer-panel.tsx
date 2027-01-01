@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { agree, emptyTerms, issue, letterValues, MONEY, payments, money as amount, saveDraft, signerOf, type Booking, type Status, type Terms } from "@/data/artists";
+import { agree, emptyTerms, issue, letterValues, MONEY, paperOf, payments, money as amount, saveDraft, signerOf, type Booking, type Status, type Terms } from "@/data/artists";
 import { changeArtists, changeArtistsAndCases } from "@/data/artists-store";
+import { templatesFor } from "@/data/setup";
 import { fillIn } from "@/data/settings";
 import { useScopes, useSetup } from "@/data/setup-store";
 import { formatDate, personName, scopeLabel } from "@/data/work";
@@ -30,7 +31,7 @@ export function OfferPanel({ b, status, canEdit, money }: { b: Booking; status: 
   const [problem, setProblem] = useState("");
   const last = b.offers.at(-1);
   const mayWrite = canEdit && money && !b.ended && b.dealN === null;
-  const kinds = templates.filter((t) => t.type === "Artist offer");
+  const kinds = templatesFor(templates, b.scope).filter((t) => t.type === "Artist offer");
   const template = kinds.find((t) => t.id === templateId) ?? kinds[0];
   const letter = b.draft && template ? fillIn(template.body, letterValues(b, b.draft, scopeLabel(scopes, b.scope))) : "";
   const start: Terms = b.draft ?? last?.terms ?? emptyTerms();
@@ -60,7 +61,7 @@ export function OfferPanel({ b, status, canEdit, money }: { b: Booking; status: 
             {mayWrite ? (
               <div className="entry-row">
                 {kinds.length > 1 ? <SelectField label="Template" value={template.id} options={kinds.map((t) => ({ id: t.id, label: t.name }))} onChange={setTemplateId} /> : null}
-                <button type="button" className="button button-primary" onClick={() => setProblem(changeArtists((s, act) => issue(s, b.id, b.offers.length, letter, today, act)))}>Send version {b.offers.length + 1}</button>
+                <button type="button" className="button button-primary" onClick={() => setProblem(changeArtists((s, act) => issue(s, b.id, b.offers.length, letter, today, act, stationery)))}>Send version {b.offers.length + 1}</button>
               </div>
             ) : null}
           </div>
@@ -73,7 +74,7 @@ export function OfferPanel({ b, status, canEdit, money }: { b: Booking; status: 
               {money && o.comment ? <p>“{o.comment}”</p> : null}
               <Signed b={b} n={o.n} />
               <TermList terms={o.terms} before={b.offers.find((x) => x.n === o.n - 1)?.terms} money={money} />
-              {money && o.letter ? <Sheet stationery={stationery} body={o.letter} /> : null}
+              {money && o.letter ? <Sheet stationery={paperOf(b.offers, o.n) ?? stationery} body={o.letter} /> : null}
             </div>
           </details>
         ))}

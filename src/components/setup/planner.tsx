@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { downloadCsv } from "@/data/csv";
 import { CURRENCIES, dayLabel, emptyPlan, euro, evaluate, instalmentGap, newCost, parseTerms, planCsv, STREAMS, withAmount, type Cost, type Plan, type StreamId } from "@/data/plan";
-import { newEpisode, planOf } from "@/data/setup";
-import { removeSetup, saveSetup, useSetup } from "@/data/setup-store";
+import { newEpisode, planOf, type Idea } from "@/data/setup";
+import { removeIdea, saveSetup, useSetup } from "@/data/setup-store";
 import { addDays, formatDate } from "@/data/work";
 import { useToday } from "@/data/work-store";
 import { NumberField, SelectField, TextField } from "../work/fields";
@@ -17,14 +17,16 @@ export function IdeaView() {
   const router = useRouter();
   const [id, setId] = useState("");
   const plan = ideas.find((p) => p.id === id) ?? ideas[0];
-  function add(from?: Plan) {
-    const next = from ? { ...structuredClone(from), id: crypto.randomUUID(), name: `${from.name} (copy)` } : emptyPlan(crypto.randomUUID(), "New idea");
+  // Whoever makes something from an idea is its maker, not the person who had the idea.
+  const numbers = ({ creatorId: _creatorId, removed: _removed, ...rest }: Idea): Plan => structuredClone(rest);
+  function add(from?: Idea) {
+    const next = from ? { ...numbers(from), id: crypto.randomUUID(), name: `${from.name} (copy)` } : emptyPlan(crypto.randomUUID(), "New idea");
     saveSetup("ideas", next);
     setId(next.id);
   }
   function toEpisode() {
     const draft = newEpisode(crypto.randomUUID());
-    saveSetup("episodes", { ...draft, name: plan.name, capacity: plan.capacity || null, plan: { ...structuredClone(plan), id: draft.id } });
+    saveSetup("episodes", { ...draft, name: plan.name, capacity: plan.capacity || null, plan: { ...numbers(plan), id: draft.id } });
     router.push(`/setup?view=new&draft=${draft.id}`);
   }
   return (
@@ -35,7 +37,7 @@ export function IdeaView() {
         {plan ? (
           <>
             <button type="button" className="button" onClick={() => add(plan)}>Copy</button>
-            <button type="button" className="button" onClick={() => window.confirm(`Delete “${plan.name}”?`) && removeSetup("ideas", plan.id)}>Delete</button>
+            <button type="button" className="button" onClick={() => window.confirm(`Delete “${plan.name}”?`) && removeIdea(plan.id)}>Delete</button>
             <button type="button" className="button button-primary" onClick={toEpisode}>Start an episode from this</button>
           </>
         ) : null}
