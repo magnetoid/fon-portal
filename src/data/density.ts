@@ -4,8 +4,8 @@ import { createSavedState } from "./saved-state";
 
 /** How much room the portal takes. Everybody chooses for themselves, and it stays in their browser. */
 export const DENSITIES = [
-  { id: "compact", label: "Compact", note: "Smaller text and little space, so more fits on the screen." },
-  { id: "expanded", label: "Expanded", note: "Larger text, more space, and a wide menu with names beside the icons." },
+  { id: "compact", label: "Compact", note: "Little space, so more fits on the screen." },
+  { id: "expanded", label: "Expanded", note: "More space between things. Text and the menu stay the same size." },
 ] as const;
 export type Density = (typeof DENSITIES)[number]["id"];
 

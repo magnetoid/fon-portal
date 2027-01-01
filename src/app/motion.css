@@ -18,7 +18,7 @@ td > .empty, .work-table .empty { border: 0; }
 
 /* Confirmations */
 .toasts { position: fixed; bottom: 22px; left: 50%; z-index: 5; display: grid; justify-items: center; gap: 8px; translate: -50% 0; pointer-events: none; }
-.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: calc(13px * var(--text)); font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
+.toasts p { display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 12px; border-radius: 100px; background: #1d1c1b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
 .toasts p::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.4 8.3l2.3 2.3 4.9-5' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px; }
 @media (max-width: 640px) { .toasts { bottom: calc(78px + env(safe-area-inset-bottom)); } }
 @media print { .toasts { display: none; } }
