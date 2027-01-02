@@ -7,8 +7,8 @@
 import { closeWorkedNotice, saySaveProblem, TRYING } from "./record-sync";
 import { createSavedState } from "./saved-state";
 import { getEpisodes } from "./setup-store";
-import { roomName, toggleReaction, type ChatMessage } from "./shared";
-import { isSharedRoom, toRoom, type ChatAnswer, type ChatOp } from "./shared-chat";
+import { roomName, toggleReaction, type ChatMessage, type Room } from "./shared";
+import { isSharedRoom, toRoom, type ChatAnswer, type ChatOp, type SavedRoom } from "./shared-chat";
 import { getShared, MENTIONS_SEEN, onChat, setShared } from "./shared-store";
 
 const OPEN = 5_000, ELSEWHERE = 30_000;
@@ -41,10 +41,12 @@ function switchTo(personId: string) {
 /** Somebody signed out. An answer that is still on its way is not written down any more. */
 export function forgetChat() { running++; switchTo(""); }
 
+const sameMembers = (x: Room, r: SavedRoom) => !r.private || (r.people.length === x.members?.length && r.people.every((p) => x.members!.includes(p!)));
+
 function take(a: ChatAnswer, me: string, whole: boolean) {
   const s = getShared(), { rooms: before, line } = state.get();
   const ids = new Set(a.rooms.map((r) => r.id)), gone = new Set(before.filter((id) => !ids.has(id)));
-  const roomsSame = !gone.size && a.rooms.every((r) => before.includes(r.id) && s.rooms.some((x) => x.id === r.id));
+  const roomsSame = !gone.size && a.rooms.every((r) => before.includes(r.id) && s.rooms.some((x) => x.id === r.id && sameMembers(x, r)));
   const read = { ...s.read };
   for (const [id, at] of Object.entries(a.seen)) read[id] = later(read[id], at);
   const readSame = Object.keys(read).every((id) => read[id] === s.read[id]);
@@ -78,6 +80,7 @@ async function load(run: number): Promise<void> {
 const drop = (op: ChatOp) => { const key = JSON.stringify(op), { line } = state.get(), at = line.findIndex((x) => JSON.stringify(x) === key); if (at >= 0) state.set({ ...state.get(), line: line.toSpliced(at, 1) }); };
 const nameOf = (op: ChatOp) => {
   if (op.do === "channel") return `# ${op.name}`;
+  if (op.do === "people") return "The change of who is in the channel";
   const room = op.do === "message" ? roomOf(op.roomId) : null;
   return op.do === "message" ? `Your message in ${room ? roomName(room) : "the chat"}` : "Your reaction";
 };
@@ -90,13 +93,18 @@ function refused(op: ChatOp, why = "") {
     setShared(back ? { messages: messages.filter((m) => m.id !== op.id), drafts: { ...drafts, [key]: op.text } } : { messages: messages.map((m) => (m.id === op.id ? sent(m) : m)) });
     return saySaveProblem([`${nameOf(op)} was not sent.`, why, back ? "" : "Only you can see it."].filter(Boolean).join(" "));
   }
+  // A private channel with somebody who may not be in it is not made at all, unless something was written there.
+  if (op.do === "channel" && op.members && !getShared().messages.some((m) => m.roomId === op.id)) {
+    setShared({ rooms: getShared().rooms.filter((r) => r.id !== op.id) });
+    return saySaveProblem([`${nameOf(op)} was not made.`, why].filter(Boolean).join(" "));
+  }
   if (op.do === "channel") {
     // Nothing that was written in it can be sent either. It stays readable here.
     state.set({ ...state.get(), line: state.get().line.filter((x) => x.do !== "message" || x.roomId !== op.id) });
     setShared({ messages: getShared().messages.map((m) => (m.roomId === op.id ? sent(m) : m)) });
     return saySaveProblem([`${nameOf(op)} was not saved.`, why, "It stays in this browser only."].filter(Boolean).join(" "));
   }
-  // The next whole answer shows the reactions as they are.
+  // The next whole answer shows the reactions and the people as they are.
   after = 0;
   saySaveProblem([`${nameOf(op)} was not saved.`, why].filter(Boolean).join(" "));
 }
@@ -134,11 +142,14 @@ function add(op: ChatOp) {
     const m = getShared().messages.find((x) => x.id === op.id);
     if (!m || !isShared(m.roomId)) return;
     queue([...line, op]);
+  } else if (op.do === "people") {
+    // Somebody who left has no such channel here any more.
+    if (known.has(op.id) || isShared(op.id)) queue([...line, op]);
   } else {
     const id = op.do === "channel" ? op.id : op.roomId, room = roomOf(id);
     if (!room || !isShared(id)) return;
     // A channel from before the chat was shared goes first.
-    const first: ChatOp[] = op.do === "message" && room.kind === "channel" && !known.has(id) && !state.get().rooms.includes(id) && !line.some((x) => x.do === "channel" && x.id === id) ? [{ do: "channel", id, name: room.name, scope: room.scope }] : [];
+    const first: ChatOp[] = op.do === "message" && room.kind === "channel" && !known.has(id) && !state.get().rooms.includes(id) && !line.some((x) => x.do === "channel" && x.id === id) ? [{ do: "channel", id, name: room.name, scope: room.scope, ...(room.members ? { members: room.members } : {}) }] : [];
     if (op.do === "message") setMessage(op.id, (m) => ({ ...m, unsent: true }));
     queue([...line, ...first, op]);
   }

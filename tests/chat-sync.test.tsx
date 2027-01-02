@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatScreen } from "@/components/shared/chat";
@@ -6,9 +6,9 @@ import { WorkspaceProvider } from "@/components/workspace";
 import { forgetChat, syncChat } from "@/data/chat-sync";
 import { signInAs, type Me } from "@/data/me";
 import { resetSetup } from "@/data/setup-store";
-import { unreadIn, type ChatMessage } from "@/data/shared";
+import { mayTakeOut, openMention, unreadIn, type ChatMessage } from "@/data/shared";
 import { directId, isChatOp, type ChatAnswer, type ChatOp, type SavedRoom } from "@/data/shared-chat";
-import { getShared, markRead, react, resetShared, saveDraft, saveShared, sendMessage } from "@/data/shared-store";
+import { changeMembers, getShared, markRead, react, resetShared, saveDraft, saveShared, sendMessage } from "@/data/shared-store";
 
 const ask = vi.hoisted(() => ({ room: "" }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/chat", useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(ask) }));
@@ -34,7 +34,7 @@ beforeEach(async () => {
     if (offline) throw new Error("offline");
     const url = String(to);
     if (!url.startsWith("/api/chat")) return Response.json(url === "/api/me" ? person(who) : []);
-    const mine = rooms.filter((r) => r.kind === "channel" || r.people.includes(who)), may = (id: string) => mine.some((r) => r.id === id);
+    const mine = rooms.filter((r) => (r.kind === "channel" && !r.private) || r.people.includes(who)), may = (id: string) => mine.some((r) => r.id === id);
     if (init?.method !== "POST") {
       const after = Number(url.split("=")[1]), found = rows.filter((m) => m.step > after && may(m.roomId));
       return Response.json({ rooms: mine, messages: found.map(({ step: _s, ...m }) => m), seen, after: Math.max(after, ...found.map((m) => m.step)), more: false } satisfies ChatAnswer);
@@ -44,7 +44,8 @@ beforeEach(async () => {
     expect(isChatOp(op), JSON.stringify(op)).toBe(true);
     const no = refuse(op);
     if (no) return no;
-    if (op.do === "channel") rooms.push({ ...channel(op.id, op.scope), name: op.name });
+    if (op.do === "channel") rooms.push({ ...channel(op.id, op.scope), name: op.name, ...(op.members ? { people: op.members, private: true as const, madeBy: who } : {}) });
+    if (op.do === "people") rooms = rooms.map((r) => (r.id === op.id ? { ...r, people: [...r.people, ...op.add].filter((p) => !op.remove.includes(p!)) } : r));
     if (op.do === "message") {
       if (op.roomId.startsWith("dm:") && !may(op.roomId)) rooms.push({ id: op.roomId, kind: "dm", name: "", scope: "company", people: op.roomId.split(":").slice(1) });
       else if (!may(op.roomId)) return Response.json({}, { status: 424 });
@@ -150,9 +151,64 @@ it("offers only real people for a message, and says which conversations nobody r
   expect(getShared().rooms.at(-1)).toMatchObject({ id: DM, personId: BEN });
 });
 
+it("makes a private channel for chosen people", async () => {
+  who = ANA; vi.useRealTimers();
+  render(<WorkspaceProvider><ChatScreen /></WorkspaceProvider>);
+  await screen.findByText("# doors");
+  await userEvent.click(screen.getByText("New channel or message"));
+  const form = within(screen.getByRole("dialog"));
+  expect(form.queryByLabelText("Add a person")).toBeNull();
+  await userEvent.type(form.getByLabelText("Channel name"), "Budget talk"); await userEvent.click(form.getByLabelText(/Private/));
+  await userEvent.selectOptions(form.getByLabelText("Add a person"), "Ben");
+  expect(form.getByRole("button", { name: "Take out Ben" })).toBeTruthy();
+  await userEvent.click(screen.getByText("Start"));
+  await vi.waitFor(() => expect(posts.find((p) => p.do === "channel")).toMatchObject({ name: "budget-talk", members: [ANA, BEN] }));
+});
+
+it("follows who is in a private channel, and takes all of it away from somebody who is out", async () => {
+  await begin();
+  const id = "money", room = () => getShared().rooms.find((r) => r.id === id);
+  saveShared("rooms", { id, kind: "channel", name: "money", scope: LIS, members: [ANA, BEN], madeBy: ANA }); await tick();
+  expect([room()!.members, room()!.madeBy]).toEqual([[ANA, BEN], ANA]);
+  // A change that somebody else made arrives by itself.
+  rooms = rooms.map((r) => (r.id === id ? { ...r, people: [ANA] } : r)); await tick(5000);
+  expect(room()!.members).toEqual([ANA]);
+  changeMembers(id, [BEN], []); await tick();
+  expect(posts.at(-1)).toEqual({ do: "people", id, add: [BEN], remove: [] });
+  write(id, "We can spend more"); await tick(5000);
+  expect(texts(id)).toEqual(["We can spend more"]);
+  rooms = rooms.map((r) => (r.id === id ? { ...r, people: [BEN] } : r)); await tick(5000);
+  expect([room(), texts(id)]).toEqual([undefined, []]);
+});
+
+it("takes a refused change of people back, and leaves a channel at once", async () => {
+  rooms.push({ id: "quiet", kind: "channel", name: "quiet", scope: LIS, people: [ANA, BEN], private: true, madeBy: BEN }); write("quiet", "Hush");
+  await begin();
+  const quiet = () => getShared().rooms.find((r) => r.id === "quiet");
+  expect(mayTakeOut(quiet()!)).toBe(false);
+  refuse = (op) => (op.do === "people" ? Response.json({ error: "You are the last one here. Add somebody before you leave." }, { status: 422 }) : null);
+  changeMembers("quiet", [], [ANA]);
+  expect([quiet(), texts("quiet")]).toEqual([undefined, []]);
+  await tick();
+  expect([quiet()?.members, texts("quiet"), noticeNow()]).toEqual([[ANA, BEN], ["Hush"], expect.stringContaining("last one here")]);
+  refuse = () => null; changeMembers("quiet", [], [ANA]); await tick(5000);
+  expect([quiet(), texts("quiet"), rooms.find((r) => r.id === "quiet")!.people]).toEqual([undefined, [], [BEN]]);
+  // With somebody who may not be in it, the channel is not made.
+  refuse = (op) => (op.do === "channel" ? Response.json({ error: "Ben does not work in this event." }, { status: 422 }) : null);
+  saveShared("rooms", { id: "nope", kind: "channel", name: "nope", scope: LIS, members: [ANA, BEN], madeBy: ANA }); await tick();
+  expect([getShared().rooms.some((r) => r.id === "nope"), noticeNow()]).toEqual([false, expect.stringContaining("# nope was not made. Ben does not work")]);
+});
+
 it("refuses what the chat never makes", () => {
   const m = { do: "message", id: ANA, roomId: "doors", text: "Hi", parentId: null, workId: null, assetIds: [] };
   expect([m, { ...m, roomId: DM }, { ...m, text: "", assetIds: ["a2"] }, { do: "react", id: ANA, emoji: "❤️", on: false }].map(isChatOp)).toEqual([true, true, true, true]);
   const bad = [{ ...m, text: " " }, { ...m, roomId: "dm:x" }, { ...m, id: "1" }, { do: "react", id: ANA, emoji: "x", on: true }, { do: "channel", id: "a", name: "Not Clean", scope: LIS }, { do: "seen", roomId: "doors", at: "soon" }, { do: "toString" }, null];
   expect(bad.map(isChatOp)).toEqual(bad.map(() => false));
+});
+
+it("offers only people of a private channel for a mention", async () => {
+  await begin();
+  expect([openMention("@B").people.map((p) => p.id), openMention("@B", [ANA]).people]).toEqual([[BEN], []]);
+  const op = { do: "channel", id: "c", name: "c", scope: LIS };
+  expect([op, { ...op, members: [BEN] }, { ...op, members: ["ben"] }, { do: "people", id: "c", add: [BEN], remove: [] }, { do: "people", id: "c", add: [BEN] }].map(isChatOp)).toEqual([true, true, false, true, false]);
 });

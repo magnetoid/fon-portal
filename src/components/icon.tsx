@@ -1,4 +1,5 @@
 const PATHS = {
+  lock: "M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3",
   home: "M3 11 12 3l9 8M5 9v12h14V9M9 21v-8h6v8",
   layers: "m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
   check: "M3 4h18v16H3zM8 12l3 3 5-6",

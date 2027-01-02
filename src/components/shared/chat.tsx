@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { channelName, openMention, REACTIONS, roomName, roomsFor, unreadIn, type ChatMessage, type Room } from "@/data/shared";
-import { markRead, react, saveDraft, saveShared, sendMessage, useShared } from "@/data/shared-store";
+import { channelName, mayTakeOut, openMention, REACTIONS, roomName, roomsFor, unreadIn, type ChatMessage, type Room } from "@/data/shared";
+import { changeMembers, markRead, react, saveDraft, saveShared, sendMessage, useShared } from "@/data/shared-store";
 import { isSignedIn } from "@/data/me";
 import { directId, isSharedRoom, roomLabel } from "@/data/shared-chat";
 import { isUuid } from "@/data/shared-work";
 import { getEpisodes, usePlaces, useScopes, useSetup } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, filterWork, PEOPLE, personName } from "@/data/work";
 import { useWork } from "@/data/work-store";
+import { Icon } from "../icon";
 import { FormModal } from "../settings/form-modal";
 import { useWorkspace } from "../workspace";
 import { OPTIONS, SelectField, TextField } from "../work/fields";
@@ -36,7 +37,7 @@ export function ChatScreen() {
       {tab === "chat" ? <Rooms askedRoom={params.get("room")} threadId={params.get("thread")} /> : tab === "activity" ? <Activity /> : (
         <MailTab />
       )}
-      <SharedNote shared="Channels are shared with the staff of their event, and company channels with all staff. Only the two of you can read a direct message here. Sample conversations and email stay in this browser only.">Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
+      <SharedNote shared="Channels are shared with the staff of their event, and company channels with all staff. A private channel is only for the people in it, and a direct message only for the two of you. Sample conversations and email stay in this browser only.">Sample messages, saved in this browser only. Nobody else receives what you write.</SharedNote>
     </div>
   );
 }
@@ -46,7 +47,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
   const { episodeId } = useWorkspace();
   const { episodes } = useSetup();
   const router = useRouter();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false), [managing, setManaging] = useState("");
   const shown = roomsFor(rooms, episodeId);
   const room = rooms.find((r) => r.id === askedRoom) ?? shown[0];
   const inRoom = messages.filter((m) => m.roomId === room?.id).sort((a, b) => a.at.localeCompare(b.at));
@@ -61,7 +62,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
         <h2>{title}</h2>
         {some.map((r) => {
           const unread = unreadIn(messages, read, r.id);
-          return <Link key={r.id} href={roomHref(r.id)} aria-current={r.id === roomId ? "page" : undefined}>{roomLabel(r, episodes)}{unread ? <b className="unread">{unread}<span className="sr-only"> unread</span></b> : null}</Link>;
+          return <Link key={r.id} href={roomHref(r.id)} aria-current={r.id === roomId ? "page" : undefined}><span>{roomLabel(r, episodes)}{r.members ? <><Icon name="lock" size={14} /><span className="sr-only"> private</span></> : null}</span>{unread ? <b className="unread">{unread}<span className="sr-only"> unread</span></b> : null}</Link>;
         })}
         {some.length ? null : <p className="quiet">{none}</p>}
       </section>
@@ -76,7 +77,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
       </nav>
       {room ? (
         <section className="conversation" aria-label={roomName(room)}>
-          <header><h2>{roomName(room)}</h2>{isSignedIn() && !isSharedRoom(room, episodes) ? <small>Only in this browser. Nobody else receives what you write here.</small> : null}</header>
+          <header><h2>{roomName(room)}{room.members ? <Icon name="lock" size={14} /> : null}</h2>{room.members ? <button type="button" className="button button-small" onClick={() => setManaging(room.id)}>{room.members.length} {room.members.length === 1 ? "person" : "people"}</button> : null}{isSignedIn() && !isSharedRoom(room, episodes) ? <small>Only in this browser. Nobody else receives what you write here.</small> : null}</header>
           <Messages key={room.id} messages={inRoom.filter((m) => !m.parentId)} replies={(id) => inRoom.filter((m) => m.parentId === id).length} threadHref={(id) => roomHref(room.id, id)} />
           <Composer key={`c-${room.id}`} room={room} />
         </section>
@@ -88,6 +89,7 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
           <Composer key={`t-${parent.id}`} room={room} parentId={parent.id} />
         </section>
       ) : null}
+      {room?.members && managing === room.id ? <RoomPeople key={room.id} room={room} onClose={() => setManaging("")} onLeft={() => router.push("/chat")} /> : null}
       {adding ? (
         <NewRoom rooms={rooms} onClose={() => setAdding(false)} onReady={(id) => router.push(`/chat?room=${encodeURIComponent(id)}`)} />
       ) : null}
@@ -95,11 +97,47 @@ function Rooms({ askedRoom, threadId }: { askedRoom: string | null; threadId: st
   );
 }
 
+const choices = (real: boolean, taken: string[]) => OPTIONS.people.filter((p) => p.id !== CURRENT_PERSON_ID && !taken.includes(p.id) && (!real || isUuid(p.id)));
+/** People of a private channel. `mayRemove` says who has a button to take them off. */
+function PickPeople({ people, onChange, mayRemove }: { people: string[]; onChange: (people: string[]) => void; mayRemove: (id: string) => boolean }) {
+  return (
+    <>
+      <SelectField label="Add a person" value="" empty="Choose" options={choices(isSignedIn(), people)} onChange={(id) => { if (id) onChange([...people, id]); }} />
+      <ul className="rows" aria-label="People in this channel">
+        {[CURRENT_PERSON_ID, ...people.filter((id) => id !== CURRENT_PERSON_ID)].map((id) => (
+          <li key={id}>
+            <div><b>{personName(id)}</b>{id === CURRENT_PERSON_ID ? <small>You</small> : null}</div>
+            {id !== CURRENT_PERSON_ID && mayRemove(id) ? <button type="button" className="text-button" aria-label={`Take out ${personName(id)}`} onClick={() => onChange(people.filter((x) => x !== id))}>Take out</button> : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function RoomPeople({ room, onClose, onLeft }: { room: Room; onClose: () => void; onLeft: () => void }) {
+  const before = room.members!;
+  return (
+    <FormModal title={`People in ${roomName(room)}`} initial={{ people: before }} saveLabel="Save people" onClose={onClose} onSave={({ people }) => {
+      const add = people.filter((id) => !before.includes(id)), remove = before.filter((id) => !people.includes(id));
+      if (add.length || remove.length) changeMembers(room.id, add, remove);
+    }}>
+      {(r, set) => (
+        <>
+          <p>Only these people see the channel. Somebody new can also read what was written before. Somebody you take out loses all of it.</p>
+          <PickPeople people={r.people} onChange={(people) => set({ people })} mayRemove={(id) => mayTakeOut(room) || !before.includes(id)} />
+          {before.length > 1 ? <button type="button" className="text-button" onClick={() => { if (window.confirm(`Leave ${roomName(room)}? You will not see its messages any more.`)) { changeMembers(room.id, [], [CURRENT_PERSON_ID]); onClose(); onLeft(); } }}>Leave this channel</button> : null}
+        </>
+      )}
+    </FormModal>
+  );
+}
+
 function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => void; onReady: (id: string) => void }) {
   const scopes = usePlaces();
   const real = isSignedIn();
   return (
-    <FormModal title="New channel or message" initial={{ kind: "channel", name: "", scope: "company", personId: "" }} saveLabel="Start" onClose={onClose} onSave={(r) => {
+    <FormModal title="New channel or message" initial={{ kind: "channel", name: "", scope: "company", personId: "", secret: false, people: [] as string[] }} saveLabel="Start" onClose={onClose} onSave={(r) => {
       if (r.kind === "dm") {
         if (!r.personId) return "Choose a person.";
         const id = real ? directId(CURRENT_PERSON_ID, r.personId) : `dm-${r.personId}`;
@@ -109,18 +147,22 @@ function NewRoom({ rooms, onClose, onReady }: { rooms: Room[]; onClose: () => vo
       const name = channelName(r.name);
       if (!name) return "Enter a channel name.";
       if (name.length > 80) return "Use a shorter name.";
-      if (rooms.some((x) => x.kind === "channel" && x.name === name && (!real || (x.scope === r.scope && isSharedRoom(x, getEpisodes()))))) return `# ${name} already exists.`;
+      if (!r.secret && rooms.some((x) => x.kind === "channel" && !x.members && x.name === name && (!real || (x.scope === r.scope && isSharedRoom(x, getEpisodes()))))) return `# ${name} already exists.`;
       const id = crypto.randomUUID();
-      saveShared("rooms", { id, kind: "channel", name, scope: r.scope });
+      saveShared("rooms", { id, kind: "channel", name, scope: r.scope, ...(r.secret ? { members: [CURRENT_PERSON_ID, ...r.people], madeBy: CURRENT_PERSON_ID } : {}) });
       onReady(id);
     }}>
       {(r, set) => (
+        <>
         <div className="record-fields">
           <SelectField label="Kind" value={r.kind} options={[{ id: "channel", label: "Channel" }, { id: "dm", label: "Direct message" }]} onChange={(kind) => set({ kind })} />
           {r.kind === "dm" ? <SelectField label="Person" value={r.personId} empty="Choose" options={OPTIONS.people.filter((p) => p.id !== CURRENT_PERSON_ID && (!real || isUuid(p.id)))} onChange={(personId) => set({ personId })} /> : (
             <><TextField label="Channel name" value={r.name} onChange={(name) => set({ name })} /><SelectField label="Episode" value={r.scope} options={scopes} onChange={(scope) => set({ scope })} /></>
           )}
         </div>
+        {r.kind === "channel" ? <label className="check"><input type="checkbox" checked={r.secret} onChange={(e) => set({ secret: e.target.checked })} /> Private: only the people you choose see it</label> : null}
+        {r.kind === "channel" && r.secret ? <PickPeople people={r.people} onChange={(people) => set({ people })} mayRemove={() => true} /> : null}
+        </>
       )}
     </FormModal>
   );
@@ -174,7 +216,7 @@ function Composer({ room, parentId = null }: { room: Room; parentId?: string | n
   const [picking, setPicking] = useState(false);
   const key = parentId ?? room.id;
   const text = drafts[key] ?? "";
-  const mention = openMention(text);
+  const mention = openMention(text, room.members);
   const menu = usePickList("People", mention.people.map((p) => ({ id: p.id, label: p.name })), (id) => saveDraft(key, `${text.slice(0, mention.start)}@${PEOPLE.find((p) => p.id === id)!.name} `));
   const canSend = !!text.trim() || !!workId || !!files.length;
   function send() {

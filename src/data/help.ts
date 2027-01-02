@@ -143,10 +143,13 @@ export const GROUPS: Group[] = [
         ["link:# creative", "A number says how many messages you have not read."],
         ["link:Reply", "Answer one message, so that talks stay apart."],
         ["button:Attach work", "Link a task or a page, instead of describing it."],
-        ["button:Suggest for company knowledge", "Good answers can become a fact that everybody finds."]] }],
-      steps: ["Choose a channel on the left.", "Write your message. Type @ and a name to call somebody.", "Attach the task you talk about.", "Pass a good answer on as company knowledge."],
+        ["button:Suggest for company knowledge", "Good answers can become a fact that everybody finds."]] },
+        { id: "chat-private", path: "/chat", about: "A private channel", before: ["click:button:New channel or message", "click:label:Private: only the people you choose see it"], marks: [
+          ["label:Private: only the people you choose see it", "Without this, everybody in the episode sees the channel."],
+          ["label:Add a person", "You can add and take out people later as well."]] }],
+      steps: ["Choose a channel on the left. A lock means that it is private.", "Write your message. Type @ and a name to call somebody.", "Attach the task you talk about.", "Pass a good answer on as company knowledge."],
       example: "The venue sends new load-in times. Write it in # production, attach the page with the plan, and mention Production lead.",
-      trouble: [["I do not see a channel.", "Channels belong to an episode. You see those of your episodes."], ["Nobody answers.", "Mention the person with @, or make a task when it has to be done by a day."]] },
+      trouble: [["I do not see a channel.", "Channels belong to an episode. You see those of your episodes. In a private channel, somebody who is in it has to add you. Administrators cannot see it either."], ["Nobody answers.", "Mention the person with @, or make a task when it has to be done by a day."]] },
     { id: "assistant", title: "The assistant and Janus", href: "/janus", intro: "Ask what waits, who has something, or where to change it. Where Janus is switched on, it answers in your own language. Until then the portal answers from its own records.",
       shots: [{ id: "assistant", path: "/projects-tasks", about: "The assistant, open next to a screen", before: ["click:button:Assistant"], marks: [
         ["button:What should I do next?", "A few questions to start with."],

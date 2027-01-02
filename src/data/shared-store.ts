@@ -29,8 +29,15 @@ type Lists = "dates" | "pages" | "rooms";
 export function saveShared<K extends Lists>(list: K, record: Shared[K][number]) {
   const all = store.get()[list] as { id: string }[];
   update({ [list]: all.some((r) => r.id === record.id) ? all.map((r) => (r.id === record.id ? record : r)) : [...all, record] } as Partial<Shared>);
-  if (list === "rooms") { const r = record as Shared["rooms"][number]; if (r.kind === "channel") chat.tell({ do: "channel", id: r.id, name: r.name, scope: r.scope }); }
+  if (list === "rooms") { const r = record as Shared["rooms"][number]; if (r.kind === "channel") chat.tell({ do: "channel", id: r.id, name: r.name, scope: r.scope, ...(r.members ? { members: r.members } : {}) }); }
   else changes.tell(`${list === "pages" ? "page" : "date"}:${record.id}`);
+}
+/** Lets people into a private channel or takes them out. Somebody who leaves does not keep its messages. */
+export function changeMembers(id: string, add: string[], remove: string[]) {
+  const s = store.get(), left = remove.includes(CURRENT_PERSON_ID);
+  update(left ? { rooms: s.rooms.filter((r) => r.id !== id), messages: s.messages.filter((m) => m.roomId !== id) }
+    : { rooms: s.rooms.map((r) => (r.id === id ? { ...r, members: [...new Set([...(r.members ?? []), ...add])].filter((p) => !remove.includes(p)) } : r)) });
+  chat.tell({ do: "people", id, add, remove });
 }
 export function removeDate(id: string) {
   update({ dates: store.get().dates.filter((d) => d.id !== id) });

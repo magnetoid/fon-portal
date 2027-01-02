@@ -8,12 +8,13 @@ import { isRecord, isText, isUuid } from "./shared-work";
 
 /** One thing somebody did. It waits in this browser until the database has it. */
 export type ChatOp =
-  | { do: "channel"; id: string; name: string; scope: string }
+  | { do: "channel"; id: string; name: string; scope: string; /** With this it is private. */ members?: string[] }
+  | { do: "people"; id: string; add: string[]; remove: string[] }
   | { do: "message"; id: string; roomId: string; text: string; parentId: string | null; workId: string | null; assetIds: string[] }
   | { do: "react"; id: string; emoji: string; on: boolean }
   | { do: "seen"; roomId: string; at: string };
-/** `people` are the two of a direct conversation. */
-export type SavedRoom = { id: string; kind: Room["kind"]; name: string; scope: string; people: (string | null)[] };
+/** `people` are the two of a direct conversation, or everybody in a private channel. */
+export type SavedRoom = { id: string; kind: Room["kind"]; name: string; scope: string; people: (string | null)[]; private?: true; madeBy?: string | null };
 export type ChatAnswer = { rooms: SavedRoom[]; messages: ChatMessage[]; seen: Record<string, string>; /** The number of the last change in this answer. */ after: number; more: boolean };
 
 /** Both people make the same id, so there is one conversation. */
@@ -27,15 +28,17 @@ export const isSharedRoom = (r: Room, episodes: Episode[]) =>
 export const roomLabel = (r: Room, episodes: Episode[]) => (isSignedIn() && !isSharedRoom(r, episodes) ? `${roomName(r)} (${SAMPLES.has(r.id) ? "sample" : "this browser only"})` : roomName(r));
 
 export function toRoom(s: SavedRoom, me: string): Room {
-  if (s.kind === "channel") return { id: s.id, kind: s.kind, name: s.name, scope: s.scope };
+  if (s.kind === "channel") return { id: s.id, kind: s.kind, name: s.name, scope: s.scope, ...(s.private ? { members: s.people.filter((p) => p !== null), madeBy: s.madeBy ?? "" } : {}) };
   return { id: s.id, kind: s.kind, name: "", scope: "company", personId: s.people.find((p) => p !== me) ?? undefined };
 }
 
+const arePeople = (x: unknown) => Array.isArray(x) && x.length <= 200 && x.every(isUuid);
 const isRoomId = (x: unknown) => isRecordId(x) || (typeof x === "string" && isDirectId(x));
 export function isChatOp(x: unknown): x is ChatOp {
   if (!isRecord(x)) return false;
   switch (x.do) {
-    case "channel": return isRecordId(x.id) && isText(x.name, 80) && !!x.name && channelName(x.name) === x.name && isText(x.scope, 80);
+    case "channel": return isRecordId(x.id) && isText(x.name, 80) && !!x.name && channelName(x.name) === x.name && isText(x.scope, 80) && (x.members === undefined || arePeople(x.members));
+    case "people": return isRecordId(x.id) && arePeople(x.add) && arePeople(x.remove);
     case "message": return isUuid(x.id) && isRoomId(x.roomId) && isText(x.text, 10_000) && (x.parentId === null || isUuid(x.parentId)) && (x.workId === null || isRecordId(x.workId))
       && Array.isArray(x.assetIds) && x.assetIds.length <= 50 && x.assetIds.every((a) => isText(a, 200)) && (!!x.text.trim() || !!x.workId || x.assetIds.length > 0);
     case "react": return isUuid(x.id) && REACTIONS.includes(x.emoji as string) && typeof x.on === "boolean";

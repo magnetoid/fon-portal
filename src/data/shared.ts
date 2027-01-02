@@ -94,12 +94,14 @@ export const commentsFor = (all: PageComment[], personId: string) => {
 
 /* ---------- Chat ---------- */
 
-export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string };
+export type Room = { id: string; kind: "channel" | "dm"; name: string; scope: Scope; personId?: string; /** Only in a private channel: who is in it, and who made it. */ members?: string[]; madeBy?: string };
 export type ChatMessage = { id: string; roomId: string; authorId: string; text: string; at: string; parentId: string | null; reactions: Record<string, string[]>; workId?: string; assetIds?: string[]; /** Still on its way to the database. */ unsent?: true };
 export const REACTIONS = ["👍", "❤️", "✅", "👀"];
 
 export const roomName = (r: Room) => (r.kind === "channel" ? `# ${r.name}` : PEOPLE.find((p) => p.id === r.personId)?.name ?? (r.name || "Former colleague"));
 export const channelName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+/** Whoever made it takes others out. When they are gone, everybody in it may. */
+export const mayTakeOut = (r: Room) => r.madeBy === CURRENT_PERSON_ID || !r.members?.includes(r.madeBy ?? "");
 /** Channels of the picked episode and the company, and every direct message. */
 export const roomsFor = (rooms: Room[], episodeId: string) =>
   rooms.filter((r) => r.kind === "dm" || episodeId === "all" || r.scope === "company" || r.scope === episodeId);
@@ -128,10 +130,10 @@ export function withMentions(text: string): { text: string; personId?: string }[
 }
 export const mentions = (text: string, personId: string) => withMentions(text).some((p) => p.personId === personId);
 /** People who fit an unfinished mention at the end of the text, and where that mention starts. */
-export function openMention(text: string) {
+export function openMention(text: string, members?: string[]) {
   const m = /(?:^|\s)@([\p{L} ]{0,20})$/u.exec(text);
   if (!m) return { start: -1, people: [] };
-  return { start: text.length - m[1].length - 1, people: PEOPLE.filter((p) => p.id !== CURRENT_PERSON_ID && p.name.toLowerCase().startsWith(m[1].toLowerCase())) };
+  return { start: text.length - m[1].length - 1, people: PEOPLE.filter((p) => p.id !== CURRENT_PERSON_ID && (!members || members.includes(p.id)) && p.name.toLowerCase().startsWith(m[1].toLowerCase())) };
 }
 
 /* ---------- Sample ---------- */

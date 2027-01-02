@@ -105,7 +105,7 @@ function Handoff({ d, onClose }: { d: WorkDraft; onClose: () => void }) {
     }}>
       {(r, set) => (
         <>
-          <SelectField label="Channel or person" value={r.room} empty="Choose" options={roomsFor(rooms, episodeId).map((x) => ({ id: x.id, label: roomLabel(x, getEpisodes()) }))} onChange={(room) => set({ room })} />
+          <SelectField label="Channel or person" value={r.room} empty="Choose" options={roomsFor(rooms, episodeId).map((x) => ({ id: x.id, label: roomLabel(x, getEpisodes()) + (x.members ? " (private)" : "") }))} onChange={(room) => set({ room })} />
           <fieldset className="checks stacked"><legend>What they get</legend>
             {d.brief.trim() ? <label className="check"><input type="checkbox" checked={r.brief} onChange={() => set({ brief: !r.brief })} /> Brief</label> : null}
             {d.decisions.map((x, i) => <label key={i} className="check"><input type="checkbox" checked={r.decisions.includes(i)} onChange={() => set({ decisions: swap(r.decisions, i) })} /> {x}</label>)}

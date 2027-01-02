@@ -205,6 +205,9 @@ describe("signing in", () => {
     expect(chat).toEqual({ rooms: [{ id: "c-1", kind: "channel", name: "doors", scope: "s2-e03", people: [] }], messages: [{ id: op.id, roomId: "c-1", authorId: person.id, text: "Hello", at: expect.stringMatching(/Z$/), parentId: null, reactions: { "❤️": [person.id] } }], seen: { "c-1": "2026-01-01T00:00:00.000Z" }, after: expect.any(Number), more: false });
     expect(JSON.parse((await v.go(`/api/chat?after=${chat.after}`)).text).messages).toEqual([]);
     expect((await v.go("/api/chat?after=x")).status).toBe(400);
+    expect((await v.go("/api/chat", json("POST", { do: "channel", id: "c-own", name: "own", scope: "s2-e03", members: [] }))).status).toBe(200);
+    expect(JSON.parse((await v.go("/api/chat")).text).rooms.find((r: { id: string }) => r.id === "c-own")).toEqual({ id: "c-own", kind: "channel", name: "own", scope: "s2-e03", people: [person.id], private: true, madeBy: person.id });
+    expect((await v.go("/api/chat", json("POST", { do: "people", id: "c-own", add: [], remove: [person.id] }))).status).toBe(422);
     // A supplier, through the same route. What was written down stays, and nobody writes under another name.
     const vendor = { id: "vabcdef", name: "Low Tide Sound", category: "Transport", contact: "Lee", email: "lee@v.test", city: "", documents: [{ id: "d1", title: "Insurance", link: "https://example.com/i", until: null }] };
     const buy = (record: object, version: number, kind = "vendor") => v.go("/api/business", json("PUT", [{ kind, version, record }]));
