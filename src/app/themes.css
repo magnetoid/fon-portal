@@ -17,7 +17,7 @@
   [data-look="storefront"] .button { box-shadow: var(--card-shadow); }
   [data-look="storefront"] .top-bar { border-color: #1a1a1a; background: #1a1a1a; }
   [data-look="storefront"] :is(.crumbs li, .crumbs li + li::before, .episode-picker) { color: #b8b8b8; }
-  [data-look="storefront"] :is(.crumbs [aria-current], .crumbs a:hover, .account-button) { color: #fff; }
+  [data-look="storefront"] :is(.crumbs [aria-current], .crumb-episode, .crumbs a:hover, .account-button) { color: #fff; }
   [data-look="storefront"] :is(.top-tools > .search-button, .episode-picker select, .role-picker select) { border-color: #4a4a4a; background-color: #303030; color: #f1f1f1; }
   [data-look="storefront"] .top-tools > .search-button kbd { border-color: #5c5c5c; color: #c9c9c9; }
   [data-look="storefront"] .top-tools > :is(.episode-picker, .role-picker, .select) { color: #b8b8b8; }

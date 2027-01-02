@@ -132,7 +132,8 @@ it("shows stock but no takings or costs without the financial right", async () =
   updateSettings({ grants: { [grantKey("s2-e03", "role:creative", FUNCTIONS.find((f) => f.name === "Catalog, stock & orders")!, "read")]: "allow" } });
   for (const [element, seen] of [[<StockScreen key="a" />, "Lisbon storage"], [<StandSalesScreen key="b" />, "Lines"], [<CountsScreen key="c" />, "Close Lis Be Freaks"]] as const) {
     const { container } = show(element);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: /role/i }), screen.getByRole("option", { name: /creative/i }));
+    const role = screen.getByRole("combobox", { name: /role/i });
+    await userEvent.selectOptions(role, within(role).getByRole("option", { name: /creative/i }));
     expect(screen.getAllByText(seen).length).toBeGreaterThan(0);
     expect(container.textContent).not.toMatch(/[€£]\d/);
   }

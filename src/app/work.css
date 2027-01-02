@@ -888,6 +888,11 @@ button.run-item:hover { border-color: currentColor; }
   .episode-picker select, .role-picker select { padding-inline: 8px 4px; letter-spacing: -.02em; }
   .episode-picker > span:not(.select), .search-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .search-button { flex: none; }
+  /* No room to shorten names: the line moves sideways. */
+  .crumbs { margin-inline: -12px; padding-inline: 5px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .crumbs li { flex-shrink: 0 !important; }
+  .crumb { min-height: 36px; }
+  .crumb:not(.crumb-whole) > .crumb-pick { width: 28px; }
   .search-dialog { width: calc(100vw - 24px); margin-top: 12px; }
   .assistant { right: 12px; bottom: 70px; padding: 11px; font-size: 0; }
   .assistant-panel { inset: 8px 8px 70px; z-index: 3; width: auto; max-height: none; }

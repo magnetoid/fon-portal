@@ -14,6 +14,8 @@ export const useAssistant = store.use;
 export const resetAssistant = store.reset;
 /** What is typed and not sent stays, also after a reload. */
 export const saveDraft = (key: string, text: string) => store.set({ ...store.get(), drafts: { ...store.get().drafts, [key]: text } });
+/** What stands in the box now. A component may still show what was there a moment ago. */
+export const draftOf = (key: string) => store.get().drafts[key] ?? "";
 /** Dictated words join what is already typed. */
 export const addToDraft = (key: string, text: string) => saveDraft(key, [store.get().drafts[key]?.trim(), text].filter(Boolean).join(" "));
 export const clearThread = (key: string) => store.set({ ...store.get(), threads: { ...store.get().threads, [key]: [] } });

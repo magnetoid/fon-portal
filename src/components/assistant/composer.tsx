@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref as ElementRef } from "react";
 import { MODELS, type Turn } from "@/data/assistant";
-import { addToDraft, saveDraft, useAssistant } from "@/data/assistant-store";
+import { addToDraft, draftOf, saveDraft, useAssistant } from "@/data/assistant-store";
 import { assetById } from "@/data/media";
 import { useMedia } from "@/data/media-store";
 import { PickFile } from "../media/parts";
@@ -50,7 +50,7 @@ export function Composer({ id, label, tools, tool = "", onTool = () => {}, model
   async function submit() {
     if (sending.current) return;
     sending.current = true;
-    const sent = onSend(text, files), bad = typeof sent === "string" ? sent : await sent;
+    const sent = onSend(draftOf(id), files), bad = typeof sent === "string" ? sent : await sent;
     sending.current = false;
     setProblem(bad);
     if (!bad) setFiles([]);

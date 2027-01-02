@@ -23,11 +23,11 @@ export const FIRST_DAY = ["find-your-way", "my-work", "projects-tasks", "chat", 
 
 export const GROUPS: Group[] = [
   { id: "start", title: "Start here", about: "Find your way, your work and your settings.", topics: [
-    { id: "find-your-way", title: "Find your way", href: "/", intro: "Every screen has the same frame: the menu on the left, and at the top where you are. The episode, the search and your own menu are at the top on the right.",
+    { id: "find-your-way", title: "Find your way", href: "/", intro: "Every screen has the same frame: the menu on the left, and at the top where you are, starting with the episode. The search and your own menu are at the top on the right.",
       shots: [
         { id: "frame", path: "/budget", about: "A screen with the menu and the top bar", marks: [
-          ["css:.crumbs", "Where you are. Choose a name to go back up."],
-          ["css:.top-bar select", "Choose the episode you work on. Every screen then shows that episode. “All operations” shows everything you may see."],
+          ["css:.crumbs li:last-child", "Where you are. Choose a name to go back up, or the arrow next to it to go to another screen at the same step."],
+          ["css:.crumb-episode", "Choose the episode you work on. Every screen then shows that episode. “All operations” shows everything you may see."],
           ["button:Search workspace", "Search screens, tasks, people, files and events. Press ⌘ K on a Mac or Ctrl K on Windows to open it from anywhere."],
           ["button:Your menu", "Your own menu: personal settings, your work, this help, and feedback."],
           ["css:.side-menu a[href='/my-work']", "The main menu. A green number says how many things wait for you there."]] },

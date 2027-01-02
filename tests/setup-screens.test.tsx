@@ -45,7 +45,7 @@ it("creates an episode that the top bar and the other screens then offer", async
   await press("Create episode");
   expect(within(screen.getAllByLabelText("Episode")[0]).getByText("Second Freak")).toBeTruthy();
   open("responsibilities");
-  expect(screen.getByText("Second Freak", { selector: "option", ignore: ".episode-picker option" })).toBeTruthy();
+  expect(screen.getByText("Second Freak", { selector: "option", ignore: ".crumbs option" })).toBeTruthy();
 });
 
 it("generates a chosen task once and puts it in My Work", async () => {
