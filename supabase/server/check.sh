@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copies this folder to a server and runs every check there. Use:
 #   FON_CHECK_HOST=<ssh name> supabase/server/check.sh [db|app|all|serve|stop]
+#   FON_CHECK_HOST=<ssh name> supabase/server/check.sh suite <name> ...     only these from supabase/tests, while you work on them. "login" uses the portal as it was built last
 # "serve" also leaves the portal running with sign-in, on port 3430 of the server itself. "stop" ends that.
 # It touches only its own folder and the Docker projects "fon-supabase-test" and "fon-supabase-test-2".
 set -euo pipefail
@@ -10,9 +11,9 @@ dir=/opt/fon-portal-checks
 cd "$(dirname "$0")/../.."
 ssh -o BatchMode=yes "$host" "mkdir -p $dir"
 rsync -az --delete --exclude .git --exclude node_modules --exclude .next --exclude '.env*' --exclude '*.tsbuildinfo' ./ "$host:$dir/"
-ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$host" bash -s -- "$dir" "$what" <<'REMOTE'
+ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$host" bash -s -- "$dir" "$what" "${@:2}" <<'REMOTE'
 set -euo pipefail
-cd "$1/supabase/server"; what="$2"
+cd "$1/supabase/server"; what="$2"; only=("${@:3}")
 umask 077
 secrets=/opt/fon-portal-checks.env
 [ -f "$secrets" ] || printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$secrets"
@@ -45,19 +46,21 @@ start() {
 }
 suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
 database() { start; suites access; }
-database_2() { start; suites outside files media creative agents connections imports janus; }
+database_2() { start; suites outside files media creative agents connections imports janus personal; }
 login() {
   dc up -d portal google janus model < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'
 }
 failed=0; pids=(); logs=$(mktemp -d)
 part() { ( set -e; "${@:2}" ) > "$logs/$1" 2>&1 & pids+=("$!:$1"); }
-if [ "$what" != app ]; then
+if [ "$what" = suite ]; then
+  stop; some() { start; if [ "${only[*]}" = login ]; then dc exec -T db psql -U postgres -qc "insert into public.people (email, name, is_admin) values ('first@fon.test', 'First Admin', true)" < /dev/null; login; else suites "${only[@]}"; fi; }; part database some
+elif [ "$what" != app ]; then
   stop
   part database database
   COMPOSE_PROJECT_NAME=fon-supabase-test-2 part database-2 database_2
 fi
-if [ "$what" != db ]; then
+if [ "$what" != db ] && [ "$what" != suite ]; then
   part tests-1 run 'npx vitest run --maxWorkers=3 --shard=1/2'
   part tests-2 run 'npx vitest run --maxWorkers=3 --shard=2/2'
   part build run 'npm run typecheck && npm run build'
@@ -66,7 +69,7 @@ fi
 report() { for p in "${pids[@]}"; do if wait "${p%%:*}"; then echo "ok      ${p#*:}"; else echo "FAILED  ${p#*:}"; failed=1; fi; done; }
 report; shown=("${pids[@]}")
 # Signing in needs both the database and the built portal.
-if [ $failed = 0 ] && [ "$what" != db ] && [ "$what" != app ]; then pids=(); part login login; report; shown+=("${pids[@]}"); fi
+if [ $failed = 0 ] && [ "$what" != db ] && [ "$what" != suite ] && [ "$what" != app ]; then pids=(); part login login; report; shown+=("${pids[@]}"); fi
 for p in "${shown[@]}"; do echo "--- ${p#*:}"; tail -n 120 "$logs/${p#*:}"; done
 rm -rf "$logs"; [ "$what" != serve ] || trap - EXIT
 exit $failed

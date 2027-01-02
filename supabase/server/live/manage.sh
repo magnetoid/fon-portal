@@ -4,6 +4,7 @@
 #   invite <email> <name> [admin]    add a person and print a link to set a password, also for a forgotten one
 #   backup                           make a copy now
 #   test-restore [file]              put the newest copy, or this one, into an empty database and compare
+#   repeat-erasures [folder]         after restoring an older copy: delete again what was deleted since, before anybody uses it
 #   portal-env                       write the settings of the portal to /opt/fon-supabase-portal.env
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -63,8 +64,14 @@ test-restore)
   count="select 'people ' || count(*) from public.people union all select 'sign-ins ' || count(*) from auth.users union all select 'joined ' || count(*) from public.people p join auth.users u on u.id = p.user_id union all select 'functions ' || count(*) from public.portal_functions union all select 'events ' || count(*) from public.events union all select 'work ' || count(*) from public.work union all select 'comments ' || count(*) from public.work_comments union all select 'records ' || count(*) from public.records union all select 'feedback ' || count(*) || ' ' || count(picture) from public.feedback union all select 'pages ' || count(*) from public.pages union all select 'page comments ' || count(*) from public.page_comments union all select 'dates ' || count(*) from public.calendar_dates union all select 'channels ' || count(*) from public.chat_rooms union all select 'messages ' || count(*) from public.chat_messages union all select 'cases and purchases ' || kind || ' ' || count(*) from public.business_records group by kind union all select 'changes ' || count(*) from public.record_changes union all select 'portal links ' || count(*) from public.portal_keys union all select 'portal drafts ' || count(*) from public.portal_drafts union all select 'files ' || count(*) || ' ' || coalesce(sum(size), 0) from public.files union all select 'file uses ' || count(*) from public.file_uses union all select 'page links ' || count(*) from public.page_links union all select 'reports ' || kind || ' ' || count(*) from public.report_records group by kind union all select 'password links ' || count(*) from public.staff_keys union all select 'agent keys ' || count(*) from public.agent_keys union all select 'policies ' || count(*) from pg_policies where schemaname = 'public' union all select 'triggers ' || count(*) from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^(auth.users|people|public.people|memberships|grants|preset_rights)' union all select 'rights ' || md5(string_agg(relname || relacl::text || relrowsecurity, ',' order by relname)) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'"
   live=$(sql -c "$count" < /dev/null); copy=$(in_box psql -qAtU postgres -d postgres -c "$count" < /dev/null)
   echo "$copy"; [ "$live" = "$copy" ] && echo "The copy $(basename "$file") is the same as the live database." || { echo "DIFFERENT. Live:"; echo "$live"; exit 1; };;
+repeat-erasures)
+  folder="${2:-$(docker volume inspect "${FILES_VOLUME:-fon-portal_files}" --format '{{.Mountpoint}}')/erasures}"
+  ls "$folder"/*.json > /dev/null 2>&1 || { echo "Nothing was ever deleted, or $folder is the wrong folder."; exit 0; }
+  { echo 'create temporary table logs (log jsonb);'
+    for file in "$folder"/*.json; do printf 'insert into logs values ($fonlog$%s$fonlog$);\n' "$(cat "$file")"; done
+    echo "select 'Deletion ' || (log ->> 'id') || ': ' || private.repeat_erasure(log) from logs order by (log ->> 'id')::bigint;"; } | sql;;
 portal-env)
   printf 'SUPABASE_URL=http://fon-supabase:8000\nSUPABASE_PUBLISHABLE_KEY=%s\nSUPABASE_OUTSIDE_KEY=%s\nFILES_DIR=/data\nVISITOR_ADDRESS_HEADER=x-real-ip\n' "$(pass anon 315360000)" "$(pass fon_outside 315360000)" > /opt/fon-supabase-portal.env
   echo "Written to /opt/fon-supabase-portal.env";;
-*) sed -n '2,8p' "$0"; exit 1;;
+*) sed -n '2,9p' "$0"; exit 1;;
 esac

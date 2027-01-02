@@ -1097,3 +1097,18 @@ button.run-item:hover { border-color: currentColor; }
   .import-table td:nth-child(2) { grid-area: 2 / 2 / auto / 4; color: var(--ink-soft); }
   .import-table td:nth-child(5) { grid-area: 3 / 2 / auto / 4; }
 }
+/* Personal data */
+.person-terms { display: grid; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.person-terms p { margin: 0; }
+.person-table th small { display: block; color: var(--ink-soft); font-weight: 400; }
+.erase-form { display: grid; gap: 12px; margin-top: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bad); }
+.erase-form p { margin: 0; }
+.erase-button:not(:disabled) { background: var(--danger); border-color: var(--danger); color: var(--bad); }
+.periods > li { flex-wrap: wrap; align-items: flex-start; }
+.periods > li > div:first-child { flex: 1 1 260px; }
+.period-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); gap: 12px; flex: 0 1 392px; }
+.settings-view :is(.person-terms, .erase-form, .import-list) > .form-actions { margin-top: 0; padding-top: 0; }
+@media (max-width: 720px) {
+  .rows.periods > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .period-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

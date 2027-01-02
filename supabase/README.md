@@ -55,6 +55,17 @@ The Media Library gives two kinds of links to people without an account: to look
 
 The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. It is on the same disk; `offsite.sh send` sends each new file to R2 as well. After a lost server, restore the database first and then the files.
 
+## Personal data
+
+Administrators look up, download and delete what the portal knows about one person in Settings, Personal data. Agents cannot, and nothing is deleted by itself. The rules are in `20270116010000_personal_data.sql`: applications, visitor conversations, outside sign-ins and uploads go; work, cases, bookings and history stay with "Deleted person 12" instead of the name; payments, settlements and costs stay as they are, and so does who signed an agreement.
+
+`erasures` says what was deleted, with salted fingerprints instead of the name. Somebody who has this table and guesses an email can check the guess, so treat it as private too. The portal also writes each one to `erasures/` beside the uploaded files, because an older copy of the database does not know it. **After restoring an older copy, and before anybody uses it:**
+
+    ./manage.sh repeat-erasures                    # deletes again what was deleted since that copy
+    ./manage.sh repeat-erasures /folder/erasures   # with the files that offsite.sh restore-files fetched
+
+Deleted uploads leave the server at once and its own copy the next night. R2 refuses to delete for 30 days, so `offsite.sh send` asks every night, and fails with an alert when one is still there after 35. Copies of the database disappear by age: 14 days here, 90 days in R2. Logs of Docker are not searched.
+
 ## Run the checks on a server
 
     FON_CHECK_HOST=<ssh name> supabase/server/check.sh        # everything

@@ -26,7 +26,7 @@ const SINGLE: Record<string, string> = {
 /** What stands behind “?view=” in Setup and in Settings. The first is the one without an address of its own. */
 export const VIEW_NAMES: Record<string, Record<string, string>> = {
   "/setup": { overview: "Overview", new: "New episode", idea: "Evaluate an idea", ai: "Train an AI employee", responsibilities: "Responsibilities", scope: "Episode scope", budget: "Budget & cash flow", tasks: "Task generator", figma: "Figma templates", documents: "Documents & templates" },
-  "/settings": { workspace: "Workspace defaults", users: "Users", teams: "Teams", roles: "Roles & permissions", emails: "Lifecycle emails", outbox: "Local outbox", integrations: "Integrations & APIs", mcp: "AI & MCP", knowledge: "Company knowledge", history: "Change history" },
+  "/settings": { workspace: "Workspace defaults", users: "Users", teams: "Teams", roles: "Roles & permissions", emails: "Lifecycle emails", outbox: "Local outbox", integrations: "Integrations & APIs", mcp: "AI & MCP", knowledge: "Company knowledge", personal: "Personal data", history: "Change history" },
 };
 
 /** The first step: every screen that stands by itself, then the modules. A module opens its first screen. */

@@ -37,7 +37,8 @@ names() { # start
 known() { docker compose --env-file /opt/fon-supabase.env exec -T db psql -U postgres -v ON_ERROR_STOP=1 -qAt -F ' ' -c 'select sha256, id from public.files where ready_at is not null order by ready_at' < /dev/null; }
 opens() { [ "$(crypt --decrypt "$1" | sha256sum | cut -d' ' -f1)" = "$2" ]; } # encrypted file, fingerprint
 
-send() { local bad=0; (set -e; send_database) & wait $! || bad=1; (set -e; send_files) & wait $! || bad=1; return $bad; }
+send() { local bad=0 job; for job in send_database send_files send_erasures delete_erased; do (set -e; $job) & wait $! || bad=1; done; return $bad; }
+sql() { docker compose --env-file /opt/fon-supabase.env exec -T db psql -U postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 send_database() {
   local file name there
   file=$(find "$backups" -maxdepth 1 -name 'fon-*.dump' -mmin -1560 | sort | tail -1)
@@ -70,6 +71,32 @@ send_files() {
   echo "Files: $sent new in R2, $bad not sent, $(grep -c . <<< "$list" || true) in the portal."
   [ "$bad" = 0 ]
 }
+# What was deleted with somebody's personal data, without their name. A database restored from before that day needs it.
+send_erasures() {
+  local from file name there
+  from=$(docker volume inspect "$volume" --format '{{.Mountpoint}}')/erasures
+  there=$(names erasures)
+  for file in "$from"/*.json; do
+    [ -e "$file" ] || continue
+    name=erasures/$(basename "$file").gpg
+    ! grep -qxF "$name" <<< "$there" || continue
+    rm -f "$work/log.gpg"; crypt --symmetric --cipher-algo AES256 -o "$work/log.gpg" "$file"
+    r2 "/$name" -T /work/log.gpg
+  done
+  rm -f "$work/log.gpg"
+}
+# R2 refuses to delete anything for 30 days, so this asks again every night until the file is gone.
+delete_erased() {
+  local there id days waiting=0 late=0
+  there=$(names files)
+  while read -r id days; do
+    [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || continue
+    if ! grep -qxF "files/$id.gpg" <<< "$there" || r2 "/files/$id.gpg" -X DELETE 2> /dev/null; then sql -c "update public.erased_files set offsite_gone_at = now() where id = '$id'" < /dev/null
+    else waiting=$((waiting + 1)); [ "$days" -lt 35 ] || late=$((late + 1)); fi
+  done <<< "$(sql -F ' ' -c "select id, extract(day from now() - at)::int from public.erased_files where offsite_gone_at is null" < /dev/null)"
+  echo "Deleted files: $waiting wait until R2 lets them go."
+  [ "$late" = 0 ] || { echo "$late of them should be gone by now." >&2; return 1; }
+}
 restore_files() { # folder
   local list sum id good=0 bad=0
   mkdir -p "$1"; [ -z "$(ls -A "$1")" ] || { echo "$1 is not empty." >&2; return 1; }
@@ -80,6 +107,8 @@ restore_files() { # folder
     else echo "The file $id did not come back whole." >&2; bad=$((bad + 1)); fi
     rm -f "$work/back.gpg"
   done <<< "$list"
+  mkdir -p "$1/erasures"
+  while read -r id; do [ -z "$id" ] || { r2 "/$id" -o /work/back.gpg; crypt --decrypt -o "$1/erasures/$(basename "$id" .gpg)" "$work/back.gpg"; rm -f "$work/back.gpg"; }; done <<< "$(names erasures)"
   echo "$good files are back in $1 and whole, $bad are not."
   [ "$bad" = 0 ]
 }

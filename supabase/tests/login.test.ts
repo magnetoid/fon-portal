@@ -807,3 +807,41 @@ describe("Janus", () => {
     expect([(await new Visitor().go("/api/janus")).status, (await new Visitor().go("/api/janus/settings")).status]).toEqual([401, 401]);
   });
 });
+
+describe("personal data", () => {
+  const json = (method: string, body: object): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  it("gives an administrator a copy of what one person left, and then deletes it, files and sign-in too", async () => {
+    const boss = new Visitor(), guest = new Visitor(), helper = new Visitor(), mail = "gone@outside.test", words = "%PDF-my own words";
+    for (const [name, isAdmin] of [["ruth", true], ["finn", false]] as const) {
+      const [p] = await admin(`${REST_URL}/people`, "POST", { email: `privacy-${name}@fon.test`, name: `${name} Test`, is_admin: isAdmin });
+      await admin(`${REST_URL}/memberships`, "POST", { person_id: p.id, scope_id: "company", preset_id: "full" });
+      await admin(`${AUTH_URL}/admin/users`, "POST", { email: `privacy-${name}@fon.test`, password, email_confirm: true });
+      expect((await (isAdmin ? boss : helper).send("/login", { email: `privacy-${name}@fon.test`, password })).status).toBe(303);
+    }
+    await admin(`${AUTH_URL}/admin/users`, "POST", { email: mail, password, email_confirm: true, app_metadata: { guest: true } });
+    await admin(`${REST_URL}/business_records`, "POST", [{ kind: "outsider", id: "oprivac", scope_id: "s2-e03", data: { id: "oprivac", name: "Pat Gone", email: mail } },
+      { kind: "access", id: "xprivac", scope_id: "s2-e03", data: { id: "xprivac", contactId: "oprivac", role: "vendor", scope: "s2-e03", ref: "vprivac", sections: [], invitations: [], activated: "2026-12-20T10:00:00.000Z", ended: null } }]);
+    expect((await guest.send("/login", { email: mail, password })).status).toBe(303);
+    const bytes = new Uint8Array(Buffer.from(words)), { id } = JSON.parse((await guest.go("/api/files", json("POST", { name: "cv.pdf", size: bytes.length }))).text);
+    await guest.go(`/api/files?id=${id}&at=0`, { method: "PUT", body: bytes, headers: { "Content-Type": "application/octet-stream", "X-Sha256": createHash("sha256").update(bytes).digest("hex") } });
+    expect((await guest.go("/api/files", json("POST", { id }))).status).toBe(200);
+    await admin(`${REST_URL}/business_records`, "POST", { kind: "vendor", id: "vprivac", scope_id: "company", data: { id: "vprivac", name: "Gone Lights", contact: "Pat Gone", email: mail } });
+
+    const terms = { names: ["Pat Gone"], emails: [mail], phones: [] }, call = (v: Visitor, x: object) => v.go("/api/personal", json("POST", x));
+    expect([(await call(helper, { do: "find", terms })).status, (await new Visitor().go("/api/personal")).status, (await guest.go("/api/personal")).status]).toEqual([403, 401, 401]);
+    expect(JSON.parse((await call(boss, { do: "people", words: "pat gone" })).text)).toMatchObject([{ name: "Pat Gone", email: mail }]);
+    const { rows, seen } = JSON.parse((await call(boss, { do: "find", terms })).text) as { rows: { place: string; id: string; kind: string }[]; seen: string };
+    expect(rows.map((r) => r.kind).sort()).toEqual(["access", "file", "outsider", "signin", "vendor"]);
+    const copy = await call(boss, { do: "download", terms, rows });
+    expect([copy.status, copy.headers.get("content-type")]).toEqual([200, "application/zip"]);
+    expect(copy.text).toContain(words); expect(copy.text).toContain("Pat Gone");
+    const done = await call(boss, { do: "erase", terms, rows, seen, reason: "asked" });
+    expect(done.status, done.text).toBe(200);
+    const { number } = JSON.parse(done.text);
+    expect((await guest.go(`/files/${id}/x`)).status).not.toBe(200);
+    expect((await new Visitor().send("/login", { email: mail, password })).status).toBe(200);
+    expect((await admin(`${REST_URL}/business_records?id=eq.vprivac`, "GET"))[0].data).toMatchObject({ name: "Gone Lights", contact: `Deleted person ${number}`, email: "deleted@deleted.invalid" });
+    expect(JSON.parse((await boss.go("/api/personal")).text).past.find((p: { number: number }) => p.number === number)).toMatchObject({ deleted: 4, cleaned: 1, offsite: 1 });
+    expect((await boss.go("/api/personal", json("PUT", { category: "visitors", months: 12, ownerId: null }))).status).toBe(200);
+  });
+});

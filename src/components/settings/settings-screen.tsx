@@ -10,6 +10,7 @@ import { HistoryView } from "./history-view";
 import { IntegrationsView } from "./integrations-view";
 import { McpView } from "./mcp-view";
 import { KnowledgeView } from "./knowledge-view";
+import { PersonalDataView } from "./personal-data";
 import { TeamsView } from "./people-views";
 import { RolesScreen, UsersScreen } from "./real-access";
 
@@ -23,6 +24,7 @@ const VIEWS = [
   { id: "integrations", label: "Integrations & APIs", View: IntegrationsView },
   { id: "mcp", label: "AI & MCP", View: McpView },
   { id: "knowledge", label: "Company knowledge", View: KnowledgeView },
+  { id: "personal", label: "Personal data", View: PersonalDataView },
   { id: "history", label: "Change history", View: HistoryView },
 ];
 

@@ -65,7 +65,7 @@ const QUICK = ["What should I do next?", "What is late this week?", "What is due
 /** One conversation with Janus and the box to write in. It is the same on the page and in the small window. */
 export function JanusConversation({ talk, place, label, hello, onStart, onAnswer }: { talk: string; place: JanusPlace; label: string; hello: string; /** A first message made this conversation. */ onStart: (id: string) => void; onAnswer?: () => void }) {
   const [turns, setTurns] = useState<JanusTurn[]>([]), [problem, setProblem] = useState(""), [loading, setLoading] = useState(!!talk);
-  const shown = useRef(talk), heard = useRef(""), field = useRef<HTMLTextAreaElement>(null), box = useRef<HTMLDivElement>(null), lines = useRef<HTMLOListElement>(null);
+  const shown = useRef(talk), heard = useRef(""), started = useRef(""), opened = useRef(false), field = useRef<HTMLTextAreaElement>(null), box = useRef<HTMLDivElement>(null), lines = useRef<HTMLOListElement>(null);
   const key = `live|${talk || "new"}`, busy = turns.at(-1)?.state === "running";
   const change = (id: string, next: (t: JanusTurn) => JanusTurn) => setTurns((all) => all.map((t) => (t.id === id ? next(t) : t)));
   const read = useCallback(async (id: string) => {
@@ -76,8 +76,10 @@ export function JanusConversation({ talk, place, label, hello, onStart, onAnswer
   }, []);
   useEffect(() => {
     field.current?.focus();
-    if (shown.current === talk && heard.current === talk && talk) return;
-    shown.current = talk; heard.current = ""; setTurns([]); setProblem(""); setLoading(!!talk);
+    // Started here a moment ago: its lines are already on the page, even when the answer came first, or the message went out before this ran at all.
+    const first = !opened.current; opened.current = true;
+    if (started.current && (first || (shown.current === talk && started.current === talk))) return;
+    shown.current = talk; heard.current = ""; started.current = ""; setTurns([]); setProblem(""); setLoading(!!talk);
     if (talk) void read(talk);
   }, [talk, read]);
   // An answer that started before this page was open.
@@ -99,7 +101,7 @@ export function JanusConversation({ talk, place, label, hello, onStart, onAnswer
     if (!r?.ok || !r.body) return ((await r?.json().catch(() => null)) as { error?: string } | null)?.error ?? DOWN;
     // Another conversation was opened in the meantime. This one is saved and waits there.
     if (shown.current !== talk) { onAnswer?.(); return ""; }
-    shown.current = id; heard.current = id;
+    shown.current = id; heard.current = id; started.current = id;
     setTurns((all) => [...all, { id: turn, asked: text.trim(), at: new Date().toISOString(), state: "running", answer: "", problem: "", model: "", sources: [], changes: [], step: "" }]);
     saveDraft(key, "");
     if (!talk) onStart(id);
