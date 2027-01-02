@@ -16,11 +16,15 @@ Copy this folder to `/opt/fon-janus` on the server. There:
 ./manage.sh model
 ```
 
-It asks for the AI service, the model and the key. The key stays in `/opt/fon-janus.env` on the server. Then:
+It asks for the AI service, its key and the model. The services are OpenRouter, OpenAI, Google Gemini, DeepSeek, Qwen, xAI, Kimi, Z.AI and Anthropic. It asks the service whether the key is right, and searches the names of its models. The model must be able to use tools.
+
+The keys stay on the server in `/opt/fon-janus-keys.env`, and Janus gets only the one of the service it uses. What people ask, and what Janus reads for them, goes to that company, so choose one that FoN accepts for its data. Then:
 
 ```bash
 ./manage.sh up && ./manage.sh portal-env
 ```
+
+To change the service or the model later, do the same again.
 
 Give the four settings in `/opt/fon-janus-portal.env` to the portal and start it again. Janus reads the list of tools from the portal when it starts, so the portal must be there first: run `docker compose restart` here after a version of the portal that changes the tools.
 
