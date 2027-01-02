@@ -300,5 +300,7 @@ export function createRecordSync<T extends { id: string }, S extends Saved>(o: O
     o.setAll(o.all().filter((r) => !saved.has(r.id)));
     change({ versions: Object.fromEntries(Object.entries(versions).filter(([id]) => !saved.has(id))) });
   }
-  return { start, touch, poke, isKnown, isWaiting, forget };
+  /** The version of a record that the database has, and whether something here is newer. */
+  const useVersion = (id: string) => { const s = state.use(); return { n: s.versions[id] ?? 0, waiting: s.waiting.includes(id) }; };
+  return { start, touch, poke, isKnown, isWaiting, forget, useVersion };
 }

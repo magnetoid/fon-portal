@@ -53,3 +53,15 @@ export function syncPages(personId: string): () => void {
   const stop = sync.start(personId);
   return () => { off(); stop(); };
 }
+
+/** True when everything that was written on this page is in the database. It waits a few seconds for what is on its way. */
+export async function pageSaved(pageId: string): Promise<boolean> {
+  for (let i = 0; i < 25 && sync.isWaiting(pageEntryId("page", pageId)); i++) await new Promise((r) => setTimeout(r, 200));
+  return !sync.isWaiting(pageEntryId("page", pageId));
+}
+export const readPagesAgain = () => sync.poke();
+/** For paper. Empty for a page that is only in this browser. */
+export function usePageVersion(pageId: string): string {
+  const { n, waiting } = sync.useVersion(pageEntryId("page", pageId));
+  return n ? `Version ${n}${waiting ? " with newer changes" : ""}` : "";
+}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { embedOf, linkCaption, PREVIEW_SIZES, type PreviewSize } from "@/data/embed";
+import { embedOf, PREVIEW_SIZES, type PreviewSize } from "@/data/embed";
 import { rememberRecord } from "@/data/last-opened-store";
 import { MODULE_NAMES } from "@/data/settings";
 import { blockMenu, findPages, isWritten, moveBlock, newBlock, nextType, PAGE_TEMPLATES, threadsOf, type Block, type BlockType, type Page } from "@/data/shared";
@@ -12,7 +12,8 @@ import { isSignedIn, mayRemove } from "@/data/me";
 import { usePlaces } from "@/data/setup-store";
 import { formatDate, safeLink, scopeLabel } from "@/data/work";
 import { useToday } from "@/data/work-store";
-import { assetById, versionOf } from "@/data/media";
+import { keepVersion } from "@/data/page-versions";
+import { usePageVersion } from "@/data/pages-sync";
 import { useMedia } from "@/data/media-store";
 import { LibraryBlock, PickForPage } from "../media/in-place";
 import { useWorkspace } from "../workspace";
@@ -21,6 +22,8 @@ import { FileField } from "../work/file-field";
 import { Embed } from "./embed";
 import { PageComments, type About } from "./page-comments";
 import { PageSharing } from "./page-share";
+import { CopyBlock } from "./copy-block";
+import { isPageShared, PageVersions } from "./page-versions";
 import { usePickList } from "./pick-list";
 import { SharedNote } from "./sample-shared";
 
@@ -83,7 +86,12 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
   const threads = threadsOf(useShared().comments ?? [], page);
   const openOn = (id: string) => threads.filter((t) => t.root.blockId === id && !t.root.resolved).length;
   const [removed, setRemoved] = useState<{ block: Block; index: number } | null>(null);
-  const save = (change: Partial<Page>) => saveShared("pages", { ...page, ...change, updatedAt: new Date().toISOString() });
+  const [looking, setLooking] = useState(false);
+  const save = (change: Partial<Page>) => {
+    // Shared pages have their earlier versions in the database.
+    if (!isPageShared(page)) keepVersion(page);
+    saveShared("pages", { ...page, ...change, updatedAt: new Date().toISOString() });
+  };
   const setBlocks = (blocks: Block[]) => save({ blocks });
   const change = (id: string, patch: Partial<Block>) => setBlocks(page.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
 
@@ -123,6 +131,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
         <SelectField label="Module" value={page.module} empty="None" options={modules} onChange={(module) => save({ module })} />
         <span className="inline-actions">
           <button type="button" className="button button-small" onClick={() => window.print()}>Print or save as PDF</button>
+          <button type="button" className="button button-small" onClick={() => setLooking(true)}>Earlier versions</button>
           {mayRemove(page) ? <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete “${page.title}” and its comments? Links to it stop working.`)) { removePage(page.id); onDeleted(); } }}>Delete page</button> : null}
         </span>
       </header>
@@ -146,6 +155,7 @@ function Editor({ page, onDeleted }: { page: Page; onDeleted: () => void }) {
       <p className="quiet paper-foot">Last changed {today ? formatDate(page.updatedAt.slice(0, 10), today) : ""}. Type / at the start of an empty line for more.</p>
       <PageComments page={page} threads={threads} about={about} onAbout={(blockId) => setAbout({ blockId, ask: 0 })} />
       <PageSharing page={page} />
+      {looking ? <PageVersions page={page} onClose={() => setLooking(false)} /> : null}
       <PrintCopy page={page} place={scopeLabel(scopes, page.scope)} />
     </article>
   );
@@ -216,21 +226,12 @@ function LinkedBlock({ scope, block: b, onChange }: { scope: string; block: Bloc
 
 /** What goes on paper: plain text instead of boxes, and captions for files that cannot be printed. */
 function PrintCopy({ page, place }: { page: Page; place: string }) {
-  const m = useMedia();
+  const m = useMedia(), version = usePageVersion(page.id);
   return (
     <div className="print-copy" aria-hidden="true">
       <h1>{page.title}</h1>
-      {page.blocks.map((b) => {
-        const url = safeLink(b.url ?? "");
-        if (b.type === "heading") return <h2 key={b.id}>{b.text}</h2>;
-        if (b.type === "divider") return <hr key={b.id} />;
-        if (b.type === "table") return <table key={b.id}><tbody>{b.rows?.map((r, i) => <tr key={i}>{r.map((c, n) => <td key={n}>{c}</td>)}</tr>)}</tbody></table>;
-        if (b.assetId) return <p key={b.id}>{b.text} ({assetById(m, b.assetId)?.name ?? "File"}, version {versionOf(m, { assetId: b.assetId, pin: b.pin ?? null })?.n ?? "none"})</p>;
-        if (b.type === "link") return <p key={b.id}>{linkCaption(b.url ?? "", b.text)}</p>;
-        if (b.type === "image") return <p key={b.id}>{b.text} {url ? `(${url})` : ""}</p>;
-        return <p key={b.id}>{b.type === "bullet" ? "• " : b.type === "todo" ? (b.done ? "☑ " : "☐ ") : ""}{b.text}</p>;
-      })}
-      <footer>{place} · Last changed {page.updatedAt.slice(0, 16).replace("T", " ")} UTC</footer>
+      {page.blocks.map((b) => <CopyBlock key={b.id} b={b} m={m} />)}
+      <footer>{place}{version ? ` · ${version}` : ""} · Last changed {page.updatedAt.slice(0, 16).replace("T", " ")} UTC</footer>
     </div>
   );
 }

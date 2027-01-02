@@ -3,6 +3,7 @@
 /** Keeps the calendar, pages and chat in this browser. For somebody who is signed in, pages-sync.ts and chat-sync.ts also keep them in the database. */
 import type { Act } from "./cases";
 import type { PageLink } from "./page-share";
+import { forgetPageVersions } from "./page-versions";
 import { createSavedState, watched } from "./saved-state";
 import { addPageComment, resolvePageComment, SAMPLE_SHARED, toggleReaction, type Page, type Shared } from "./shared";
 import type { ChatOp } from "./shared-chat";
@@ -22,7 +23,7 @@ export const setShared = update;
 /** Which page, comment or date a person changed or deleted, and what they did in the chat. Nothing when all starts again. */
 const changes = watched<[id?: string]>(), removals = watched<[id: string]>(), chat = watched<[op?: ChatOp]>();
 export const onSharedChange = changes.on, onSharedRemove = removals.on, onChat = chat.on;
-export function resetShared() { store.reset(); changes.tell(); chat.tell(); }
+export function resetShared() { store.reset(); forgetPageVersions(); changes.tell(); chat.tell(); }
 
 type Lists = "dates" | "pages" | "rooms";
 /** Replaces the record with the same id, or adds it. */

@@ -133,10 +133,13 @@ export const GROUPS: Group[] = [
         ["label:Search pages", "Finds words in titles and in the text."],
         ["button:Comment, 1 open", "Ask about one line. The comment stays next to it until somebody resolves it."],
         ["button:Share this page", "Makes a link for one reader outside FoN, until a day you choose."],
-        ["button:Print or save as PDF", "Prints the page without the menus."]] }],
+        ["button:Print or save as PDF", "Prints the page without the menus."]] },
+        { id: "page-versions", path: "/pages?page=p-guide", about: "The earlier versions of a page", before: ["click:button:Add a line", "type:Bring your own torch", "click:button:Earlier versions"], marks: [
+          ["css:dialog[open] .versions > nav button", "Who wrote, and when. The newest is on top."],
+          ["button:Bring this version back", "The title and the text come back. The page as it is now stays in the list, so you can undo this."]] }],
       steps: ["Choose a template on the left, and give the page a title.", "Write line by line. Type / at the start of an empty line for headings, lists, tables and files.", "Choose the episode and the module, so that others find the page.", "Share it when somebody outside has to read it: choose “Share this page”, and then “Get the address”, and send them the address yourself. You can switch the link off again."],
       example: "After the production meeting, choose “Meeting notes”, write the decisions, and mention people with @. They find it under Mentions.",
-      trouble: [["Somebody outside cannot open my link.", "It ended, was switched off, or somebody made a newer address. Choose “Get the address” once more under “Shared outside”."], ["Somebody else wrote on the same page.", "The portal keeps what both of you wrote. Where you both changed the same line, theirs shows, and the notice can put yours back."], ["A file on the page shows an old version.", "Set its version to “Newest approved”."]] },
+      trouble: [["Somebody deleted or changed something I need.", "Choose “Earlier versions” at the top of the page, find the time, and bring that version back. The portal keeps one before each person starts to write, and every fifteen minutes of a long turn."], ["Somebody outside cannot open my link.", "It ended, was switched off, or somebody made a newer address. Choose “Get the address” once more under “Shared outside”."], ["Somebody else wrote on the same page.", "The portal keeps what both of you wrote. Where you both changed the same line, theirs shows, and the notice can put yours back."], ["A file on the page shows an old version.", "Set its version to “Newest approved”."]] },
     { id: "chat", title: "Chat", href: "/chat", intro: "Short messages in channels and between two people. Decisions belong in the task or on the page.",
       shots: [{ id: "chat", path: "/chat", about: "A channel in the chat", marks: [
         ["button:New channel or message", "Open a channel for a subject, or write to one person."],
