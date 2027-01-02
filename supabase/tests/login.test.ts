@@ -225,11 +225,25 @@ describe("signing in", () => {
     expect((await v.go("/api/people/rights", json("PUT", [right]))).status).toBe(200);
     expect((await v.go("/api/people/rights", json("PUT", [right]))).status).toBe(409);
     const all = JSON.parse((await people()).text);
-    expect(all.people.find((p: { id: string }) => p.id === dora.id)).toEqual({ ...dora, version: 1, joined: false });
+    expect(all.people.find((p: { id: string }) => p.id === dora.id)).toEqual({ ...dora, ends: {}, version: 1, joined: false });
     expect(all.grants).toEqual({ "s2-e03|role:creative|Offers|approve": "allow" });
     expect(all.places[0]).toEqual({ id: "company", label: "Company" });
     expect(JSON.parse((await v.go("/api/me")).text).grants).toEqual(all.grants);
+    // A last day goes through the portal, and a day that is over does not.
+    const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    expect((await v.go("/api/people", json("PUT", { ...dora, version: 1, ends: { "s2-e03": days(-3) } }))).status).toBe(422);
+    expect((await v.go("/api/people", json("PUT", { ...dora, version: 1, ends: { "s2-e03": "soon" } }))).status).toBe(400);
+    expect((await v.go("/api/people", json("PUT", { ...dora, version: 1, ends: { "s2-e03": days(5) } }))).status).toBe(200);
+    expect(JSON.parse((await people()).text).people.find((p: { id: string }) => p.id === dora.id).ends).toEqual({ "s2-e03": days(5) });
     await admin(`${REST_URL}/people?id=eq.${person.id}`, "PATCH", { is_admin: false });
+    // After the last day in every place the same sign-in opens nothing, and with one place open it works again.
+    const own = await admin(`${REST_URL}/memberships?person_id=eq.${person.id}`, "GET") as { scope_id: string }[];
+    expect(own.length).toBeGreaterThan(0);
+    await admin(`${REST_URL}/memberships?person_id=eq.${person.id}`, "PATCH", { ends_on: days(-3) });
+    expect([(await v.go("/")).to, (await v.go("/api/business")).status, (await v.go("/api/me")).status]).toEqual(["/login?why=no-access", 401, 401]);
+    await admin(`${REST_URL}/memberships?person_id=eq.${person.id}`, "PATCH", { ends_on: days(3) });
+    expect(JSON.parse((await v.go("/api/me")).text).events.every((e: { until?: string }) => e.until === days(3))).toBe(true);
+    await admin(`${REST_URL}/memberships?person_id=eq.${person.id}`, "PATCH", { ends_on: null });
     expect((await v.go("/login")).to).toBe("/");
     expect(await new Visitor().send("/login?next=%2F%2Fevil.example", { email: "mila@fon.test", password })).toMatchObject({ status: 303, to: "/" });
   });

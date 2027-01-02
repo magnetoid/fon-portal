@@ -3,17 +3,24 @@
  * This only tidies the screens. The database checks every right itself.
  * Never call signInAs on the server: one server answers many people at once. asOwner is the one way around it.
  */
+import { dayAtFon } from "./access-end";
 import { accessFor, type Access, type Grants, type PortalFunction, type Right } from "./settings";
 import { setCurrentPerson, type WorkItem } from "./work";
 
 export type Me = {
   id: string; name: string; title: string; isAdmin: boolean;
   /** The company and the events this person belongs to, each with their role there. */
-  events: { id: string; name: string; role: string }[];
+  events: { id: string; name: string; role: string; /** Their last day there, when there is one. */ until?: string }[];
   colleagues: { id: string; name: string; /** The id of their team in Settings, or empty. */ team?: string }[];
   /** Exceptions to the roles that count for this person. Missing in what a device remembered before they existed. */
   grants?: Grants;
 };
+
+/** Without the places whose last day has passed. Empty for somebody who had places and has none any more. */
+export function stillOpen(who: Me, today = dayAtFon()): Me | null {
+  const events = who.events.filter((e) => !e.until || e.until >= today);
+  return events.length === who.events.length ? who : events.length || who.isAdmin ? { ...who, events } : null;
+}
 
 let me: Me | null = null;
 export function signInAs(next: Me | null) {

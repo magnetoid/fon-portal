@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettingsScreen } from "@/components/settings/settings-screen";
@@ -113,4 +113,22 @@ it("lists real people in their teams, and asks who takes over when one is switch
   const form = within(await screen.findByRole("dialog", { name: "Open work of Ben" }));
   await userEvent.selectOptions(form.getByLabelText("Give everything to"), "Ana"); await click("Hand over");
   expect(getWork().find((i) => i.id === "ours")!.ownerId).toBe(ANA);
+});
+
+it("gives a place a last day, and says when access has ended", async () => {
+  const ben = access.people[1];
+  ben.ends = { "s2-e03": "2020-01-01" };
+  open("users");
+  await screen.findByText("Lis Be Freaks: Creative (ended 1 Jan 2020)");
+  expect(screen.getByText("Access ended")).toBeTruthy();
+  await click("Manage Ben");
+  const form = within(screen.getByRole("dialog")), last = form.getByLabelText("Last day in Lis Be Freaks");
+  expect(form.queryByLabelText("Last day in Company")).toBeNull();
+  fireEvent.change(last, { target: { value: "2021-01-01" } }); await click("Save user");
+  expect([form.getByRole("alert").textContent, sent.length]).toEqual([expect.stringMatching(/has passed/), 0]);
+  fireEvent.change(last, { target: { value: "2099-06-30" } }); await click("Save user");
+  await waitFor(() => expect(sent.length).toBe(1));
+  expect(sent[0]).toMatchObject({ places: { "s2-e03": "creative" }, ends: { "s2-e03": "2099-06-30" } });
+  const p = sent[0] as PersonInput;
+  expect([p, { ...p, ends: { "s2-e03": "soon" } }, { ...p, ends: { "../x": "2099-06-30" } }].map(isPersonInput)).toEqual([true, false, false]);
 });

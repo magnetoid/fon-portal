@@ -6,7 +6,7 @@ import { forgetBusiness, syncBusiness } from "@/data/business-sync";
 import { forgetChat, syncChat } from "@/data/chat-sync";
 import { syncEvents } from "@/data/events-sync";
 import { syncFeedback } from "@/data/feedback-sync";
-import { signInAs, type Me } from "@/data/me";
+import { signInAs, stillOpen, type Me } from "@/data/me";
 import { keepProfile } from "@/data/people-store";
 import { forgetPeople, syncPeople } from "@/data/people-sync";
 import { syncPages } from "@/data/pages-sync";
@@ -50,7 +50,7 @@ export function useSignIn(): Me | null {
         const next = found?.id ? found : null;
         remember(next);
         now(next);
-      }).catch(() => now(remembered()));
+      }).catch(() => { const last = remembered(); now(last && stillOpen(last)); });
     }
     return () => { on = false; };
   }, [door, outside]);
@@ -60,6 +60,13 @@ export function useSignIn(): Me | null {
     const stops = [syncEvents(id), syncWork(id), syncSettings(id), syncSetup(id), syncFeedback(id), syncPages(id), syncChat(id), syncBusiness(id), syncPeople(id), syncReports(id)];
     return () => stops.forEach((stop) => stop());
   }, [id]);
+  // A page that stays open over the last day starts again, so nothing of that event stays on the screen.
+  useEffect(() => {
+    // When the clock of this computer is ahead, the server was right, and this must not go in circles.
+    if (!me?.events.some((e) => e.until) || stillOpen(me) !== me) return;
+    const look = setInterval(() => { if (stillOpen(me) !== me && navigator.onLine) location.reload(); }, 60_000);
+    return () => clearInterval(look);
+  }, [me]);
   return me;
 }
 

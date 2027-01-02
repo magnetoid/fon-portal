@@ -930,10 +930,13 @@ export const GROUPS: Group[] = [
           ["label:Role preset", "What they may do. You can change single rights later."],
           ["label:Lis Be Freaks", "Only the episodes they work on."],
           ["label:Active", "Switch a person off instead of deleting them."],
-          ["button:Save user", "Saves the person."]] }],
-      steps: ["Add the person with their work email, one role, and only their episodes.", "Choose “Password link” beside their name, and send them the link yourself. It works once, for one day. The portal sends no emails yet.", "Check with them what they can open.", "When somebody leaves, hand over their work first, and then switch them off."],
+          ["button:Save user", "Saves the person."]] },
+        { id: "user-last-day", path: "/settings?view=users", about: "A last day", before: ["click:button:Manage Marketing lead"], marks: [
+          ["label:Last day in Lis Be Freaks", "After this day the episode closes for this person."],
+          ["label:Last day in Company", "Leave it empty for no end."]] }],
+      steps: ["Add the person with their work email, one role, and only their episodes.", "Choose “Password link” beside their name, and send them the link yourself. It works once, for one day. The portal sends no emails yet.", "Check with them what they can open.", "For somebody who works with you for a while, choose “Last day” beside their episode. That day still counts, and then the episode closes by itself. Their other episodes stay open.", "When somebody leaves, hand over their work first, and then switch them off."],
       example: "A new designer works only on Lis Be Freaks. Choose the role Creative and this one episode.",
-      trouble: [["Somebody cannot open a screen.", "Look at their episodes first, and then at Roles & permissions."], ["The password link does not work.", "It was used, is older than a day, or a newer one was made. Make a new one."], ["Somebody forgot their password.", "Make a new password link for them. The old password works until they choose a new one."]] },
+      trouble: [["Somebody cannot open a screen.", "Look at their episodes first, also at the last day, and then at Roles & permissions."], ["“Access ended” stands beside a person.", "The last day in every episode has passed, so they cannot sign in. Choose a later day to let them in again."], ["The password link does not work.", "It was used, is older than a day, or a newer one was made. Make a new one."], ["Somebody forgot their password.", "Make a new password link for them. The old password works until they choose a new one."]] },
     { id: "roles", title: "Roles & permissions", href: "/settings?view=roles", intro: "What each role may read, edit, approve and share. A person can have an exception.",
       shots: [{ id: "roles", path: "/settings?view=roles", about: "Rights of a role", before: ["select:label:Role preset=Creative"], marks: [
         ["label:Episode", "Rights can differ between episodes."],

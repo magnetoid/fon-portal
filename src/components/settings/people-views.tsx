@@ -2,19 +2,22 @@
 
 import { useState } from "react";
 import { ADMIN_ID, canOpen, checkUser, PRESETS, type Team, type User } from "@/data/settings";
+import { endsOf, endText, whyNotEnds } from "@/data/access-end";
 import { saveRecord, useSettings, useTeams } from "@/data/settings-store";
 import { useWork } from "@/data/work-store";
 import { useScopes } from "@/data/setup-store";
 import type { ScopeOption } from "@/data/work";
 import { SelectField, TextField } from "../work/fields";
 import { FormModal } from "./form-modal";
+import { EndingSoon, LastDays } from "./last-days";
 import { HandOver, HandOverButton, openWorkOf } from "./hand-over";
 
 const has = (query: string, ...texts: string[]) => texts.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 
 function placesOf(user: User, scopes: ScopeOption[]) {
   const open = scopes.filter((s) => canOpen({ ...user, active: true }, s.id));
-  return open.length === scopes.length ? "All episodes" : open.map((s) => s.label).join(", ") || "No episodes";
+  const given = user.id === ADMIN_ID ? open : scopes.filter((s) => user.scopes.includes(s.id));
+  return given.length === scopes.length && !given.some((s) => user.ends?.[s.id]) ? "All episodes" : given.map((s) => s.label + endText(user.ends, s.id)).join(", ") || "No episodes";
 }
 
 export function UsersView() {
@@ -44,6 +47,7 @@ export function UsersView() {
         ))}
       </ul>
       {found.length ? null : <p className="empty">No users match.</p>}
+      <EndingSoon people={users} places={scopes} />
       {editing ? (
         <FormModal
           title={editing.name ? `Manage ${editing.name}` : "Add user"}
@@ -51,9 +55,9 @@ export function UsersView() {
           saveLabel="Save user"
           onClose={() => setEditing(null)}
           onSave={(user) => {
-            const wrong = checkUser(user, users);
+            const old = users.find((u) => u.id === user.id), wrong = checkUser(user, users) || whyNotEnds(endsOf(user.ends, user.scopes), old?.ends);
             if (wrong) return wrong;
-            const next = { ...user, name: user.name.trim() }, before = users.find((u) => u.id === user.id);
+            const next = { ...user, name: user.name.trim(), ends: endsOf(user.ends, user.scopes) }, before = users.find((u) => u.id === user.id);
             saveRecord("users", next);
             const left = before && ((before.active && !next.active) || (!!before.teamId && before.teamId !== next.teamId) || before.scopes.some((s) => !next.scopes.includes(s)));
             if (left && openWorkOf(work, next.id).length) setLeaving(next);
@@ -76,6 +80,7 @@ export function UsersView() {
                   </label>
                 ))}
               </fieldset>
+              {user.id === ADMIN_ID ? null : <LastDays places={scopes.filter((s) => user.scopes.includes(s.id))} ends={user.ends} onChange={(ends) => set({ ends })} />}
               <label className="check"><input type="checkbox" checked={user.active} onChange={(e) => set({ active: e.target.checked })} /> Active</label>
             </>
           )}

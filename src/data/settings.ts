@@ -1,11 +1,12 @@
 /** Settings: sample records and the rules behind them. Nothing here grants access, sends mail or connects a service. */
+import { hasEnded, type Ends } from "./access-end";
 import { SAMPLE_EPISODES, scopesOf } from "./setup";
 import type { About } from "./step-mail";
 import { SAMPLE_STAFF, type Scope } from "./work";
 
 export type Defaults = { organisation: string; timeZone: string; format: "en-GB" | "en-US"; delay: number; sender: string; replyTo: string; queue: boolean; /** Days for alerts.ts. Missing means the usual ones. */ quiet?: number; above?: number };
 export type Team = { id: string; name: string; description: string };
-export type User = { id: string; name: string; email: string; title: string; teamId: string; presetId: string; scopes: Scope[]; active: boolean };
+export type User = { id: string; name: string; email: string; title: string; teamId: string; presetId: string; scopes: Scope[]; /** The last day in an episode, where there is one. */ ends?: Ends; active: boolean };
 
 /* ---------- Roles & permissions ---------- */
 
@@ -55,7 +56,7 @@ function presetAllows(presetId: string, fn: PortalFunction, right: Right) {
 
 export const ADMIN_ID = "admin";
 /** The main administrator can open every episode, also new ones. */
-export const canOpen = (user: User, scope: Scope) => user.active && (user.id === ADMIN_ID || user.scopes.includes(scope));
+export const canOpen = (user: User, scope: Scope) => user.active && (user.id === ADMIN_ID || (user.scopes.includes(scope) && !hasEnded(user.ends, scope)));
 
 export type Grants = Record<string, "allow" | "deny">;
 /** A subject is "role:<preset>" or "person:<user>". */
