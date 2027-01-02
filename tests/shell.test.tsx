@@ -8,7 +8,7 @@ import { TopBar } from "@/components/top-bar";
 import { WorkspaceProvider } from "@/components/workspace";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams() }));
 
 beforeEach(() => {
   push.mockClear();

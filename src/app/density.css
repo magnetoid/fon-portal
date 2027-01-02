@@ -2,12 +2,12 @@
 .look { min-width: 0; margin: 16px 0 0; }
 .look legend { float: left; width: 100%; margin-bottom: 16px; padding: 0; font-size: 19.7px; font-weight: 700; letter-spacing: -.013em; }
 .look-choices { clear: both; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-bottom: 14px; }
-.look-choices label { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.look-choices label { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); cursor: pointer; }
 .look-choices label:hover { border-color: var(--edge); }
 .look-choices label:has(:checked) { border-color: var(--brand); background: var(--brand-tint); }
 .look-choices input { flex: none; accent-color: var(--brand); }
 .look-choices small { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 12px; line-height: 1.4; }
-.look-picture { flex: none; display: flex; width: 74px; height: 52px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.look-picture { flex: none; display: flex; width: 74px; height: 52px; overflow: hidden; border: 1px solid var(--line); border-radius: calc(6px * var(--round)); background: var(--paper); }
 .look-picture > i { width: 9px; background: var(--wash-strong); }
 .look-picture > span { flex: 1; display: grid; align-content: start; gap: 4px; padding: 6px; }
 .look-picture b { height: 4px; border-radius: 2px; background: var(--edge); }

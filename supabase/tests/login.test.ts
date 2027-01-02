@@ -700,3 +700,110 @@ describe("agents and password links", () => {
     expect((await new Visitor().send("/set-password", { link: key, password: next, again: next })).status).toBe(200);
   });
 });
+
+/** The real Janus in portal mode, with pretend-model.mjs in place of the AI model. */
+describe("Janus", () => {
+  const { MODEL_URL, JANUS_TEST_URL } = process.env as Record<string, string>;
+  const mia = new Visitor(), leo = new Visitor(), json = (method: string, body: object): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const ids: Record<string, string> = {}, place = { scope: "s2-e03", page: "Tasks", record: "", name: "" };
+  type Turn = { id: string; state: string; answer: string; problem: string; model: string; sources: { title: string; href: string }[]; changes: { id: string; title: string; state: string; href: string; lines: { name: string; from: string; to: string }[] }[] };
+  beforeAll(async () => {
+    for (const [name, v, preset] of [["mia", mia, "full"], ["leo", leo, "creative"]] as const) {
+      const [p] = await admin(`${REST_URL}/people`, "POST", { email: `janus-${name}@fon.test`, name: `${name} Test` });
+      ids[name] = p.id;
+      await admin(`${REST_URL}/memberships`, "POST", [{ person_id: p.id, scope_id: "s2-e03", preset_id: preset }, ...(name === "mia" ? [{ person_id: p.id, scope_id: "company", preset_id: preset }] : [])]);
+      await admin(`${AUTH_URL}/admin/users`, "POST", { email: `janus-${name}@fon.test`, password, email_confirm: true });
+      expect((await v.send("/login", { email: `janus-${name}@fon.test`, password })).status).toBe(303);
+    }
+    for (let i = 0; i < 100 && !(await fetch(`${JANUS_TEST_URL}/health`).catch(() => null))?.ok; i++) await new Promise((go) => setTimeout(go, 500));
+  }, 60_000);
+  const ask = async (v: Visitor, text: string, talk: string = crypto.randomUUID()) => {
+    const r = await v.go("/api/janus", json("POST", { talk, text, place }));
+    const events = r.status === 200 ? r.text.trim().split("\n").map((l) => JSON.parse(l)) : [];
+    return { talk, status: r.status, text: r.text, events, turn: events.at(-1)?.end as Turn };
+  };
+  const decide = async (v: Visitor, id: string, yes: boolean) => v.go("/api/janus/decide", json("POST", { id, yes }));
+
+  it("is off at first, and only those who run the company switch it on", async () => {
+    expect((await ask(mia, "say Hello")).text).toContain("Janus is switched off.");
+    expect((await leo.go("/api/janus/settings", json("PUT", { on: true, monthTokens: 20_000_000 }))).status).toBe(403);
+    expect(JSON.parse((await mia.go("/api/janus/settings", json("PUT", { on: true, monthTokens: 20_000_000 }))).text)).toMatchObject({ ready: true, on: true, answers: true, model: "pretend" });
+  });
+  it("answers bit by bit, remembers the conversation, and keeps it to one person", async () => {
+    const a = await ask(mia, "say Hello there, this is a longer answer that arrives in more than one piece.");
+    expect(a.turn).toMatchObject({ state: "answered", answer: "Hello there, this is a longer answer that arrives in more than one piece.", model: "pretend" });
+    expect(a.events.filter((e) => "text" in e).length).toBeGreaterThan(1);
+    expect((await ask(mia, "say Again", a.talk)).turn.answer).toBe("Again");
+    const seen = await (await fetch(`${MODEL_URL}/test/last`)).json() as { system: string; turns: number; tools: string[] };
+    expect(seen.turns).toBe(3);
+    expect(seen.system).toContain("You help mia Test."); expect(seen.tools).toContain("find_tasks"); expect(seen.tools.length).toBe(15);
+    expect(JSON.parse((await mia.go(`/api/janus?talk=${a.talk}`)).text).map((t: Turn) => t.answer)).toHaveLength(2);
+    expect([(await leo.go(`/api/janus?talk=${a.talk}`)).status, (await ask(leo, "say Hi", a.talk)).status, (await leo.go(`/api/janus?talk=${a.talk}`, { method: "DELETE" })).status]).toEqual([404, 404, 404]);
+    expect((await mia.go(`/api/janus?talk=${a.talk}`, { method: "DELETE" })).status).toBe(200);
+    expect((await mia.go(`/api/janus?talk=${a.talk}`)).status).toBe(404);
+  });
+  it("reads with the rights of the person who asks, and prepares changes that the person saves", async () => {
+    const made = await ask(mia, `call save_task ${JSON.stringify({ title: "Order the lights", event: "s2-e03", due: "2027-04-01", owner: ids.mia })}`);
+    expect(made.turn.answer).toContain("Do not say that it is done");
+    const [c] = made.turn.changes;
+    expect(c).toMatchObject({ title: "Add the task “Order the lights”", state: "waiting" });
+    expect(c.lines).toEqual(expect.arrayContaining([{ name: "Owner", from: "", to: "mia Test" }, { name: "Due date", from: "", to: "2027-04-01" }]));
+    const find = async (v: Visitor) => JSON.parse((await v.go("/api/work")).text).filter((w: { title: string }) => w.title.startsWith("Order the lights"));
+    expect(await find(mia)).toEqual([]);
+    expect((await decide(leo, c.id, true)).status).toBe(404);
+    const both = await Promise.all([decide(mia, c.id, true), decide(mia, c.id, true)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const [w] = await find(mia);
+    expect(w).toMatchObject({ id: c.id, due: "2027-04-01", ownerId: ids.mia, creatorId: ids.mia, version: 1 });
+    expect((await mia.go(`/api/work/history?id=${w.id}`)).text).toContain("mia Test with Janus");
+
+    const read = await ask(mia, `call read_task {"id":"${w.id}"}`);
+    expect(read.turn.answer).toContain("Order the lights"); expect(read.turn.sources).toEqual([{ title: "Order the lights", href: `/projects-tasks?record=${w.id}` }]); expect(read.events.some((e) => e.step === "Read a task")).toBe(true);
+    // Somebody else changed it after Janus prepared this. Nothing is overwritten.
+    const late = (await ask(mia, `call save_task {"id":"${w.id}","title":"Order the lights today"}`)).turn.changes[0];
+    expect(late.lines).toEqual([{ name: "Title", from: "Order the lights", to: "Order the lights today" }]);
+    expect((await mia.go("/api/work", json("PUT", { ...w, due: "2027-04-02" }))).status).toBe(200);
+    expect(JSON.parse((await decide(mia, late.id, true)).text)).toMatchObject({ state: "failed", problem: expect.stringMatching(/Somebody changed it/) });
+    expect((await find(mia))[0]).toMatchObject({ title: "Order the lights", due: "2027-04-02" });
+    expect(JSON.parse((await decide(mia, late.id, false)).text)).toMatchObject({ state: "dropped" });
+    // What cannot be saved never becomes a question for the person.
+    const bad = await ask(mia, `call save_task {"title":"X","event":"s2-e03","owner":"${crypto.randomUUID()}"}\ncall save_task {"id":"${w.id}","status":"nonsense"}`);
+    expect(bad.turn.changes).toEqual([]); expect(bad.turn.answer).toContain("There is no such person");
+
+    // Leo belongs to one event, and sees nothing of the company.
+    await mia.go("/api/work", json("PUT", { ...w, id: crypto.randomUUID(), title: "Company secret", scope: "company", version: 0 }));
+    expect((await ask(mia, 'call find_tasks {"text":"Company secret"}')).turn.answer).toContain("Company secret");
+    const leos = (await ask(leo, 'call find_tasks {"text":"Company secret"}\ncall portal_overview')).turn.answer;
+    expect(leos).toContain('"found":0'); expect(leos).toContain("leo Test"); expect(leos).not.toContain("workingFor\":{\"id\":\"" + ids.mia);
+  });
+  it("prepares pages, dates, comments and lists as well", async () => {
+    const t = (await ask(mia, `call save_page {"title":"Lights","event":"s2-e03","add":[{"type":"text","text":"Warm white"}]}\ncall add_date {"title":"Lights arrive","date":"2027-04-02","event":"s2-e03"}\ncall propose_import {"kind":"supplier","source":"Chat","rows":[{"key":"1","where":"Chat","values":{"name":"Lumen Janus"}}]}`)).turn;
+    expect(t.changes.map((c) => [c.title, c.state])).toEqual([["Add the page “Lights”", "waiting"], ["Add the date “Lights arrive”", "waiting"]]);
+    for (const c of t.changes) expect(JSON.parse((await decide(mia, c.id, true)).text)).toEqual({ state: "applied", problem: "" });
+    const pages = (await mia.go("/api/pages")).text;
+    expect(pages).toContain("Warm white"); expect(pages).toContain("Lights arrive");
+    expect(t.answer).toContain('"waiting":true'); expect((await mia.go("/api/imports")).text).toContain("Lumen Janus");
+  });
+  it("stops, and saves an answer that nobody waited for", async () => {
+    const talk = crypto.randomUUID(), now = async () => (JSON.parse((await mia.go(`/api/janus?talk=${talk}`)).text) as Turn[]).at(-1)!;
+    const until = async (state: string) => { for (let i = 0; i < 60; i++) { const t = await now(); if (t.state === state) return t; await new Promise((go) => setTimeout(go, 250)); } return now(); };
+    const long = ask(mia, "wait 20 Late", talk);
+    await new Promise((go) => setTimeout(go, 1500));
+    expect((await now()).state).toBe("running"); expect((await ask(mia, "say More", talk)).status).toBe(409);
+    expect((await mia.go("/api/janus/stop", json("POST", { talk }))).status).toBe(200);
+    expect((await long).turn.state).toBe("stopped");
+    const gone = new AbortController(), left = mia.go("/api/janus", { ...json("POST", { talk, text: "wait 2 Still here", place }), signal: gone.signal }).catch(() => null);
+    await new Promise((go) => setTimeout(go, 900)); gone.abort(); await left;
+    expect(await until("answered")).toMatchObject({ answer: "Still here" });
+  });
+  it("lets nobody in without a pass that the portal signed", async () => {
+    const mcp = (method: string, headers: Record<string, string> = {}) => fetch(`${PORTAL_URL}/api/janus/mcp`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { name: "find_tasks", arguments: {} } }) });
+    const list = await (await mcp("tools/list")).text();
+    expect(list).toContain("find_tasks"); expect(list).not.toContain("mia");
+    const part = (x: object) => Buffer.from(JSON.stringify(x)).toString("base64url"), claims = { iss: "https://portal.freaks-of-nature", aud: "janus-portal", sub: ids.mia, org_id: "fon", jti: "x", exp: Math.floor(Date.now() / 1000) + 300 };
+    for (const pass of ["", "x", `${part({ alg: "none" })}.${part(claims)}.`, `${part({ alg: "ES256" })}.${part(claims)}.${"A".repeat(86)}`]) expect((await mcp("tools/call", { Authorization: `Bearer ${pass}` })).status, pass.slice(0, 20)).toBe(401);
+    expect((await mcp("tools/list", { Origin: "https://evil.test" })).status).toBe(403);
+    expect((await fetch(`${JANUS_TEST_URL}/api/sessions`)).status).toBe(401);
+    expect([(await new Visitor().go("/api/janus")).status, (await new Visitor().go("/api/janus/settings")).status]).toEqual([401, 401]);
+  });
+});

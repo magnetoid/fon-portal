@@ -12,11 +12,15 @@ export async function enter(request: Request): Promise<{ agent: Agent; as: <T>(r
   const db = asOutside(), set = settings();
   if (!db || !set) return Response.json({ error: "Access for agents is not switched on here." }, { status: 503 });
   const sent = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "", key = sent.startsWith(KEY_START) ? sent.slice(KEY_START.length) : "";
-  if (!isKey(key)) return Response.json({ error: "Send the key as “Authorization: Bearer …”. People make keys in Settings, Integrations & APIs." }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+  if (!isKey(key)) return Response.json({ error: "Send the key as “Authorization: Bearer …”. People make keys in Settings, AI & MCP." }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
   const hash = hashOf(key), found = await db.rpc("agent_enter", { hash });
   if (found.error) return refused(found.error, found.status);
   const agent = found.data as Agent;
-  const client = createClient(set.url, set.key, { global: { headers: { Authorization: `Bearer ${process.env.SUPABASE_OUTSIDE_KEY}`, "x-agent-key": hash } }, auth: { persistSession: false, autoRefreshToken: false } });
-  agents.set(client, agent.me);
-  return { agent, as: (run) => forAgent.run(client, run) };
+  return { agent, as: workAs(hash, agent.me) };
+}
+/** Everything inside is done as this person, with the key or pass behind the hash. The database checks that hash with each request. */
+export function workAs(hash: string, me: Me) {
+  const set = settings()!, client = createClient(set.url, set.key, { global: { headers: { Authorization: `Bearer ${process.env.SUPABASE_OUTSIDE_KEY}`, "x-agent-key": hash } }, auth: { persistSession: false, autoRefreshToken: false } });
+  agents.set(client, me);
+  return <T,>(run: () => Promise<T>): Promise<T> => forAgent.run(client, run);
 }

@@ -1,0 +1,26 @@
+# Janus for the portal of Freaks of Nature, apart from every other Janus on the server.
+# It has no public address: only the portal reaches it, as "fon-janus". Started by manage.sh.
+name: fon-janus
+services:
+  janus:
+    build: .
+    image: fon-janus:live
+    restart: unless-stopped
+    networks: { portal: { aliases: [fon-janus] } }
+    env_file: [/opt/fon-janus.env]
+    environment: { PORTAL_MCP_URL: "${PORTAL_URL:?}/api/janus/mcp" }
+    volumes: ["data:/data"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8642/health', timeout=3)"], interval: 30s, timeout: 5s, retries: 3, start_period: 1m }
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 2
+networks:
+  # Made by the platform that runs the portal, so it must exist first.
+  portal: { name: "${PORTAL_NETWORK:?}", external: true }
+volumes:
+  data: {}

@@ -19,7 +19,7 @@ secrets=/opt/fon-portal-checks.env
 dc() { docker compose --env-file "$secrets" "$@"; }
 run() { dc run --rm --no-deps -T app sh -c "$1" < /dev/null; }
 stop() {
-  dc --profile tools rm -sf db auth rest gateway portal google > /dev/null 2>&1 || true
+  dc --profile tools rm -sf db auth rest gateway janus model portal google > /dev/null 2>&1 || true
   COMPOSE_PROJECT_NAME=fon-supabase-test-2 dc --profile tools rm -sf db auth rest gateway > /dev/null 2>&1 || true
   docker volume rm -f fon-supabase-test_db fon-supabase-test-2_db > /dev/null 2>&1 || true
 }
@@ -28,6 +28,9 @@ trap stop EXIT
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 pass() { local body; body="$(printf '{"alg":"HS256","typ":"JWT"}' | b64).$(printf '{"role":"%s","exp":4102444800}' "$1" | b64)"; printf %s "$body.$(printf %s "$body" | openssl dgst -sha256 -hmac "$(. "$secrets"; printf %s "$JWT_SECRET")" -binary | b64)"; }
 PORTAL_KEY="$(pass anon)" OUTSIDE_KEY="$(pass fon_outside)"; export PORTAL_KEY OUTSIDE_KEY
+# A new key pair each time, for the passes that the portal signs for Janus.
+pem="$(openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt)"
+JANUS_KEY="$(openssl rand -hex 24)" JANUS_SECRET="$(printf '%s\n' "$pem" | base64 -w0)" JANUS_PUBLIC="$(printf '%s\n' "$pem" | openssl pkey -pubout | base64 -w0)"; export JANUS_KEY JANUS_SECRET JANUS_PUBLIC
 [ "$what" != serve ] || export PORTAL_PORT=3430
 run 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.lock; }'
 
@@ -42,9 +45,9 @@ start() {
 }
 suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
 database() { start; suites access; }
-database_2() { start; suites outside files media creative agents connections imports; }
+database_2() { start; suites outside files media creative agents connections imports janus; }
 login() {
-  dc up -d portal google < /dev/null
+  dc up -d portal google janus model < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'
 }
 failed=0; pids=(); logs=$(mktemp -d)
@@ -58,6 +61,7 @@ if [ "$what" != db ]; then
   part tests-1 run 'npx vitest run --maxWorkers=3 --shard=1/2'
   part tests-2 run 'npx vitest run --maxWorkers=3 --shard=2/2'
   part build run 'npm run typecheck && npm run build'
+  part janus dc --profile tools build -q janus
 fi
 report() { for p in "${pids[@]}"; do if wait "${p%%:*}"; then echo "ok      ${p#*:}"; else echo "FAILED  ${p#*:}"; failed=1; fi; done; }
 report; shown=("${pids[@]}")

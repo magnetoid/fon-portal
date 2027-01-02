@@ -6,6 +6,8 @@ import { changePerson, type Person } from "@/data/people";
 import { changePeople, usePeople } from "@/data/people-store";
 import { useSettings } from "@/data/settings-store";
 import { CURRENT_PERSON_ID } from "@/data/work";
+import { setLook, setTheme, useLook, useTheme } from "@/data/theme";
+import { LOOKS } from "@/data/theme-script";
 import { TextField } from "../work/fields";
 import { PeoplePage, TeamCard } from "./parts";
 import { PhotoField } from "./photo";
@@ -15,25 +17,37 @@ export function ProfileScreen() {
   return (
     <PeoplePage title="My profile" note="What colleagues see about you. Sign-in and permissions are separate.">
       {me ? <Editor key={JSON.stringify({ ...me, photo: "" })} me={me} /> : <p className="empty">Your record is missing. Reset people below to bring it back.</p>}
-      <Look />
+      <Appearance />
     </PeoplePage>
   );
 }
 
-/** The choice shows at once, so there is nothing to save. */
-function Look() {
-  const density = useDensity();
+/** Every choice shows at once, so there is nothing to save. */
+function Appearance() {
+  const density = useDensity(), look = useLook(), theme = useTheme();
   return (
-    <fieldset className="panel look">
-      <legend>How the portal looks</legend>
-      <div className="look-choices">{DENSITIES.map((d) => (
+    <fieldset className="panel look" id="appearance">
+      <legend>Appearance</legend>
+      <h3>Theme</h3>
+      <div className="look-choices look-themes" role="radiogroup" aria-label="Theme">{LOOKS.map((l) => (
+        <label key={l.id}>
+          <span className="look-sample" data-look={l.id} data-theme={theme} aria-hidden="true"><i><b /><b /><b /><b /></i><span><em /><u /><u /><s /><s /></span></span>
+          <span><input type="radio" name="look" checked={look === l.id} onChange={() => setLook(l.id)} /><b>{l.label}</b><small>{l.note}</small></span>
+        </label>
+      ))}</div>
+      <h3>Light or dark</h3>
+      <div className="look-choices" role="radiogroup" aria-label="Light or dark">{([["light", "Light", "Dark text on a light page."], ["dark", "Dark", "Light text on a dark page. Also in your menu, top right."]] as const).map(([id, label, note]) => (
+        <label key={id}><input type="radio" name="theme" checked={theme === id} onChange={() => setTheme(id)} /><span><b>{label}</b><small>{note}</small></span></label>
+      ))}</div>
+      <h3>Space</h3>
+      <div className="look-choices" role="radiogroup" aria-label="Space">{DENSITIES.map((d) => (
         <label key={d.id}>
           <input type="radio" name="density" checked={density === d.id} onChange={() => setDensity(d.id)} />
           <span className={`look-picture look-${d.id}`} aria-hidden="true"><i /><span><b /><b /><b /><b /></span></span>
           <span><b>{d.label}</b><small>{d.note}</small></span>
         </label>
       ))}</div>
-      <p className="quiet">Only you see this choice. It is kept in this browser.</p>
+      <p className="quiet">Only you see these choices. They are kept in this browser, so choose again on another computer or phone.</p>
     </fieldset>
   );
 }

@@ -54,7 +54,7 @@ services:
     working_dir: /app
     volumes: ["../..:/app:ro", "modules:/app/node_modules:ro"]
     command: ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
-    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", GOOGLE_TEST_URL: "http://google:8080", FILES_DIR: /data, NEXT_TELEMETRY_DISABLED: "1" }
+    environment: { NODE_ENV: production, SUPABASE_URL: "http://gateway:8000", SUPABASE_PUBLISHABLE_KEY: "${PORTAL_KEY:-}", SUPABASE_OUTSIDE_KEY: "${OUTSIDE_KEY:-}", GOOGLE_TEST_URL: "http://google:8080", JANUS_URL: "http://127.0.0.1:8642", JANUS_API_KEY: "${JANUS_KEY:-}", JANUS_PRIVATE_KEY: "${JANUS_SECRET:-}", JANUS_MODEL: pretend, FILES_DIR: /data, NEXT_TELEMETRY_DISABLED: "1" }
     tmpfs: ["/data:size=64m"]
     ports: ["127.0.0.1:${PORTAL_PORT:-0}:3000"]
     mem_limit: 1g
@@ -66,12 +66,28 @@ services:
     volumes: ["../tests/pretend-google.mjs:/google.mjs:ro"]
     command: ["node", "/google.mjs"]
     mem_limit: 128m
+  # The real Janus with a program in place of the AI model. It shares the network of the portal, because it takes an address without TLS only on its own machine.
+  janus:
+    build: ../../janus
+    image: fon-janus:checks
+    profiles: ["tools"]
+    network_mode: "service:portal"
+    depends_on: [portal, model]
+    environment: { API_SERVER_KEY: "${JANUS_KEY:-}", PORTAL_PUBLIC_KEY: "${JANUS_PUBLIC:-}", PORTAL_MCP_URL: "http://127.0.0.1:3000/api/janus/mcp", JANUS_PROVIDER: custom, JANUS_MODEL: pretend, JANUS_BASE_URL: "http://model:8081/v1" }
+    restart: on-failure
+    mem_limit: 1g
+  model:
+    image: node:24.24.0-bookworm-slim
+    profiles: ["tools"]
+    volumes: ["../tests/pretend-model.mjs:/model.mjs:ro"]
+    command: ["node", "/model.mjs"]
+    mem_limit: 128m
   app:
     image: node:24.24.0-bookworm-slim
     profiles: ["tools"]
     working_dir: /app
     volumes: ["../..:/app", "modules:/app/node_modules", "npm:/root/.npm"]
-    environment: { JWT_SECRET: "${JWT_SECRET}", AUTH_URL: http://auth:9999, REST_URL: http://rest:3000, PORTAL_URL: http://portal:3000, GOOGLE_URL: "http://google:8080", NEXT_TELEMETRY_DISABLED: "1" }
+    environment: { JWT_SECRET: "${JWT_SECRET}", AUTH_URL: http://auth:9999, REST_URL: http://rest:3000, PORTAL_URL: http://portal:3000, GOOGLE_URL: "http://google:8080", MODEL_URL: "http://model:8081", JANUS_TEST_URL: "http://portal:8642", NEXT_TELEMETRY_DISABLED: "1" }
     mem_limit: 6g
     cpu_shares: 256
     cpus: 2.5

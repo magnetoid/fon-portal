@@ -5,8 +5,9 @@ import { Problem } from "../purchases/parts";
 import { TextField } from "../work/fields";
 import { AgentAccess } from "./agent-access";
 import { ImportLists } from "./imports";
+import { JanusAccess } from "./janus-access";
 
-/** Everything about agents in one place: what waits for approval, the keys, and how to connect. */
+/** Everything about agents in one place: Janus, what waits for approval, the keys, and how to connect. */
 export function McpView() {
   const [copied, setCopied] = useState(false), [problem, setProblem] = useState("");
   const [address, setAddress] = useState("");
@@ -14,6 +15,7 @@ export function McpView() {
   const copy = () => navigator.clipboard.writeText(address).then(() => setCopied(true), () => setProblem("Your browser did not copy it. Select the text and copy it yourself."));
   return (
     <section>
+      <JanusAccess />
       <ImportLists />
       <AgentAccess />
       <section className="panel" aria-labelledby="mcp-connect">

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { episodeChoices, isStaff, ROLES } from "@/data/dashboard";
 import { useSetup } from "@/data/setup-store";
+import { Crumbs } from "./crumbs";
 import { Select } from "./select";
 import { Account } from "./account";
 import { SearchDialog } from "./search-dialog";
@@ -18,6 +19,8 @@ export function TopBar() {
 
   return (
     <header className="top-bar">
+      <Crumbs />
+      <div className="top-tools">
       {staff || !mayPreview ? <><label className="episode-picker">
         <span>Episode</span>
         <Select value={episodeId} onChange={(e) => setEpisodeId(e.target.value)}>
@@ -36,6 +39,7 @@ export function TopBar() {
         <optgroup label="Outside FoN">{options(false)}</optgroup>
       </Select> : null}
       <Account />
+      </div>
     </header>
   );
 }

@@ -23,19 +23,19 @@ export const FIRST_DAY = ["find-your-way", "my-work", "projects-tasks", "chat", 
 
 export const GROUPS: Group[] = [
   { id: "start", title: "Start here", about: "Find your way, your work and your settings.", topics: [
-    { id: "find-your-way", title: "Find your way", href: "/", intro: "Every screen has the same frame: the menu on the left, the episode and the search at the top, and your own menu on the right.",
+    { id: "find-your-way", title: "Find your way", href: "/", intro: "Every screen has the same frame: the menu on the left, and at the top where you are. The episode, the search and your own menu are at the top on the right.",
       shots: [
-        { id: "frame", path: "/", about: "Company Home with the menu and the top bar", marks: [
+        { id: "frame", path: "/budget", about: "A screen with the menu and the top bar", marks: [
+          ["css:.crumbs", "Where you are. Choose a name to go back up."],
           ["css:.top-bar select", "Choose the episode you work on. Every screen then shows that episode. “All operations” shows everything you may see."],
           ["button:Search workspace", "Search screens, tasks, people, files and events. Press ⌘ K on a Mac or Ctrl K on Windows to open it from anywhere."],
           ["button:Your menu", "Your own menu: personal settings, your work, this help, and feedback."],
-          ["css:.side-menu a[href='/my-work']", "The main menu. A green number says how many things wait for you there."],
-          ["button:Developer help", "A question mark next to a title explains that one screen."]] },
+          ["css:.side-menu a[href='/my-work']", "The main menu. A green number says how many things wait for you there."]] },
         { id: "search", path: "/", about: "The search with a few letters typed", before: ["click:button:Search workspace", "type:nova"], marks: [
           ["css:dialog[open] input", "Type any word, such as a name, a title or a number like B-001."],
           ["css:dialog[open] a", "Pick a result with the mouse, or with the arrow keys and Enter."]] },
         { id: "user-menu", path: "/", about: "The menu of the person, open", before: ["click:button:Your menu"], marks: [
-          ["link:Personal settings", "Your name, photo, contact details, and how the portal looks for you."],
+          ["link:Personal settings", "Your name, photo, contact details, and the appearance of the portal for you."],
           ["link:Help for this screen", "Opens the guide for the screen you are on."],
           ["link:Guide for your role", "One page with what your role does first. You can print it."],
           ["switch:Dark mode", "Light text on a dark page, for the evening or a dark stage. Only you see it."],
@@ -45,6 +45,7 @@ export const GROUPS: Group[] = [
       trouble: [["A screen looks empty.", "Look at the episode at the top. You may have another episode chosen."], ["A menu item that a colleague has is missing.", "Your role does not open that part. Ask a person with full access."]] },
     { id: "company-home", title: "Company Home", href: "/", intro: "The first page after you sign in. It has shortcuts to your last work, messages that mention you, and the episodes.",
       shots: [{ id: "home", path: "/", about: "Company Home", marks: [
+          ["button:Developer help", "A question mark next to a title explains that one screen."],
         ["link:Last working record", "Goes back to the last task or page you opened."],
         ["link:Episode Command Center", "The whole event on one page: what is decided and what is late."],
         ["button:Mark as seen", "Clears the list after you have read who wrote your name."],
@@ -67,18 +68,20 @@ export const GROUPS: Group[] = [
       steps: ["Open a task in the list. Its details show on the right.", "Set the status to “In progress” when you start.", "Write questions and answers in the comments, not in private messages.", "When the work is ready, set “Pending approval”. The person who reviews finds it in their own My Work.", "Take a task that nobody has with “Take it”.", "Look at “Needs your help”. Open a task there, and write a comment or give it another owner or date."],
       example: "“Approve the artist announcement” is late. Open it, read the brief, set the status to Done, and write “Approved, please publish today @Marketing lead”.",
       trouble: [["A task I finished is still here.", "Its status is not Done yet. Finished work shows only with “Show completed”."], ["A task says that nothing has happened.", "It was started and nobody changed it for some days. Write a comment, set “Blocked”, or move the date. Then the line goes away."], ["Why does somebody else see my late task?", "After some days the person above you in People sees it too, so that they can help. The days are set in Settings, Workspace defaults."], ["Somebody else’s work is in my list.", "Look at the choice “Owner”. Set it to yourself."]] },
-    { id: "profile", title: "Your profile and how the portal looks", href: "/profile", intro: "What colleagues see about you, and your own choice between a compact and a roomy view.",
+    { id: "profile", title: "Your profile and how the portal looks", href: "/profile", intro: "What colleagues see about you, and your own choice of theme, light or dark, and space.",
       shots: [{ id: "profile", path: "/profile", about: "The personal settings", marks: [
         ["button:Add a photo", "Your photo shows next to your name everywhere. You choose which part of it."],
         ["label:Colleagues can email me", "Nobody sees your address or number until you allow it here."],
         ["label:Away", "Say that you are away, so that nobody waits for you."],
         ["button:Save profile", "Saves your details. Your card on the right shows what colleagues see."]] },
-        { id: "profile-look", path: "/profile", about: "The choice between Compact and Expanded", marks: [
+        { id: "profile-look", path: "/profile", about: "Appearance", marks: [
+          ["label:Storefront", "A theme changes the colours, the menu and the corners. Freaks of Nature is the main one."],
+          ["label:Dark", "Light text on a dark page. It goes with every theme."],
           ["label:Compact", "Little space between things, so more fits on the screen."],
           ["label:Expanded", "More space between things. Text and the menu stay the same size."]] }],
-      steps: ["Open your menu in the top right corner and choose “Personal settings”.", "Fill in your details and save.", "Choose Compact or Expanded. The change shows at once, in this browser only."],
+      steps: ["Open your menu in the top right corner and choose “Personal settings”.", "Fill in your details and save.", "Under Appearance choose a theme, light or dark, and how much space you want. It shows at once, in this browser only."],
       example: "You go on holiday for a week. Choose “Away”, write until when, and save. Your card then says so.",
-      trouble: [["I cannot change my role here.", "Roles and access are set by a person with full access, under Settings."], ["On another computer the portal looks different.", "The choice of the view is kept in each browser. Choose it there too."]] },
+      trouble: [["I cannot change my role here.", "Roles and access are set by a person with full access, under Settings."], ["On another computer the portal looks different.", "Your appearance is kept in each browser. Choose it there too."]] },
     { id: "feedback", title: "Give feedback or report a mistake", href: "/feedback", intro: "Tell the team what is wrong or missing. The portal adds a picture of the page and any errors by itself.",
       shots: [{ id: "feedback", path: "/my-work", about: "The feedback window", before: ["click:button:Your menu", "click:button:Give feedback"], marks: [
         ["css:dialog[open] textarea", "Say what you wanted to do, and what happened."],
@@ -144,15 +147,15 @@ export const GROUPS: Group[] = [
       steps: ["Choose a channel on the left.", "Write your message. Type @ and a name to call somebody.", "Attach the task you talk about.", "Pass a good answer on as company knowledge."],
       example: "The venue sends new load-in times. Write it in # production, attach the page with the plan, and mention Production lead.",
       trouble: [["I do not see a channel.", "Channels belong to an episode. You see those of your episodes."], ["Nobody answers.", "Mention the person with @, or make a task when it has to be done by a day."]] },
-    { id: "assistant", title: "The assistant and Janus", href: "/janus", intro: "Ask what waits, who has something, or where to change it. For now it answers from the records of the portal. No AI model is connected yet.",
+    { id: "assistant", title: "The assistant and Janus", href: "/janus", intro: "Ask what waits, who has something, or where to change it. Where Janus is switched on, it answers in your own language. Until then the portal answers from its own records.",
       shots: [{ id: "assistant", path: "/projects-tasks", about: "The assistant, open next to a screen", before: ["click:button:Assistant"], marks: [
         ["button:What should I do next?", "A few questions to start with."],
         ["label:Ask about this workspace", "Ask in your own words, about the screen you are on."],
         ["link:Open Janus", "The same talk on a whole page, with your earlier ones."],
         ["button:Close", "Closes it. Your conversation stays."]] }],
-      steps: ["Open “Assistant” in the bottom right corner.", "Ask one thing at a time, with names and dates.", "Read what it found, and open the record to check it.", "When it prepares a change, you decide whether to save it."],
+      steps: ["Open “Assistant” in the bottom right corner, or “Janus” in the menu on the left, right below Company Home.", "Ask one thing at a time, with names and dates.", "Read what it found, and open the record to check it.", "When it prepares a change, you decide whether to save it."],
       example: "Ask “What is due today?”. You get a list with links, and can open each one.",
-      trouble: [["It does not know the answer.", "It finds only what is written in the portal and what your role may read."]] },
+      trouble: [["It does not know the answer.", "It finds only what is written in the portal and what your role may read."], ["Janus says “Not connected”.", "Somebody who runs the company switches it on in Settings, AI & MCP."], ["Can others read my conversation?", "No. With Janus it is saved for you alone, and you can delete it."]] },
     { id: "archive", title: "Archive", href: "/archive", intro: "Events that took place, and ideas that never opened. They stay apart, so that a plan is never counted as a result.",
       shots: [{ id: "archive", path: "/archive", about: "The archive", marks: [
         ["heading:Past events", "What took place, with what the team learned."],
@@ -976,7 +979,7 @@ export const GROUPS: Group[] = [
         { id: "agents", path: "/settings?view=mcp", about: "Access for agents", before: ["click:css:.finance-more summary"], marks: [
         ["button:New key", "Makes a key for one agent. It shows once."],
         ["css:.finance-more summary", "What an agent can and cannot do."]] }],
-      steps: ["Choose “New key”, and name the agent. To bring in lists it needs “Read and change”.", "Copy the address and the key into the settings of the AI tool.", "Give the agent a file, and ask it to propose the suppliers, sponsor companies, costs or tasks in it.", "Look at the rows here: what is new, what changes, what is already there, and what has a problem.", "Take the mark away from rows you do not want, and choose “Approve”.", "Stop the key when you no longer need it. The agent is out at once."],
+      steps: ["Switch Janus on here for everybody in the team, and set how much it may use in a month.", "For another AI tool choose “New key”, and name the agent. To bring in lists it needs “Read and change”.", "Copy the address and the key into the settings of the AI tool.", "Give the agent a file, and ask it to propose the suppliers, sponsor companies, costs or tasks in it.", "Look at the rows here: what is new, what changes, what is already there, and what has a problem.", "Take the mark away from rows you do not want, and choose “Approve”.", "Stop the key when you no longer need it. The agent is out at once."],
       example: "Give the agent the supplier sheet and say “Propose these to the portal”. Next month, give it the same sheet again: only new and changed rows show up.",
       trouble: [["A row says “Problem”.", "Read the reason beside it. Correct it in the file, and ask the agent to send the list again."], ["The portal refuses the whole list.", "It had an email address, a phone number or a column that the portal does not take. Personal data is not imported yet."], ["The agent says that a person has to do it.", "Decisions, money, publishing, sharing, access and deleting stay with people. Do that step in the portal."], ["The agent cannot connect.", "The key ended or was stopped, or the tool offers only a sign-in window. It needs a place for an “Authorization” header."], ["The agent sees less than I expect.", "It sees what you may see. Chat and files stay closed to it."]] },
     { id: "knowledge", title: "Company knowledge", href: "/settings?view=knowledge", intro: "Facts that staff, the assistant and visitors may be given. One fact in one place.",

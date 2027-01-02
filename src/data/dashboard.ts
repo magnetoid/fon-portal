@@ -42,6 +42,7 @@ const FULL_ACCESS_ONLY = ["/setup", "/settings"];
 
 const MENU: MenuItem[] = [
   { label: "Company Home", href: "/", icon: "home", group: "main" },
+  { label: "Janus", href: "/janus", icon: "chat", group: "main" },
   { label: "My Work", href: "/my-work", icon: "check", group: "main" },
   { label: "Workspaces", href: "/workspaces", icon: "grid", group: "main" },
   { label: "Website CMS", href: "/website-cms", icon: "page", group: "main" },
@@ -101,11 +102,10 @@ export function searchItems(roleId: string, episodes: Episode[], episodeId: stri
     ...workspaceTiles(episodes, episodeId).filter((tile) => tile.title !== "Last episode"),
     ...directoryTiles(episodes, episodeId),
     ...episodes.filter((e) => e.status === "active" && !e.illustrative).map((e) => ({ title: e.name, note: `${e.city} · ${e.code}`, href: workspaceHref(e.id) })),
-    ...menuFor(roleId).map((item) => ({ title: item.label, note: "", href: item.href })),
+    ...menuFor(roleId).map((item) => ({ title: item.label, note: item.href === "/janus" ? "Talk with the assistant on a whole page" : "", href: item.href })),
     { title: "Archive", note: "Past events and ideas that never opened", href: "/archive" },
     ...episodes.filter((e) => e.status === "archived").map((e) => ({ title: e.name, note: `${e.archived!.kind === "held" ? "Past event" : "Never opened"} · ${e.code}`, href: `/archive?episode=${e.id}` })),
     { title: "Help", note: "Every part of the portal, with pictures", href: "/help" },
-    { title: "Janus", note: "Talk with the assistant on a whole page", href: "/janus" },
     { title: "Google files", note: "Folders that FoN keeps in Google Drive", href: "/google-files" },
     { title: "Cases", note: "Agreements with crew, vendors, artists, partners and sponsors", href: "/cases" },
     { title: "Outside access", note: "Invitations, portals and arrival instructions", href: "/outside-access" },

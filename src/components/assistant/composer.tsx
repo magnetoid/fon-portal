@@ -37,37 +37,43 @@ function Dictate({ onText }: { onText: (text: string) => void }) {
 }
 
 /** One box for the message, files, the tool, the model, dictation and sending. What is typed stays until it is sent. */
-export function Composer({ id, label, tools, tool, onTool, model, onModel, scope, attach = true, field, children, onSend }: {
-  id: string; label: string; tools: readonly { id: string; label: string }[]; tool: string; onTool: (tool: string) => void; model: string; onModel: (model: string) => void;
-  scope: string; attach?: boolean; field?: ElementRef<HTMLTextAreaElement>; children?: ReactNode; onSend: (text: string, files: Turn["files"]) => string;
+export function Composer({ id, label, tools, tool = "", onTool = () => {}, model = "", onModel = () => {}, scope = "", attach = true, field, children, onSend, onStop }: {
+  id: string; label: string; /** Without tools there is nothing to choose. */ tools?: readonly { id: string; label: string }[]; tool?: string; onTool?: (tool: string) => void; model?: string; onModel?: (model: string) => void;
+  scope?: string; attach?: boolean; field?: ElementRef<HTMLTextAreaElement>; children?: ReactNode; onSend: (text: string, files: Turn["files"]) => string | Promise<string>; /** While an answer is made, this takes the place of sending. */ onStop?: () => void;
 }) {
   const text = useAssistant().drafts[id] ?? "";
   const media = useMedia();
   const [files, setFiles] = useState<Turn["files"]>([]);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState("");
-  function submit() {
-    const bad = onSend(text, files);
+  const sending = useRef(false);
+  async function submit() {
+    if (sending.current) return;
+    sending.current = true;
+    const sent = onSend(text, files), bad = typeof sent === "string" ? sent : await sent;
+    sending.current = false;
     setProblem(bad);
     if (!bad) setFiles([]);
   }
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); }
   }
   return (
-    <form className="ask-box" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
+    <form className="ask-box" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <label><span className="sr-only">{label}</span><textarea ref={field} rows={2} placeholder={label} value={text} onKeyDown={onKeyDown} onChange={(e) => { saveDraft(id, e.target.value); setProblem(""); }} /></label>
       {files.length ? <ul className="ask-box-files">{files.map((f) => <li key={f.assetId}>{f.name}<button type="button" className="text-button" aria-label={`Take off ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>Take off</button></li>)}</ul> : null}
       {problem ? <p role="alert" className="field-error">{problem}</p> : null}
-      <div className="ask-box-row">
-        <SelectField label="Tool" value={tool} options={tools} onChange={onTool} />
-        <SelectField label="Model" value={model} options={MODELS} onChange={onModel} />
-        {children}
-      </div>
+      {tools ? (
+        <div className="ask-box-row">
+          <SelectField label="Tool" value={tool} options={tools} onChange={onTool} />
+          <SelectField label="Model" value={model} options={MODELS} onChange={onModel} />
+          {children}
+        </div>
+      ) : null}
       <div className="ask-box-row">
         <Dictate onText={(t) => { if (t) addToDraft(id, t); }} />
         {attach ? <button type="button" className="button button-small" onClick={() => setPicking(true)}>Attach</button> : null}
-        <button className="button button-primary button-small">Send</button>
+        {onStop ? <button key="stop" type="button" className="button button-primary button-small" onClick={onStop}>Stop</button> : <button key="send" className="button button-primary button-small">Send</button>}
       </div>
       {picking ? <PickFile title="Attach a file" scope={scope} saveLabel="Attach" pin={false} onPick={(r) => { const a = assetById(media, r.assetId); if (a && !files.some((f) => f.assetId === a.id)) setFiles([...files, { ...r, name: a.name }]); }} onClose={() => setPicking(false)} /> : null}
     </form>

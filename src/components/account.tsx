@@ -74,7 +74,7 @@ export function Account() {
             <small>{mayPreview ? `Previewing as ${role}` : role}</small>
           </div>
           <nav aria-label="Your menu" onClick={() => setOpen(false)}>
-            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/my-work">My Work</Link><Link href="/help">Help</Link>{here ? <Link href={`/help?topic=${here.id}`}>Help for this screen</Link> : null}<Link href="/role-guides">Guide for your role</Link></> : null}
+            {staff ? <><Link href="/profile">Personal settings</Link><Link href="/profile#appearance">Appearance</Link><Link href="/my-work">My Work</Link><Link href="/help">Help</Link>{here ? <Link href={`/help?topic=${here.id}`}>Help for this screen</Link> : null}<Link href="/role-guides">Guide for your role</Link></> : null}
             {mayOpen(roleId, "/settings") ? <Link href="/settings">Workspace settings</Link> : null}
           </nav>
           <div className="account-part">

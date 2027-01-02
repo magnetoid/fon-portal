@@ -1,7 +1,7 @@
 "use client";
 
 import { useDensity } from "@/data/density";
-import { isWebsite, useTheme } from "@/data/theme";
+import { isWebsite, useLook, useTheme } from "@/data/theme";
 import { useKeeper } from "@/data/offline-store";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, type ReactNode } from "react";
@@ -28,6 +28,10 @@ export function Frame({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
   }, [dark]);
+  const picked = useLook(), look = isWebsite(path) ? "fon" : picked;
+  useLayoutEffect(() => {
+    if (look === "fon") delete document.documentElement.dataset.look; else document.documentElement.dataset.look = look;
+  }, [look]);
   if (alone) return children;
   return (
     <>

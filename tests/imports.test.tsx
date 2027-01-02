@@ -76,6 +76,7 @@ describe("the page", () => {
     let waiting = [{ id: "i1", kind: "supplier", scope: "company", source: "Vendors.xlsx", agent: "Janus", madeAt: "2027-01-01T10:00:00.000Z", rows, seen: "abc" }];
     globalThis.fetch = async (to, init) => {
       if (String(to) === "/api/me") return Response.json(me);
+    if (String(to).startsWith("/api/janus")) return Response.json({ error: "Not here" }, { status: 404 });
       if (String(to) === "/api/imports?count=1") return Response.json({ waiting: 1 });
       if (init?.method === "POST") { sent.push(JSON.parse(String(init.body))); waiting = []; return Response.json({ added: 1, changed: 0, same: 0, left: 1 }); }
       return Response.json(String(to).startsWith("/api/imports") ? { waiting, past: [] } : []);

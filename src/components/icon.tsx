@@ -5,6 +5,7 @@ const PATHS = {
   sliders: "M3 7h9M18 7h3M3 17h3M12 17h9M15 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM9 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   inbox: "M3 12l3-8h12l3 8v8H3zM3 12h5l1 3h6l1-3h5",
+  chat: "M4 4h16v12H11l-5 4v-4H4zM8 8.5h8M8 11.5h5",
   gear: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
   brain: "M9 3a4 4 0 0 0-6 4 4 4 0 0 0-1 7 4 4 0 0 0 7 6M15 3a4 4 0 0 1 6 4 4 4 0 0 1 1 7 4 4 0 0 1-7 6M12 2v20M7 8l5 3 5-3M7 16l5-3 5 3",
   board: "M3 4h18v16H3zM9 4v16M15 4v16",

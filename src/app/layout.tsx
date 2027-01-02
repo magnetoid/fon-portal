@@ -11,6 +11,7 @@ import "./motion.css";
 import "./select.css";
 import "./help.css";
 import "./density.css";
+import "./themes.css";
 
 // Stand-in for Stolzl until Disrupt supplies the font files and licence.
 const font = Sora({ subsets: ["latin"], variable: "--font-brand" });
