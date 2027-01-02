@@ -1,5 +1,6 @@
 "use client";
 
+import { FileTextNote } from "../file-hits";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { addNote, addVersion, allowAgain, approved, askReview, block, editAsset, emptyFile, folderPath, isPlayable, kindLabel, latest, readTime, relink, resolveNote, review, setUse, timeText, versionOf, type Asset, type FileInput } from "@/data/media";
@@ -60,6 +61,7 @@ export function AssetRecord({ a, d }: { a: Asset; d: Data }) {
           {canApprove ? (blocked?.kind === "withdrawn" ? <button type="button" className="text-button" onClick={() => setProblem(changeMedia((s, act) => allowAgain(s, a.id, act)))}>Allow it again</button> : blocked ? null : <button type="button" className="text-button" onClick={() => setDoing("withdrawn")}>Withdraw from use</button>) : null}
           {blocked ? null : <FileLink link={v.link}>Open the original</FileLink>}
         </div>
+        {a.kind === "document" && !blocked ? <FileTextNote link={v.link} /> : null}
         <Problem text={problem} />
       </section>
       <div className="two-columns">

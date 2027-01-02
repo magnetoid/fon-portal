@@ -96,6 +96,9 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 .search-results a:last-child { margin-bottom: 12px; }
 .search-results a[aria-selected="true"] { background: var(--brand-tint); }
 .search-results small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 12px; }
+.search-results .excerpt { overflow-wrap: anywhere; line-height: 1.45; }
+.search-results mark { padding: 0 2px; border-radius: 3px; background: var(--brand-tint); color: var(--brand-ink); font-weight: 700; }
+.search-results a[aria-selected="true"] mark { background: none; padding: 0; text-decoration: underline; }
 .search-empty { color: var(--ink-soft); }
 .search-empty:not(:empty) { padding: 22px 24px; }
 .help-dialog { max-width: 420px; padding: 24px; }

@@ -13,7 +13,7 @@ import { settings, whoIs } from "./supabase";
 
 /** Null where files are not switched on. */
 export const folder = () => process.env.FILES_DIR || null;
-const pathOf = (id: string) => { if (!isUuid(id) || !folder()) throw new Error("Not a file"); return join(folder()!, id.toLowerCase()); };
+export const pathOf = (id: string) => { if (!isUuid(id) || !folder()) throw new Error("Not a file"); return join(folder()!, id.toLowerCase()); };
 export const sizeOf = async (id: string) => (await stat(pathOf(id)).catch(() => null))?.size ?? 0;
 export const removeFile = (id: string) => rm(pathOf(id), { force: true });
 

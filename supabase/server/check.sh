@@ -46,7 +46,7 @@ start() {
 }
 suites() { local x; for x in "$@"; do run "npx vitest run --config supabase/tests/vitest.config.mts $x"; done; }
 database() { start; suites access; }
-database_2() { start; suites outside files media creative agents connections imports janus personal cv ends channels; }
+database_2() { start; suites outside files media creative agents connections imports janus personal cv ends channels file-texts; }
 login() {
   dc up -d portal google janus model < /dev/null
   run 'npx vitest run --config supabase/tests/vitest.config.mts login'
@@ -64,7 +64,7 @@ if [ "$what" != db ] && [ "$what" != suite ]; then
   part tests-1 run 'npx vitest run --maxWorkers=3 --shard=1/2'
   part tests-2 run 'npx vitest run --maxWorkers=3 --shard=2/2'
   part build run 'npm run typecheck && npm run build'
-  part janus dc --profile tools build -q janus
+  part janus dc --profile tools build -q janus portal
 fi
 report() { for p in "${pids[@]}"; do if wait "${p%%:*}"; then echo "ok      ${p#*:}"; else echo "FAILED  ${p#*:}"; failed=1; fi; done; }
 report; shown=("${pids[@]}")

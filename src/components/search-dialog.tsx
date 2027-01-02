@@ -15,6 +15,9 @@ import { useHiring, usePeople } from "@/data/people-store";
 import { useProduction } from "@/data/production-store";
 import { usePurchasing } from "@/data/purchases-store";
 import { searchRecords } from "@/data/search";
+import type { SearchItem } from "@/data/dashboard";
+import { stateText } from "@/data/file-search";
+import { useFileHits } from "./file-hits";
 import { useAccess, useSettings } from "@/data/settings-store";
 import { useScopes, useSetup } from "@/data/setup-store";
 import { useShared } from "@/data/shared-store";
@@ -58,7 +61,9 @@ export function SearchDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, assets, campaigns, placements, releases, coverage, pages, users, documents, scopes }, query)];
+  const files = useFileHits(query);
+  const results: (SearchItem & { file?: (typeof files.hits)[number] })[] = [...searchItems(roleId, episodes, episodeId, query), ...searchRecords(roleId, { work, cases, people, vacancies, bookings, approvals, purchases, vendors, requirements, incidents, accounts, opportunities, expenses, products, assets, campaigns, placements, releases, coverage, pages, users, documents, scopes }, query),
+    ...files.hits.map((file) => ({ title: file.name, note: ["Uploaded file", file.label].filter(Boolean).join(" · "), href: file.href, file }))];
 
   function open() {
     if (dialog.current?.open) return;
@@ -91,7 +96,8 @@ export function SearchDialog() {
       setActive((active + step + results.length) % results.length);
     } else if (event.key === "Enter" && results[active]) {
       event.preventDefault();
-      router.push(results[active].href);
+      if (results[active].file) window.open(results[active].href, "_blank", "noopener");
+      else router.push(results[active].href);
       close();
     }
   }
@@ -128,23 +134,24 @@ export function SearchDialog() {
           />
         </div>
         <div id="search-results" role="listbox" aria-label="Results" className="search-results">
-          {results.map((item, i) => (
-            <Link
-              key={`${item.href} ${item.title} ${i}`}
-              id={`search-result-${i}`}
-              role="option"
-              aria-selected={i === active}
-              tabIndex={-1}
-              href={item.href}
-              onClick={close}
-              onMouseMove={() => setActive(i)}
-            >
-              <b>{item.title}</b>{" "}
-              {item.note ? <small>{item.note}</small> : null}
-            </Link>
-          ))}
+          {results.map((item, i) => {
+            const own = { id: `search-result-${i}`, role: "option", "aria-selected": i === active, tabIndex: -1, onClick: close, onMouseMove: () => setActive(i) };
+            const f = item.file;
+            // A file opens beside the portal. A Link would fetch it before anybody asks.
+            return f ? (
+              <a key={`file ${f.id}`} {...own} href={f.href} target="_blank" rel="noopener noreferrer">
+                <b>{item.title}</b> <small>{item.note}</small>{" "}
+                {f.hit ? <small className="excerpt">{f.before}<mark>{f.hit}</mark>{f.after}</small> : stateText(f.state) ? <small>{stateText(f.state)}</small> : null}
+              </a>
+            ) : (
+              <Link key={`${item.href} ${item.title} ${i}`} {...own} href={item.href}>
+                <b>{item.title}</b>{" "}
+                {item.note ? <small>{item.note}</small> : null}
+              </Link>
+            );
+          })}
         </div>
-        <p role="status" className="search-empty">{results.length ? "" : `Nothing matches “${query.trim()}”.`}</p>
+        <p role="status" className="search-empty">{results.length ? "" : files.looking ? "Looking inside files…" : `Nothing matches “${query.trim()}”.`}</p>
       </dialog>
     </>
   );

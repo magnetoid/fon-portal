@@ -32,7 +32,7 @@ export const GROUPS: Group[] = [
           ["button:Your menu", "Your own menu: personal settings, your work, this help, and feedback."],
           ["css:.side-menu a[href='/my-work']", "The main menu. A green number says how many things wait for you there."]] },
         { id: "search", path: "/", about: "The search with a few letters typed", before: ["click:button:Search workspace", "type:nova"], marks: [
-          ["css:dialog[open] input", "Type any word, such as a name, a title or a number like B-001."],
+          ["css:dialog[open] input", "Type any word, such as a name, a title or a number like B-001. Words inside uploaded PDF, Word, Excel and PowerPoint files are found too."],
           ["css:dialog[open] a", "Pick a result with the mouse, or with the arrow keys and Enter."]] },
         { id: "user-menu", path: "/", about: "The menu of the person, open", before: ["click:button:Your menu"], marks: [
           ["link:Personal settings", "Your name, photo, contact details, and the appearance of the portal for you."],
@@ -42,7 +42,7 @@ export const GROUPS: Group[] = [
           ["button:Give feedback", "Something is wrong or missing? This takes a picture of the whole page and sends it with your words."]] }],
       steps: ["Choose the episode at the top.", "Open a part of the portal from the menu on the left, or search for it.", "Modules such as Artists or Finance are on the page Workspaces, and have tabs for their own screens.", "Go back with the back button of your browser. Nothing you saved is lost."],
       example: "You need the offer for Nova Prado. Press ⌘ K, type “nova”, and open the booking. You do not have to know which module it is in.",
-      trouble: [["A screen looks empty.", "Look at the episode at the top. You may have another episode chosen."], ["A menu item that a colleague has is missing.", "Your role does not open that part. Ask a person with full access."]] },
+      trouble: [["A screen looks empty.", "Look at the episode at the top. You may have another episode chosen."], ["A menu item that a colleague has is missing.", "Your role does not open that part. Ask a person with full access."], ["The search does not find the words in a file.", "You find only files that you may open. A scan has no text inside, only a picture of it, and old files such as .doc and .xls are found by their name only. A new file can take a minute."]] },
     { id: "company-home", title: "Company Home", href: "/", intro: "The first page after you sign in. It has shortcuts to your last work, messages that mention you, and the episodes.",
       shots: [{ id: "home", path: "/", about: "Company Home", marks: [
           ["button:Developer help", "A question mark next to a title explains that one screen."],

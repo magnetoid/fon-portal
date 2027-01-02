@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { PIECE, typeOf, whyNotCv, whyNotSent } from "@/data/files";
 import { isUuid } from "@/data/shared-work";
 import { blocked, failed } from "@/lib/attempts";
+import { readWaiting } from "@/lib/file-reader";
 import { addPiece, hashOf, headOf, removeFile, sizeOf, uploads } from "@/lib/files";
 import { PRIVATE as headers, refused, say } from "@/lib/session";
 import { LATER, sentBy, tooMany } from "@/lib/site";
@@ -30,7 +32,10 @@ export async function POST(request: Request) {
     const type = typeOf(name, await headOf(id));
     if (!type) return say("The content of this file does not fit its name. Export it again, or paste a link.", 422);
     const { error, status } = await db.finish(id, type, await hashOf(id));
-    return error ? refused(error, status) : Response.json({}, { headers });
+    if (error) return refused(error, status);
+    // The words inside, for the search. Nobody waits for it.
+    after(readWaiting);
+    return Response.json({}, { headers });
   }
   if (typeof sent?.name !== "string" || !Number.isSafeInteger(sent.size)) return say("This is not complete.", 400);
   const file = { name: sent.name, size: sent.size as number }, bad = db.cv ? whyNotCv(file) : whyNotSent(file);

@@ -12,6 +12,7 @@ The Freaks of Nature portal. So far, on sample data: the dashboard (Company Home
 - Settings: rules in `src/data/settings.ts`, saved in the browser by `src/data/settings-store.ts`.
 - Setup: rules in `src/data/setup.ts`, `plan.ts` (money) and `catalogue.ts` (work list), saved by `src/data/setup-store.ts`.
 - Shared workspace: rules in `src/data/shared.ts`, `modules.ts` and `search.ts`, saved by `src/data/shared-store.ts`.
+- Text inside uploaded files: the server reads it after the upload (`src/lib/file-reader.ts`, `file-text.ts`; PDFs need `pdftotext`), and `search_files` in the database finds it for people who may open the file.
 - Cases: rules in `src/data/cases.ts`, saved by `src/data/cases-store.ts`. `outsideView` decides what an outside party may see.
 - People: the chart is in `src/data/people.ts`, hiring, shifts and hours in `src/data/hiring.ts`, both saved by `src/data/people-store.ts`. `candidateView` decides what a candidate may see.
 - Artists: rules in `src/data/artists.ts`, saved by `src/data/artists-store.ts`. Agreed terms open an artist case, which holds the contract and the advancing. `artistView` decides what an artist or agent may see.

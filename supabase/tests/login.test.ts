@@ -1,6 +1,6 @@
 /** Uses the built portal the way a visitor does: opens pages, sends the real forms, keeps the cookies. */
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { real, realRecords, toRows } from "./outside-records";
 
 const { AUTH_URL, REST_URL, PORTAL_URL, JWT_SECRET } = process.env as Record<string, string>;
@@ -354,6 +354,20 @@ describe("people outside FoN", () => {
   const begin = async (v: Visitor, name: string, size: number) => JSON.parse((await v.go("/api/files", json({ name, size }))).text).id as string;
   const send = async (v: Visitor, name: string, text: string) => { const bytes = new Uint8Array(Buffer.from(text, "latin1")), id = await begin(v, name, bytes.length); expect((await put(v, id, 0, bytes)).status).toBe(200); expect((await v.go("/api/files", json({ id }))).status).toBe(200); return id; };
   const statuses = (id: string, ...who: Visitor[]) => Promise.all(who.map(async (v) => (await v.go(`/files/${id}/x`)).status));
+
+  it("finds the words inside an uploaded PDF, on their page, and says when a file has none", async () => {
+    const page = (words: string) => `BT /F1 12 Tf 20 100 Td (${words}) Tj ET`, objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>", ...[5, 6].map((n) => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents ${n} 0 R/Resources<</Font<</F1 7 0 R>>>>>>`),
+      ...["Welcome", "Quartzite stage opens late"].map((w) => `<</Length ${page(w).length}>>stream\n${page(w)}\nendstream`), "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
+    let pdf = "%PDF-1.4\n"; const places = objects.map((o, i) => { const at = pdf.length; pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; }), table = pdf.length;
+    pdf += `xref\n0 8\n0000000000 65535 f \n${places.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size 8/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+    const id = await send(staff, "Stage plan.pdf", pdf), broken = await send(staff, "broken-quartz.pdf", "%PDF-1.4 nothing here");
+    const ask = async (v: Visitor, body: object) => { const r = await v.go("/api/files/text", json(body)); return { status: r.status, data: JSON.parse(r.text || "null") }; };
+    for (const [file, state] of [[id, "ready"], [broken, "failed"]]) await vi.waitFor(async () => expect((await ask(staff, { file })).data).toEqual({ state }), { timeout: 20_000, interval: 300 });
+    const found = (await ask(staff, { find: "quartz" })).data;
+    expect(found.find((f: { id: string }) => f.id === id)).toEqual({ id, name: "Stage plan.pdf", href: `/files/${id}/Stage%20plan.pdf#page=2`, label: "Page 2", state: "ready", before: "", hit: "Quartz", after: "ite stage opens late" });
+    expect(found.find((f: { id: string }) => f.id === broken)).toMatchObject({ state: "failed", hit: "" });
+    expect([(await ask(new Visitor(), { find: "quartz" })).status, (await ask(staff, { find: 5 })).status, (await ask(staff, { file: randomUUID() })).status]).toEqual([401, 400, 404]);
+  });
 
   it("takes a file in pieces, goes on after a break, and gives back exactly what came", async () => {
     const whole = new Uint8Array(PIECE + 1000).map((_, i) => i % 251); whole.set(Buffer.from("%PDF-1.7\n"));

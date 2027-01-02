@@ -49,7 +49,9 @@ services:
     mem_limit: 64m
   # The built portal with sign-in switched on.
   portal:
-    image: node:24.24.0-bookworm-slim
+    # As in the Dockerfile of the portal: with the program that reads PDFs.
+    build: { context: ../tests, dockerfile: portal.Dockerfile }
+    image: fon-portal-run:checks
     profiles: ["tools"]
     working_dir: /app
     volumes: ["../..:/app:ro", "modules:/app/node_modules:ro"]

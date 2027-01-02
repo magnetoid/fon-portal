@@ -1,4 +1,6 @@
 FROM node:24.24.0-bookworm-slim
+# Reads the text inside uploaded PDFs, for the search.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package*.json ./
