@@ -25,6 +25,20 @@ export const plainName = (name: string) => name.replace(/\.[a-z0-9]+$/i, "").rep
 /** Somebody without an account shows this header with the secret of their link. */
 export const LINK_HEADER = "x-fon-link";
 
+/** A CV from a job page comes without an account. In the same header is then the role and a secret that the browser made up. */
+export const cvTicket = (job: string, key: string) => `cv.${job}.${key}`;
+export function readCvTicket(x: string): { job: string; key: string } | null {
+  const m = /^cv\.([A-Za-z0-9-]{1,20})\.([A-Za-z0-9_-]{43})$/.exec(x);
+  return m && { job: m[1], key: m[2] };
+}
+export const CV_ACCEPT = ".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png";
+export function whyNotCv(file: { name: string; size: number }): string {
+  if (!CV_ACCEPT.split(",").includes(`.${ending(file.name)}`)) return "Choose a PDF, a Word file or a picture.";
+  return file.size > 20 * 1024 * 1024 ? "This file is larger than 20 MB. Send a smaller one." : whyNotSent(file);
+}
+/** What the database writes for a CV from a job page: without the address of the portal and without the name of the file. */
+export const isCvAddress = (x: unknown) => typeof x === "string" && /^\/files\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/CV\.[a-z]{3,4}$/.test(x);
+
 /** These a browser may show. Everything else is only downloaded. */
 const SHOWN = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "application/pdf", "video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav"];
 export const isShown = (type: string) => SHOWN.includes(type);

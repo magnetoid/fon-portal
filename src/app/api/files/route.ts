@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { PIECE, typeOf, whyNotSent } from "@/data/files";
+import { PIECE, typeOf, whyNotCv, whyNotSent } from "@/data/files";
 import { isUuid } from "@/data/shared-work";
 import { blocked, failed } from "@/lib/attempts";
 import { addPiece, hashOf, headOf, removeFile, sizeOf, uploads } from "@/lib/files";
 import { PRIVATE as headers, refused, say } from "@/lib/session";
-import { LATER, sentBy } from "@/lib/site";
+import { LATER, sentBy, tooMany } from "@/lib/site";
 
 const NONE = () => say("This upload does not exist.", 404);
 
@@ -33,8 +33,10 @@ export async function POST(request: Request) {
     return error ? refused(error, status) : Response.json({}, { headers });
   }
   if (typeof sent?.name !== "string" || !Number.isSafeInteger(sent.size)) return say("This is not complete.", 400);
-  const file = { name: sent.name, size: sent.size as number }, bad = whyNotSent(file);
+  const file = { name: sent.name, size: sent.size as number }, bad = db.cv ? whyNotCv(file) : whyNotSent(file);
   if (bad) return say(bad, 422);
+  // A visitor can make up a new secret every time, so the address counts.
+  if (db.cv && tooMany(request, "cv", 10)) return LATER();
   if (blocked(`files ${db.who}`, 600)) return LATER();
   failed(`files ${db.who}`);
   const { data, error, status } = await db.start(file.name, file.size);

@@ -102,10 +102,13 @@ it("keeps a half-written application and sends it once", async () => {
   expect((jobs().getAllByLabelText("When can you work?")[0] as HTMLInputElement).value).toBe("All week");
   const before = saved<Hiring>("hiring")?.applications.length;
   const [job] = jobs().getAllByRole("group");
-  for (const box of within(job).getAllByRole("textbox")) if (!(box as HTMLInputElement).value && !/Portfolio/.test((box as HTMLInputElement).labels![0].textContent!)) fireEvent.change(box, { target: { value: "Yes" } });
+  for (const box of within(job).getAllByRole("textbox")) if (!(box as HTMLInputElement).value && !/Portfolio|CV/.test((box as HTMLInputElement).labels![0].textContent!)) fireEvent.change(box, { target: { value: "Yes" } });
+  const link = "https://files.example/my-cv.pdf";
+  fireEvent.change(within(job).getByLabelText("CV"), { target: { value: link } });
   await userEvent.click(within(job).getByRole("button", { name: "Send the application" }));
   const h = saved<Hiring>("hiring");
   if (before) expect(h.applications).toHaveLength(before + 1);
+  expect(h.applications.at(-1)!.cv).toBe(link);
   const p = saved<Portal>("portal");
   expect(p.drafts).toEqual([]);
   expect(p.accesses.at(-1)).toMatchObject({ role: "candidate", ref: h.applications.at(-1)!.id });

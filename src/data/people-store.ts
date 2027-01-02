@@ -21,9 +21,12 @@ const lists = (o: unknown, keys: string[]) => !!o && keys.every((k) => Array.isA
 const people = createSavedState<People>("fon-people-v1", SAMPLE_PEOPLE, (s) => Array.isArray(s) && s.length > 0 && s.every((p) => typeof p?.name === "string" && Array.isArray(p.places)));
 const hiring = createSavedState<Hiring>("fon-hiring-v1", SAMPLE_HIRING, (s) => lists(s, ["vacancies", "candidates", "applications", "slots", "shifts", "hours"]));
 /** What a visitor has typed on a job page so far. It stays in their browser until they send it. */
-const drafts = createSavedState<Record<string, NewApplication>>("fon-job-drafts-v1", {}, (s) => !!s && typeof s === "object" && Object.values(s).every((d) => typeof d?.email === "string" && Array.isArray(d.answers)));
+/** A CV that was sent already, and the secret that goes with it. Without an id it is only a sample. */
+export type SentCv = { id: string; key: string; name: string };
+export type JobDraft = NewApplication & { file?: SentCv };
+const drafts = createSavedState<Record<string, JobDraft>>("fon-job-drafts-v1", {}, (s) => !!s && typeof s === "object" && Object.values(s).every((d) => typeof d?.email === "string" && Array.isArray(d.answers)));
 export const useJobDrafts = drafts.use;
-export const saveJobDraft = (d: NewApplication) => drafts.set({ ...drafts.get(), [d.vacancyId]: d });
+export const saveJobDraft = (d: JobDraft) => drafts.set({ ...drafts.get(), [d.vacancyId]: d });
 export const clearJobDraft = (vacancyId: string) => drafts.set(Object.fromEntries(Object.entries(drafts.get()).filter(([id]) => id !== vacancyId)));
 const changes = watched<[id?: string]>();
 /** For people-sync.ts: which card a person changed, everything, and a change that came from the database. */

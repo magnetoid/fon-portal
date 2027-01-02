@@ -13,3 +13,7 @@ grant execute on function public.test_repeat(jsonb), public.test_sign_in_log(tex
 grant select, insert, update, delete on public.erasures, public.erased_records, public.erased_files, public.retention, public.files, public.file_uses, public.record_changes, public.access_changes, public.business_records,
   public.chat_rooms, public.chat_messages, public.portal_keys, public.portal_drafts, public.visitor_talks, public.janus_talks, public.janus_turns, public.feedback, public.profiles, public.work, public.work_comments, public.pages, public.agent_keys to service_role;
 grant execute on function private.agent() to service_role;
+
+create function public.test_drop_cvs() returns integer language sql security definer set search_path = '' as $$ select private.drop_unused_cvs() $$;
+revoke all on function public.test_drop_cvs() from public, anon, authenticated;
+grant execute on function public.test_drop_cvs() to service_role;

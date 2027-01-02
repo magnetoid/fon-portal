@@ -42,7 +42,7 @@ export const ACTIONS = {
   withdraw: action<"hiring", object>("hiring", {}, (v) => !!v.candidate?.seen.canWithdraw, (s, app, _, act) => moveTo(s.hiring, app, "withdrawn", act)),
   hours: action<"hiring", HoursInput & { shiftId: string }>("hiring", { shiftId: id, start: text(20), end: text(20), pause: amount, expenses: amount, receipt: text(2000), note: said }, (v, x) => !!v.candidate?.shifts.some((s) => s.id === x.shiftId && s.begun),
     (s, _, { shiftId, ...x }, act) => enterHours(s.hiring, s.cases, shiftId, x, act)),
-  apply: action<"applied", { draft: Draft }>("applied", { draft: shape({ contactId: id, vacancyId: id, phone: text(100), availability: said, experience: said, portfolio: text(2000), answers: list(said, 50) }) }, (v, x) => !!v.candidate?.jobs.some((j) => j.id === x.draft.vacancyId),
+  apply: action<"applied", { draft: Draft }>("applied", { draft: shape({ contactId: id, vacancyId: id, phone: text(100), availability: said, experience: said, portfolio: text(2000), cv: maybe(text(2000)), answers: list(said, 50) }) }, (v, x) => !!v.candidate?.jobs.some((j) => j.id === x.draft.vacancyId),
     (d, access, x, act, today) => applyAgain(d, access, x.draft, today, act)),
 
   /* ---------- Supplier ---------- */

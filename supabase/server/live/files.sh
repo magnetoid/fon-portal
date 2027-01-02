@@ -2,7 +2,7 @@
 # A copy of the uploaded files beside the copies of the database. Runs on the server, as root. Commands:
 #   setup   start the nightly copy and make one now
 #   copy    copy what is new, and compare every file with what the database knows about it
-# Files never change once they are complete, so one copy of each is enough. Only what was deleted with somebody's personal data is removed from the copy.
+# Files never change once they are complete, so one copy of each is enough. Only what was deleted with somebody's personal data is removed from the copy, and a CV that nobody applied with for seven days.
 # The folder "erasures" comes along: it says what was deleted, for a database that is restored from before that day.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,6 +14,7 @@ copy() {
   local from list gone id
   from=$(docker volume inspect "$volume" --format '{{.Mountpoint}}')
   mkdir -p "$copies"
+  docker compose --env-file /opt/fon-supabase.env exec -T db psql -U postgres -v ON_ERROR_STOP=1 -qAt -c 'select private.drop_unused_cvs()' < /dev/null > /dev/null
   # The list first: a file that is finished during the copy waits for the next night.
   list=$(docker compose --env-file /opt/fon-supabase.env exec -T db psql -U postgres -v ON_ERROR_STOP=1 -qAt -F '  ' -c 'select sha256, id from public.files where ready_at is not null' < /dev/null)
   gone=$(docker compose --env-file /opt/fon-supabase.env exec -T db psql -U postgres -v ON_ERROR_STOP=1 -qAt -c 'select id from public.erased_files' < /dev/null)

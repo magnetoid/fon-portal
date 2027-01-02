@@ -48,7 +48,7 @@ export type Access = {
 };
 /** How to get in. `plan` is the accepted plan of the Local Hero at the time of writing. */
 export type Arrival = { scope: Scope; n: number; text: string; plan: string; by: string; at: string };
-export type Draft = { contactId: string; vacancyId: string; phone: string; availability: string; experience: string; portfolio: string; answers: string[] };
+export type Draft = { contactId: string; vacancyId: string; phone: string; availability: string; experience: string; portfolio: string; cv?: string; answers: string[] };
 export type Portal = { contacts: Contact[]; accesses: Access[]; arrivals: Arrival[]; confirmed: { /** Missing in the samples. */ id?: string; accessId: string; key: string; at: string }[]; drafts: Draft[] };
 export type R = Portal | string;
 export type Sources = { portal: Portal; cases: Case[]; hiring: Hiring; artists: Artists; purchasing: Purchasing; commercial: Commercial; production: Production; finance: Finance; episodes: Episode[] };

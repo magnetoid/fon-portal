@@ -501,9 +501,9 @@ export const GROUPS: Group[] = [
           ["label:Applications close", "After this day, nobody can apply."],
           ["label:Who decides", "This person gets the applications."],
           ["button:Save as draft", "Nobody outside sees a draft."]] }],
-      steps: ["Describe the role with the dates and the fee, and publish it. It shows on the jobs page of the website.", "Read the applications. Scores and notes stay with the hiring team.", "Invite to an interview, and send the offer.", "When the offer is accepted, a case opens for the contract and the briefing."],
+      steps: ["Describe the role with the dates and the fee, and publish it. It shows on the jobs page of the website.", "Read the applications, and open the CV that came with them. Only the hiring team can. Scores and notes stay there too.", "Invite to an interview, and send the offer.", "When the offer is accepted, a case opens for the contract and the briefing."],
       example: "You need four stage hands for five days. Write the fee per day, and ask “Do you have safety shoes?” as a question for applicants.",
-      trouble: [["A role is not on the website.", "It is still a draft, or its last day has passed."]] },
+      trouble: [["A role is not on the website.", "It is still a draft, or its last day has passed."], ["An application has no CV.", "Sending one is up to the person. Ask for it in the messages."]] },
     { id: "onboarding", title: "Contracts & onboarding", href: "/onboarding", intro: "What is still missing between an accepted offer and the first shift.",
       shots: [{ id: "onboarding", path: "/onboarding", about: "People on their way to the first shift", marks: [
         ["link:Ana Vale", "Opens everything for this person."],

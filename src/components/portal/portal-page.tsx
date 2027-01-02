@@ -165,6 +165,7 @@ function Apply({ accessId, saved, questions, person }: { accessId: string; saved
       <p>You apply as {person.name}, {person.email}.</p>
       <div className="record-fields two">
         <TextField label="Phone" type="tel" value={draft.phone} onChange={(phone) => set({ phone })} />
+        <FileField label="CV" value={draft.cv ?? ""} onChange={(cv) => set({ cv })} uploadLabel="Upload your CV" />
         <FileField label="Portfolio link" value={draft.portfolio} onChange={(portfolio) => set({ portfolio })} />
       </div>
       <TextField label="When can you work?" value={draft.availability} onChange={(availability) => set({ availability })} />

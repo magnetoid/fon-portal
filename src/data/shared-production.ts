@@ -2,6 +2,7 @@
 import { MONEY } from "./artists";
 import { PARTY, type Act } from "./cases";
 import { act, amount, changeRules, day, FIXED, hidden, history, link, list, localTime, LONG, maybe, maybeDay, name, NAME, note, oneOf, orNull, realLink, same, shape, text, time, who, whole, without, yes, zone, type Check } from "./checks";
+import { isCvAddress } from "./files";
 import { CONTRACTS, PER, STAGES, type Application, type Candidate, type Hiring, type Hours, type Shift, type Slot, type Vacancy } from "./hiring";
 import { isSharedId } from "./numbering";
 import type { OfflineNote } from "./offline";
@@ -152,7 +153,7 @@ export const SITE_CHECKS: Record<SiteKind, Check> = {
   }),
   candidate: shape({ id, name, email: name, phone: text() }),
   application: shape({
-    id, code: text(20), vacancyId: id, candidateId: id, at: time, stage: oneOf(STAGES.map((s) => s.id)), availability: LONG, experience: LONG, portfolio: link, answers: list(LONG, 50),
+    id, code: text(20), vacancyId: id, candidateId: id, at: time, stage: oneOf(STAGES.map((s) => s.id)), availability: LONG, experience: LONG, portfolio: link, cv: maybe((x) => isCvAddress(x) || link(x)), answers: list(LONG, 50),
     reviews: list(shape({ id: text(80), ...act, score: orNull((x) => whole(x) && (x as number) <= 5), text: LONG })), messages: maybe(list(note)), caseId: orNull(id), history, hidden,
     offers: list(shape({ n: whole, ...act, start: day, end: day, fee: amount, per, terms: LONG, answer: oneOf([null, "accepted", "declined", "change", "replaced"]), note: LONG }), 200),
   }),

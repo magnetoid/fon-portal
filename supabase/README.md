@@ -53,7 +53,7 @@ The bytes are in one private folder of the portal's server, named in `FILES_DIR`
 
 The Media Library gives two kinds of links to people without an account: to look at chosen files, and to send files for one request. The secret stands after the `#` of the address, and the database keeps only its hash (`media_links`). A new address ends the old one. A link without download never gives out the original, only the small picture.
 
-The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. It is on the same disk; `offsite.sh send` sends each new file to R2 as well. After a lost server, restore the database first and then the files.
+The copy of the database does not hold the files themselves. `./files.sh setup` on the server starts a nightly copy to `/opt/fon-supabase-backups/files` and compares each file with the database; `systemctl status fon-files.service` says how the last night went. It is on the same disk; `offsite.sh send` sends each new file to R2 as well. After a lost server, restore the database first and then the files. The same nightly run first deletes each CV from a job page that no application has after seven days.
 
 ## Personal data
 

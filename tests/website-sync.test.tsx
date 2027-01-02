@@ -134,6 +134,32 @@ it("sends an application to the team, and keeps the form when that fails", async
   expect(sent[1]).toEqual({ job: "J-ABCDEF", form: { name: "Lee", email: "lee@guest.test", phone: "", availability: "June", experience: "", portfolio: "", answers: ["Yes"] } });
 });
 
+it("sends the CV first, and then only says which one it is", async () => {
+  const calls: { to: string; init: RequestInit }[] = [], file = "11111111-2222-4333-8444-555555555555";
+  globalThis.fetch = async (to, init) => {
+    calls.push({ to: String(to), init: init! });
+    return Response.json(String(to) === "/api/website/apply" ? { code: "A-WITHCV" } : init!.method === "PUT" ? { have: 9 } : { id: file });
+  };
+  visit(<JobPage code="j-abcdef" />, site(), "/website/jobs/j-abcdef");
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  type("Your name", "Kim"); type("Email", "kim@guest.test"); type("When can you work?", "June"); type("Can you climb?", "Yes");
+  const choose = (name: string) => fireEvent.change(screen.getByLabelText("Choose your CV"), { target: { files: [new File(["%PDF-work"], name)] } });
+  choose("me.exe"); await tick();
+  expect([screen.getByRole("alert").textContent, calls.length]).toEqual(["Choose a PDF, a Word file or a picture.", 0]);
+  vi.useRealTimers();
+  choose("Kim Vale.pdf");
+  await vi.waitFor(() => expect(screen.getByText("Kim Vale.pdf")).toBeTruthy());
+  const ticket = new Headers(calls[0].init.headers).get("x-fon-link")!;
+  expect(ticket).toMatch(/^cv\.J-ABCDEF\.[A-Za-z0-9_-]{43}$/);
+  // Somebody who comes back later finds the file still chosen.
+  visit(<JobPage code="j-abcdef" />, site(), "/website/jobs/j-abcdef");
+  expect(screen.getByText("Kim Vale.pdf")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Send application" }));
+  await vi.waitFor(() => expect(screen.getByText("A-WITHCV")).toBeTruthy());
+  const { form } = JSON.parse(String(calls.at(-1)!.init.body));
+  expect([form.cv, "file" in form]).toEqual([{ id: file, key: ticket.split(".")[2] }, false]);
+});
+
 it("keeps one conversation for each event, and shows what the team answers", async () => {
   type Talk = { scope: string; people: boolean; lines: { from: string; text: string; at: string }[] };
   const talks = new Map<string, Talk>();

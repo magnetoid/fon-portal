@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, open, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { isShown, LINK_HEADER } from "@/data/files";
+import { isShown, LINK_HEADER, readCvTicket } from "@/data/files";
 import { isUuid } from "@/data/shared-work";
 import { hashOf as secretHash, isKey, NOT_OPEN } from "./links";
 import { asOutside, drawPage, type Loaded } from "./outside";
@@ -61,7 +61,7 @@ export async function sendFile(request: Request, id: string, { name, type, size 
 }
 
 type Told = { data: unknown; error: { code: string; message: string } | null; status: number };
-export type Uploads = { who: string; start(name: string, size: number): PromiseLike<Told>; coming(file: string): PromiseLike<Told>; finish(file: string, kind: string, hash: string): PromiseLike<Told>; open(file: string): Promise<Told> };
+export type Uploads = { who: string; /** From a job page, by somebody without an account. */ cv?: true; start(name: string, size: number): PromiseLike<Told>; coming(file: string): PromiseLike<Told>; finish(file: string, kind: string, hash: string): PromiseLike<Told>; open(file: string): Promise<Told> };
 const NOT_HERE: Told = { data: null, error: { code: "PT404", message: "This file is not here, or you do not have access to it." }, status: 404 };
 
 /** The database functions for whoever asks: staff as themselves, and somebody outside through the server. Whoever has the link of a request can only add files to it. */
@@ -70,7 +70,14 @@ export async function uploads(request?: Request): Promise<Uploads | Response> {
   if (!folder()) return say("Uploading is not switched on here yet. Paste a link instead.", 503);
   const key = request?.headers.get(LINK_HEADER);
   if (key) {
-    const link = asOutside();
+    const link = asOutside(), cv = readCvTicket(key);
+    if (cv && link) {
+      const hash = secretHash(cv.key);
+      return {
+        who: hash, cv: true, start: (name, size) => link.rpc("cv_start", { hash, job: cv.job, name, size }), coming: (file) => link.rpc("cv_coming", { hash, file }),
+        finish: (file, kind, hash256) => link.rpc("cv_finish", { hash, file, kind, hash256 }), open: async () => NOT_HERE,
+      };
+    }
     if (!isKey(key) || !link) return say(NOT_OPEN, 404);
     const hash = secretHash(key);
     return {

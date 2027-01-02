@@ -30,7 +30,7 @@ export type Review = { id: string; by: string; at: string; score: number | null;
 /** Offers are never changed. A correction is a new version, and only the last one can be answered. */
 export type Offer = { n: number; by: string; at: string; start: string; end: string; fee: number; per: Per; terms: string; answer: null | "accepted" | "declined" | "change" | "replaced"; note: string };
 export type Application = {
-  id: string; code: string; vacancyId: string; candidateId: string; at: string; stage: Stage; availability: string; experience: string; portfolio: string; answers: string[];
+  id: string; code: string; vacancyId: string; candidateId: string; at: string; stage: Stage; availability: string; experience: string; portfolio: string; /** The address of a file. */ cv?: string; answers: string[];
   /** Staff only. */
   reviews: Review[]; offers: Offer[]; caseId: string | null; history: HistoryEntry[];
   /** Between the hiring team and the candidate. Both read them. */
@@ -88,7 +88,7 @@ export const openJobs = (h: Pick<Hiring, "vacancies">, today: string) => h.vacan
 /* ---------- Applications ---------- */
 
 const over = (a: Application) => a.stage === "declined" || a.stage === "withdrawn";
-export type NewApplication = { vacancyId: string; name: string; email: string; phone: string; availability: string; experience: string; portfolio: string; answers: string[] };
+export type NewApplication = { vacancyId: string; name: string; email: string; phone: string; availability: string; experience: string; portfolio: string; cv?: string; answers: string[] };
 /** The same email is the same person. They may apply for many roles, but once for each. */
 export function apply(h: Hiring, input: NewApplication, today: string, act: Act): R {
   const v = vacancyOf(h, input);
@@ -99,14 +99,15 @@ export function apply(h: Hiring, input: NewApplication, today: string, act: Act)
   if (!input.availability.trim()) return "Say when this person can work.";
   if (v.questions.some((_, i) => !input.answers[i]?.trim())) return "Answer every question.";
   const portfolio = input.portfolio.trim() ? safeLink(input.portfolio) : "";
-  if (portfolio === null) return "Paste a full link that starts with https://";
+  const cv = input.cv?.trim() ? safeLink(input.cv) : "";
+  if (portfolio === null || cv === null) return "Paste a full link that starts with https://";
   // A sample person never gets a real application.
   const known = h.candidates.find((c) => c.email === email && (!isSignedIn() || isSharedId(c.id) === isSharedId(v.id)));
   const same = known && h.applications.find((a) => a.candidateId === known.id && a.vacancyId === v.id && !over(a));
   if (same) return `${known.name} already applied for this role: ${same.code}.`;
   const candidate = known ?? { id: nextId("p", h.candidates), name: input.name.trim(), email, phone: input.phone.trim() };
   const id = nextId("a", h.applications);
-  const made: Application = { id, code: codeOf("A", id), vacancyId: v.id, candidateId: candidate.id, at: act.at, stage: "received", availability: input.availability.trim(), experience: input.experience.trim(), portfolio, answers: input.answers.map((a) => a.trim()), reviews: [], offers: [], caseId: null, history: [] };
+  const made: Application = { id, code: codeOf("A", id), vacancyId: v.id, candidateId: candidate.id, at: act.at, stage: "received", availability: input.availability.trim(), experience: input.experience.trim(), portfolio, ...(cv ? { cv } : {}), answers: input.answers.map((a) => a.trim()), reviews: [], offers: [], caseId: null, history: [] };
   return withApp({ ...h, candidates: known ? h.candidates : [...h.candidates, candidate] }, log(made, act, `Applied for ${v.title}`, "fon"));
 }
 

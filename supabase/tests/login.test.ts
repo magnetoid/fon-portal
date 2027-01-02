@@ -85,6 +85,17 @@ describe("without a sign-in", () => {
     const asked = await v.go("/api/website/questions", json({ key, about: "elanter", text: "Where can I buy tickets?" }));
     expect([asked.status, JSON.parse(asked.text).lines[1].text]).toEqual([200, expect.stringContaining("https://tickets.example/walk")]);
     expect([(await look(key)).status, (await look("L".repeat(43))).status, (await look("x")).status, (await v.go("/api/website/questions", json({ key, about: "ehidden", text: "Hi" }))).status]).toEqual([200, 404, 404, 422]);
+    // A CV, sent before the application and without an account.
+    const secret = "C".repeat(43), as = { "X-Fon-Link": `cv.J-LANTER.${secret}` }, words = "%PDF-Lee's work", bytes = new Uint8Array(Buffer.from(words));
+    const files = (method: string, body: BodyInit, query = "", more: Record<string, string> = {}) => v.go(`/api/files${query}`, { method, body, headers: { "Content-Type": "application/json", ...as, ...more } });
+    expect([(await files("POST", JSON.stringify({ name: "cv.zip", size: 5 }))).status, (await files("POST", JSON.stringify({ name: "cv.pdf", size: 30_000_000 }))).status]).toEqual([422, 422]);
+    const { id: cv } = JSON.parse((await files("POST", JSON.stringify({ name: "Lee.pdf", size: bytes.length }))).text);
+    expect((await files("PUT", bytes, `?id=${cv}&at=0`, { "Content-Type": "application/octet-stream", "X-Sha256": createHash("sha256").update(bytes).digest("hex") })).status).toBe(200);
+    expect((await files("POST", JSON.stringify({ id: cv }))).status).toBe(200);
+    const again = await v.go("/api/website/apply", json({ job: "J-LANTER", form: { ...form, email: "kim@lantern.test", cv: { id: cv, key: secret } } }));
+    expect(again.status, again.text).toBe(200);
+    expect((await admin(`${REST_URL}/business_records?data->>code=eq.${JSON.parse(again.text).code}`, "GET"))[0].data.cv).toBe(`/files/${cv}/CV.pdf`);
+    expect((await v.go(`/files/${cv}/CV.pdf`)).text).not.toContain("Lee's work");
     // Nothing else opened with it.
     for (const path of ["/api/website", "/api/website/other", "/api/website/apply/x"]) expect((await v.go(path)).status, path).toBe(401);
     for (let i = 0; i < 10; i++) await v.go("/api/website/apply", json("{"));

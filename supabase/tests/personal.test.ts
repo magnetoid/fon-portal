@@ -187,9 +187,13 @@ it("keeps the agreement of somebody who was hired, without the rest of the appli
   await put("candidate", "nperso4", { name: "Ivo Nobody", email: "ivo@erase.test", phone: "" });
   const offer = (n: number, answer: string) => ({ n, ...act, fee: 100 * n, terms: "For Ivo Nobody", answer, note: "" });
   await put("application", "aperso4", { ...application, candidateId: "nperso4", stage: "hired", caseId: "cperso4", offers: [offer(1, "declined"), offer(2, "accepted")] });
+  const cv = randomUUID(), kept = randomUUID(), use = (file_id: string, record_id: string) => must("file_uses", SERVICE, { file_id, place: "business", record_id });
+  for (const x of [cv, kept]) { await must("files", SERVICE, { id: x, name: "paper.pdf", size: 5, type: "application/pdf", sha256: "a".repeat(64), ready_at: act.at }); await use(x, "application:aperso4"); }
+  await use(kept, "case:cperso4");
   const terms = { names: ["Ivo Nobody"], emails: ["ivo@erase.test"] }, { rows, seen } = await find(terms);
-  expect(rows.map((r) => r.action)).toEqual(["clean", "clean"]);
+  expect(rows.map((r) => `${r.kind} ${r.action}`).sort()).toEqual(["application clean", "candidate clean", "file delete"]);
   const r = await erase(terms, rows, seen), label = `Deleted person ${r.data.number}`;
+  expect(r.data.files).toEqual([cv]);
   expect((await business("nperso4"))!.data).toMatchObject({ name: label, email: "deleted@deleted.invalid" });
   expect((await business("aperso4"))!.data).toMatchObject({ caseId: "cperso4", reviews: [], experience: "", answers: [""], offers: [{ n: 2, fee: 200, terms: `For ${label}`, answer: "accepted" }] });
 });

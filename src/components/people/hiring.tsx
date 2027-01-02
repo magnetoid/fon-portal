@@ -8,6 +8,7 @@ import { useCases } from "@/data/cases-store";
 import { addSlot, appById, apply, book, candidateOf, candidateView, CONTRACTS, currentOffer, endEngagement, feeText, isOpen, jobSlug, makeOffer, moveTo, newVacancy, offerText, PER, placesHeld, publicJob, removeSlot, review, saveVacancy, slotOf, STAGES, vacancyOf, write, type Application, type Hiring, type Per, type Stage, type Vacancy } from "@/data/hiring";
 import { changeBoth, changeHiring, useHiring, usePeopleAccess } from "@/data/people-store";
 import { after } from "@/data/portal-actions";
+import { linkText } from "@/data/files";
 import { useSettings } from "@/data/settings-store";
 import { useScopes } from "@/data/setup-store";
 import { CURRENT_PERSON_ID, formatDate, inEpisode, personName, scopeLabel } from "@/data/work";
@@ -213,16 +214,17 @@ function JobPage({ v, onClose }: { v: Vacancy; onClose: () => void }) {
 function ApplyForm({ v, onClose }: { v: Vacancy; onClose: () => void }) {
   const today = useToday();
   return (
-    <FormModal title={`Apply for ${v.title}`} saveLabel="Submit application" initial={{ vacancyId: v.id, name: "", email: "", phone: "", availability: "", experience: "", portfolio: "", answers: v.questions.map(() => "") }} onClose={onClose} onSave={(input) => changeHiring((h, act) => apply(h, input, today, act), PARTY)}>
+    <FormModal title={`Apply for ${v.title}`} saveLabel="Submit application" initial={{ vacancyId: v.id, name: "", email: "", phone: "", availability: "", experience: "", portfolio: "", cv: "", answers: v.questions.map(() => "") }} onClose={onClose} onSave={(input) => changeHiring((h, act) => apply(h, input, today, act), PARTY)}>
       {(r, set) => (
         <>
           <div className="record-fields two">
             <TextField label="Name" value={r.name} onChange={(name) => set({ name })} />
             <TextField label="Email" type="email" value={r.email} onChange={(email) => set({ email })} />
             <TextField label="Phone" type="tel" value={r.phone} onChange={(phone) => set({ phone })} />
+            <TextField label="When can you work?" value={r.availability} onChange={(availability) => set({ availability })} />
+            <FileField label="CV" value={r.cv} onChange={(cv) => set({ cv })} uploadLabel="Upload the CV" />
             <FileField label="Portfolio link" value={r.portfolio} onChange={(portfolio) => set({ portfolio })} />
           </div>
-          <div className="stacked"><TextField label="When can you work?" value={r.availability} onChange={(availability) => set({ availability })} /></div>
           <Area label="Experience" value={r.experience} onChange={(experience) => set({ experience })} />
           {v.questions.map((q, i) => <Area key={q} label={q} rows={2} value={r.answers[i]} onChange={(text) => set({ answers: r.answers.with(i, text) })} />)}
           <p className="quiet stacked">The same email is the same person, also for another role.</p>
@@ -269,7 +271,7 @@ function ApplicationView({ h, a, money }: { h: Hiring; a: Application; money: bo
         </div>
         {a.stage === "selected" && !money ? <p className="quiet stacked">Only a role with financial details can see or make the offer.</p> : null}
         {problem ? <p role="alert" className="field-error">{problem}</p> : null}
-        <dl className="answers">{answers.map(([q, text]) => <div key={q}><dt>{q}</dt><dd>{text}</dd></div>)}{a.portfolio ? <div><dt>Portfolio</dt><dd><a href={a.portfolio} target="_blank" rel="noreferrer">{a.portfolio}</a></dd></div> : null}</dl>
+        <dl className="answers">{answers.map(([q, text]) => <div key={q}><dt>{q}</dt><dd>{text}</dd></div>)}{a.cv ? <div><dt>CV</dt><dd><a href={a.cv} target="_blank" rel="noreferrer">{linkText(a.cv)}</a></dd></div> : null}{a.portfolio ? <div><dt>Portfolio</dt><dd><a href={a.portfolio} target="_blank" rel="noreferrer">{a.portfolio}</a></dd></div> : null}</dl>
         {others.length ? <p className="quiet">Also applied: {others.map((x, i) => <span key={x.id}>{i ? ", " : ""}{vacancyOf(h, x).title} ({STAGES.find((s) => s.id === x.stage)!.label.toLowerCase()})</span>)}</p> : null}
       </section>
       <div className="split">
